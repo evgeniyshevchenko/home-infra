@@ -1,0 +1,106 @@
+# home-infra
+
+Infrastructure as Code monorepo for independent home infrastructure sites.
+
+The goal is secure, reliable, energy-efficient home infrastructure built with production
+engineering practices: managed networking, VLAN segmentation, default-deny firewalling,
+centralized DNS filtering, monitoring, documented recovery, and isolated environments for
+experiments.
+
+> **Status:** bootstrap. The current network is a temporary setup behind the existing home
+> router. VLANs, default-deny policies and management isolation are **not implemented yet**.
+> Nothing in this repository should be read as a description of a hardened environment unless
+> it explicitly says so.
+
+## Principles
+
+- **Production first, experiments second.** Experimental workloads never become a dependency
+  of household services (DNS, DHCP, routing, Wi-Fi).
+- Simplicity, reliability, security and maintainability over premature optimization.
+- Every tool must solve a concrete problem that justifies its operational cost.
+- Observed state, desired state and secrets are kept strictly apart
+  (see [docs/conventions.md](docs/conventions.md)).
+- Every disruptive change has preconditions, validation, rollback and a recovery path.
+
+## Sites
+
+Each site is an independent physical location under `sites/{city}_{site_id}/`. A change to one
+site never affects another.
+
+| Site | Location | Status |
+|---|---|---|
+| [`wroclaw_01`](sites/wroclaw_01/README.md) | Wroclaw, Poland | bootstrap |
+
+## Repository layout
+
+```
+.
+├── README.md            # this file
+├── CLAUDE.md            # rules for Claude Code
+├── TODO.md              # repository-wide and cross-site tasks
+├── docs/                # cross-site conventions, security, backups, addressing
+├── scripts/             # helper tools (Python, standard library only)
+├── tests/               # unit tests for scripts/
+└── sites/<site>/        # one directory per physical location
+    ├── README.md        # site overview and navigation
+    ├── TODO.md          # site implementation progress
+    ├── inventory.yaml   # hardware inventory
+    ├── docs/            # architecture, history, recovery
+    └── network/<device>/
+        └── observed/    # sanitized configuration snapshots (tracked)
+```
+
+Directories such as `common/`, `servers/`, `services/` and `network/<device>/desired/` will be
+added when the corresponding work starts.
+
+## Documentation
+
+- [docs/conventions.md](docs/conventions.md) — naming, state categories, snapshot workflow.
+- [docs/security.md](docs/security.md) — security principles, secrets, change safety.
+- [docs/backup-and-recovery.md](docs/backup-and-recovery.md) — backup types and recovery policy.
+- [docs/addressing.md](docs/addressing.md) — multi-site IP addressing proposal (not approved).
+- Site documentation: start at `sites/<site>/README.md`.
+
+## Workflow
+
+1. Requirements → 2. Architecture → 3. Implementation plan → 4. Owner review →
+5. Approved repository changes → 6. Code/configuration review → 7. Validation →
+8. Explicit deployment approval → 9. Controlled deployment → 10. Post-deployment
+verification → 11. Documentation update.
+
+Roles: the owner makes decisions, deploys, commits and pushes, and controls all secrets.
+ChatGPT assists with architecture and reviews. Claude Code inspects the repository, proposes
+plans, and makes approved repository changes (see [CLAUDE.md](CLAUDE.md)).
+
+## Security expectations
+
+- No passwords, Wi-Fi keys, private keys, tokens or other credentials in Git.
+- No binary RouterOS backups (`*.backup`) in Git.
+- Raw RouterOS exports stay local; only sanitized copies are tracked.
+
+## Local validation (before every commit)
+
+Validation is local and started manually by the owner. There is no CI/CD, no Git hook and no
+external scanning service (owner decision). Run from the repository root:
+
+```sh
+# Unit tests (standard library only)
+python3 -m unittest discover -s tests -v
+
+# Sanitized RouterOS snapshots: must exit 0
+python3 scripts/sanitize_rsc.py --check sites/*/network/*/observed/*.rsc
+
+# Git hygiene: backups, raw exports, .DS_Store and __pycache__ must be ignored (!!),
+# observed/*.rsc must be eligible; `git add -n` is a dry run and stages nothing
+git status --short --ignored
+git ls-files
+git add -n .
+```
+
+The sanitizer is defense in depth; its behavior and limitations are described in
+[docs/conventions.md](docs/conventions.md#sanitizer). Automated checks do not replace manual
+review: read every sanitized export and every other file of the commit before committing.
+
+## Primary branch
+
+`main`.

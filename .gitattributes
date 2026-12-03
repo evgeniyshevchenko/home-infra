@@ -1,0 +1,3 @@
+# RouterOS exports use CRLF line endings. Disable end-of-line conversion so
+# tracked snapshots stay byte-identical to what the sanitizer produced.
+*.rsc -text

@@ -1,0 +1,141 @@
+# Conventions
+
+## Naming
+
+- Sites: `{city}_{site_id}`, lowercase, e.g. `wroclaw_01`. The suffix only distinguishes
+  directories; it is **not** the numeric network site identifier (see `addressing.md`).
+- Devices: short lowercase identifiers, used consistently in file names, inventory and docs:
+  `hex`, `hap`, `xiaomi_01`, `xiaomi_02`.
+- Files and directories: English, lowercase, `-` or `_` as already used in the path.
+
+## State categories
+
+| Category | Location | In Git |
+|---|---|---|
+| Binary recovery backups (`*.backup`) | `sites/<site>/network/<device>/` | never |
+| Raw RouterOS exports (`*.rsc`) | `sites/<site>/network/<device>/` | no (ignored) |
+| Sanitized observed snapshots | `sites/<site>/network/<device>/observed/` | yes |
+| Desired configuration / deployment scripts | `sites/<site>/network/<device>/desired/` (future) | yes, after review |
+| Reusable templates and components | `common/` (future) | yes |
+| Operational documentation | `docs/`, `sites/<site>/docs/` | yes |
+| Secrets and credentials | owner's password manager, outside the repo | never |
+
+Rules:
+
+- **Observed** snapshots describe what a device looked like at a point in time. They are
+  evidence, not intent, and are never imported into a device.
+- **Desired** configuration is written by hand, reviewed, and must be safe to apply
+  (idempotent where possible, with preconditions and rollback). It does not exist yet.
+- Historical snapshots are kept as they are; they document how the configuration evolved.
+
+## RouterOS snapshot workflow
+
+1. Export on the device (`/export file=<device>-<stage>`; RouterOS 7 hides sensitive values
+   by default — never use `show-sensitive` for files that may reach the repository).
+2. Create a binary backup at the same time if the snapshot marks a recovery point.
+3. Copy both files to `sites/<site>/network/<device>/` with unchanged names.
+4. Sanitize:
+
+   ```sh
+   python3 scripts/sanitize_rsc.py sites/<site>/network/<device>/<file>.rsc
+   python3 scripts/sanitize_rsc.py --check sites/<site>/network/<device>/observed/<file>.rsc
+   ```
+
+   Exit status `1` means nothing was written; see [Sanitizer](#sanitizer).
+5. Review the sanitized file manually and add an entry to the site's
+   `docs/bootstrap-history.md` (or a later history document).
+
+File naming: `<device>-<stage>[-<routeros-version>].rsc`, e.g. `hex-baseline-7.24.7.rsc`.
+Existing historical names are kept as they are.
+
+### Sanitizer
+
+`scripts/sanitize_rsc.py` is a lightweight, standard-library defense-in-depth tool. It is
+**not** a comprehensive secret scanner, and a passing check does not prove a file is free of
+secrets. Manual review of every sanitized export before committing is mandatory.
+
+**Inputs and outputs.** Only regular `.rsc` files are accepted, in both modes. `.backup` files,
+other file types, symbolic links and missing files are rejected, and the whole batch is
+validated before any file is read. Outputs go only into an `observed/` directory; symlinked
+or non-directory output locations, outputs that would overwrite an input, and inputs that are
+already in `observed/` are rejected. Inputs are never modified. Sanitize mode verifies every
+redacted output with the same rules as `--check` and writes the batch (atomically, per file)
+only if every output passes; otherwise nothing is written and existing snapshots stay as they
+are. Output is deterministic, idempotent and keeps original line endings.
+
+**Redacted** (placeholders `<REDACTED>`, `<REDACTED-MAC>`, `<REDACTED-SECRET>`,
+`MikroTik-<REDACTED>`):
+
+- `# serial number = ...` and `# software id = ...` header values;
+- MAC addresses (`AA:BB:CC:DD:EE:FF`) and factory SSIDs (`MikroTik-XXXXXX`);
+- values of credential properties: `password`, `passphrase`, `secret`, `key`, `psk`, `token`,
+  `api-key`, `private-key`, `pre-shared-key`, `preshared-key`, `auth-key`,
+  `authentication-key`, `management-protection-key`, `static-sta-private-key`,
+  `static-key-0`…`static-key-3`, and any property ending in `-password`, `-passphrase`,
+  `-secret`, `-private-key`, `-pre-shared-key`, `-preshared-key`, `-psk`, `-token`,
+  `-api-key`, `-md5-key` or `-auth-key` (e.g. `wpa2-pre-shared-key`, `ipsec-secret`,
+  `tcp-md5-key`). Supported value formats: quoted strings with escapes (`\"`, `\\`, hex
+  escapes such as `\3F`) and bare tokens with escapes, including LF or CRLF line continuations
+  directly after `=` and inside the value. The whole value is replaced; continuations before
+  the value are kept. Empty values and existing placeholders are left as they are.
+
+**Fail closed** (reported as `ambiguous credential value` or `unterminated quoted string`;
+never partially redacted): unterminated quotes or quotes spanning raw line breaks, `"` inside
+a bare value, escaped whitespace (`\` followed by a space or tab), a trailing `\` or
+continuation at the end of the file or value, and a value directly followed by another token.
+
+**Flagged for manual review** (not redacted, because free text cannot be redacted safely):
+
+- in `#` comment lines, in any quoted string that is not itself a credential value
+  (`comment=`, script `source=`, scheduler `on-event=` and other script or free-text fields)
+  and in bare `comment=` values: a credential-like word (`password`, `passwd`, `passphrase`,
+  `secret`, `token`, `api-key`/`api_key`, `psk`, `pre-shared-key`, `private-key`,
+  `auth-key`) followed by `=` or `:` and a value, and `Bearer <token>`;
+- anywhere: URLs with embedded credentials (`scheme://user:password@host`).
+
+Descriptive text such as `rotate the password monthly` is not flagged. There is no allowlist:
+if a harmless line is flagged, remove the content on the device or adjust the heuristic in a
+reviewed change with a test.
+
+Approved by the owner (2026-12-03): fail closed without an allowlist, and suffix-based
+credential names even where that redacts a harmless value (e.g. a boolean `*-password`
+property).
+
+**Exit status:** `0` clean (sanitize: written, possibly with redaction warnings); `1`
+sensitive, ambiguous or suspicious content (sanitize: nothing written); `2` invalid
+arguments or unsafe input/output paths (nothing read or written). Reports contain only file,
+line number and finding type, never values.
+
+**Known limitations:**
+
+- Assumes RouterOS export formatting: wraps between tokens are written as `<space>\`, wraps
+  inside a token as `\` without a preceding space, and indentation after a continuation is
+  not part of the value.
+- Only the listed property names are treated as credentials; unknown or future RouterOS
+  secret properties with other names are not recognized.
+- Secrets in free text that do not have a `name=value` / `name: value` shape (e.g. a bare
+  passphrase in a comment or an interface name) cannot be detected.
+- Certificates, keys or credentials stored in files on the device are out of scope; exports
+  made with `show-sensitive` must never be used.
+- Credentials inside scripts are flagged, not redacted.
+- Validation and writing are not atomic as a whole (local single-user tool).
+
+The required local validation commands are listed in the root `README.md`.
+
+## Status vocabulary
+
+Used in inventory and documentation:
+
+- Hardware: `available`, `ordered`, `planned`.
+- Facts: `verified` (observed in exports or measured), `reported` (stated by owner or seller,
+  not independently verified), `unverified` (must be checked).
+- Decisions: `proposal`, `approved`, `implemented`, `deferred`.
+
+## TODO files
+
+Markdown checkboxes. Root `TODO.md` holds repository-wide and cross-site work; each site's
+`TODO.md` holds that site's work. A task lives in exactly one file.
+
+## Line endings
+
+`.rsc` files keep their original CRLF line endings (`.gitattributes`: `*.rsc -text`).

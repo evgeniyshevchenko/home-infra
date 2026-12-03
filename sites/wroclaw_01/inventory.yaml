@@ -1,0 +1,133 @@
+# Hardware inventory for site wroclaw_01.
+#
+# status:        available | ordered | planned
+# verification:  mapping of fact group -> status, for every device:
+#                verified   - observed in configuration exports or measured
+#                reported   - stated by the owner or seller, not independently verified
+#                unverified - must be checked
+#
+# No credentials, serial numbers, software IDs or MAC addresses in this file.
+
+site:
+  id: wroclaw_01
+  network_site_id: null  # pending owner decision, see docs/addressing.md
+  location: Wroclaw, Poland
+  description: Multi-floor house, ~180 m2, basement and workshop, Ethernet between floors.
+  timezone: Europe/Warsaw
+
+devices:
+  zte_mc889:
+    role: Outdoor 5G modem (internet uplink), roof-mounted
+    status: available
+    model: ZTE MC889
+    power: dedicated PoE injector
+    specs:
+      internet_bandwidth: ~600 Mbps
+    verification:
+      model: reported
+      specs: reported
+
+  hex:
+    role: "Central router (bootstrap stage: behind xiaomi_01 via NAT)"
+    status: available
+    model: MikroTik hEX refresh E50UG
+    specs:
+      architecture: arm
+      cpu: 2 cores, 950 MHz
+      ram: 512 MiB
+      storage: 128 MiB
+      ports: 5x Gigabit Ethernet
+      license: RouterOS level 4
+    software:
+      routeros: 7.24.7
+      routerboot: 7.24.7         # not visible in exports
+      update_channel: long-term
+    verification:
+      model: verified            # export header
+      specs: reported
+      routeros: verified         # export header
+      routerboot: reported
+      update_channel: verified   # export
+    snapshots: network/hex/observed/
+
+  hap:
+    role: Laboratory wireless access point (bridged AP)
+    status: available
+    model: MikroTik hAP ac lite TC RB952Ui-5ac2nD-TC
+    specs:
+      architecture: mipsbe
+      cpu: 1 core, 650 MHz
+      ram: 64 MiB
+      storage: 16 MiB          # avoid extra packages
+      ports: 5x Fast Ethernet  # 100 Mbps link to hex is expected
+      wireless: 2.4 GHz (wlan1), 5 GHz (wlan2), legacy /interface wireless
+      license: RouterOS level 4
+    software:
+      routeros: 7.24.7
+      wireless_package: 7.24.7
+      routerboot: 7.24.7         # not visible in exports
+      update_channel: long-term
+    verification:
+      model: verified            # export header
+      specs: reported
+      routeros: verified         # export header
+      wireless_package: reported
+      routerboot: reported
+      update_channel: verified   # export
+    snapshots: network/hap/observed/
+
+  xiaomi_01:
+    role: Current production home router (192.168.31.0/24)
+    status: available
+    model: Xiaomi AX3600
+    software:
+      firmware: stock
+    verification:
+      model: reported
+      firmware: reported
+
+  xiaomi_02:
+    role: Production wired access point (another floor)
+    status: available
+    model: Xiaomi AX3600
+    software:
+      firmware: stock
+    verification:
+      model: reported
+      firmware: reported
+
+  infra_node:
+    role: Infrastructure node, 24/7 (Debian, Docker Compose)
+    status: ordered
+    model: Lenovo ThinkCentre M715q Tiny
+    specs:
+      cpu: AMD PRO A10-9700E, 4 cores, 35 W TDP
+      ram: 8 GB DDR4 (2x 4 GB)
+      storage: SK Hynix SC311 256 GB SATA SSD
+      ssd_health_seller: 88%
+      ssd_power_on_hours_seller: 55824
+      network: Gigabit Ethernet, Wi-Fi, Bluetooth
+      extra_m2_slot: reported by seller
+    verification:  # seller data; verify hardware, SSD SMART, temperatures, power draw on delivery
+      model: unverified
+      specs: unverified
+
+  compute_node:
+    role: AI / compute node, on-demand, non-critical
+    status: available
+    model: Lenovo ThinkCentre M710q Tiny
+    specs:
+      ram: 16 GB
+    verification:
+      model: reported
+      specs: reported
+
+planned_hardware:  # not purchased; do not assume availability
+  - managed Ethernet switch (deferred until required)
+  - compact 19-inch rack cabinet, patch panel, PDU (deferred)
+  - UPS with USB/SNMP monitoring and NUT (deferred)
+  - NAS / storage (deferred)
+
+accessories:
+  - Cat 6A Slim ExtraFlex patch cables (ordered)
+  - 3D-printed rack mounts for Lenovo Tiny and MikroTik devices (possible, owner designs in Fusion 360)

@@ -1,0 +1,19 @@
+
+# MikroTik RouterOS binary backups
+*.backup
+
+# macOS metadata
+.DS_Store
+
+# Raw RouterOS text exports contain device identifiers (serial number,
+# software ID, MAC addresses). They stay local; sanitized copies are tracked
+# in the device's observed/ directory. See docs/conventions.md.
+# All .rsc files at any depth below network/ are ignored; only files directly
+# inside sites/<site>/network/<device>/observed/ are re-included. Directories
+# are never excluded here, so the re-include rule takes effect.
+sites/*/network/**/*.rsc
+!sites/*/network/*/observed/*.rsc
+
+# Python
+__pycache__/
+*.pyc

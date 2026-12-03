@@ -1,0 +1,94 @@
+# Security
+
+This document describes principles and requirements. It does not claim that any control is
+implemented; the current state of each site is documented in `sites/<site>/docs/architecture.md`.
+
+## Principles
+
+- Default deny between networks; allow only explicitly required flows.
+- Least privilege for users, services and management access.
+- Production services are independent from experimental workloads.
+- Management access is restricted, but a reliable recovery path always exists.
+- IPv4 and IPv6 are designed together; IPv6 stays disabled for forwarding until it has its own
+  policy.
+
+## Trust boundaries (target)
+
+| Zone | Trust | Intended access |
+|---|---|---|
+| Management | highest | administrators only; reachable from an explicitly approved admin source |
+| Servers (production infrastructure) | high | serves approved services to other zones |
+| Work | high (separate) | internet; explicitly approved services only |
+| Home | medium | internet; household services |
+| Compute (AI, proposal) | low–medium | must not be a dependency of production |
+| IoT | low | internet and/or local controller only, as approved per device |
+| Guest | untrusted | internet only, client isolation |
+| Lab | untrusted | no internet by default; temporary per-device exceptions |
+
+Zone list, VLAN IDs and subnets are proposals until approved (see `addressing.md`).
+
+## Management access
+
+- Separate management network; device management reachable from it only.
+- Restrict RouterOS services (`/ip service`) to required ones with `address=` limits.
+- A service `address=` limit is a **source-address filter**, not interface binding: the
+  service still listens on all interfaces and addresses of the device. Which interfaces can
+  reach a service must be enforced separately, by input firewall rules per interface list
+  and by the interface lists of MAC server, MAC-WinBox and neighbor discovery. Whether a
+  given service supports binding to a specific interface must be verified for the RouterOS
+  version in use before relying on it.
+- Consider IP-level (WinBox/SSH) and MAC-level (MAC-Telnet, MAC-WinBox, neighbor discovery)
+  access separately; MAC-level access bypasses IP firewall rules.
+- Keep at least one independent recovery path (see site `docs/recovery.md`).
+
+## Firewall design requirements
+
+- Input chain (traffic to the router itself): established/related; then explicitly authorized
+  infrastructure and control-plane traffic per zone, not only administrative management —
+  e.g. DHCP from clients served by the router, DNS to the router's resolver where it serves
+  that zone, required ICMP and ICMPv6 (including neighbor discovery and path MTU discovery),
+  and NTP or other services only where the router provides them; then management services
+  only from the approved admin source; then drop. A rule set that allows only management
+  breaks DHCP, DNS and IPv6.
+- Forward chain: established/related, then explicit inter-zone allows, then drop.
+- Upstream networks (e.g. the existing home router subnet and modem management interfaces) are
+  untrusted from lab and guest zones; the exact rule set is part of the firewall design.
+- DNS: clients use the approved resolver; prevent unintended bypass and unintended access
+  through DNS, routing, management services or alternative protocols.
+- Every rule set must be validated by tests for both allowed and denied flows.
+
+## IPv6
+
+IPv6 forwarding, router advertisements acceptance and redirects are disabled during bootstrap.
+Before enabling IPv6: define per-zone policy, RA/DHCPv6 behavior, firewall rules equivalent to
+IPv4, and tests.
+
+Disabled IPv6 forwarding only stops routing between networks. It does **not** provide Layer 2
+or management isolation: hosts in the same bridge or VLAN still reach each other directly
+(including over link-local IPv6), the router itself remains reachable on its link-local
+addresses subject to the IPv6 input chain, neighbor discovery still operates, and MAC-level
+services are unaffected. Layer 2 isolation requires separate VLANs, bridge filtering or
+client isolation, and management isolation requires input rules for IPv4 and IPv6.
+
+## Secrets
+
+- Never in Git: passwords, Wi-Fi keys, private keys, API tokens, credentials of any kind.
+- Device identifiers (serial numbers, software IDs, MAC addresses) are kept out of Git as well;
+  tracked RouterOS snapshots are sanitized (`docs/conventions.md`).
+- Secrets are held by the owner (password manager). Future automation must read them from the
+  environment or an approved secret store, never from tracked files.
+- If a secret is ever committed: treat it as compromised, rotate it, then clean history.
+
+## Change safety
+
+- Follow the workflow in `README.md`; explicit approval before any deployment.
+- Disruptive changes need preconditions, validation, rollback and recovery steps.
+- Use RouterOS Safe Mode where suitable, but not as the only rollback mechanism; see its
+  limitations in the site `docs/recovery.md`.
+- Verify configuration persistence after every reboot and firmware update.
+
+## Configuration validation
+
+Before committing snapshots: run the local validation in `README.md`, then review manually.
+Automated network tests (connectivity, isolation, DNS, persistence) are planned; requirements
+are tracked in `TODO.md`.

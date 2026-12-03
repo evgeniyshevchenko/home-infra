@@ -1,0 +1,30 @@
+# Site wroclaw_01
+
+Multi-floor house in Wroclaw, Poland (~180 m², basement and workshop). Internet via a
+roof-mounted 5G modem. Ethernet cabling between floors is available.
+
+**Stage:** bootstrap. A temporary MikroTik lab network (`hex` + `hap`) runs behind the existing
+Xiaomi home router using NAT. It is **not** a secured production environment: VLANs,
+management isolation and default-deny policies are not implemented. Untrusted experimental
+devices must not be connected yet.
+
+## Navigation
+
+| File | Content |
+|---|---|
+| [inventory.yaml](inventory.yaml) | Hardware, status, verified vs. reported specs |
+| [docs/architecture.md](docs/architecture.md) | Current and target architecture, findings, decisions, open questions |
+| [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
+| [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures |
+| [TODO.md](TODO.md) | Implementation progress for this site |
+| `network/<device>/observed/` | Sanitized RouterOS configuration snapshots |
+
+## Configuration snapshots
+
+Authoritative current baselines (observed state, not deployment scripts):
+
+- `network/hex/observed/hex-baseline-7.24.7.rsc`
+- `network/hap/observed/hap-baseline-7.24.7.rsc`
+
+All other snapshots are historical. Raw exports and binary backups exist only locally in
+`network/<device>/` and are excluded from Git.

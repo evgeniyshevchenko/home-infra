@@ -1,0 +1,55 @@
+# wroclaw_01 — Bootstrap history
+
+Configuration snapshots in chronological order of stages. Export timestamps taken before NTP
+was configured are probably unreliable (see architecture D4).
+
+All files are in `network/<device>/observed/` (sanitized). Raw exports and binary backups with
+the same base names exist only locally.
+
+## hap
+
+| Snapshot | RouterOS | Stage | Notable differences to previous |
+|---|---|---|---|
+| `hap-initial.rsc` | 7.21.3 | factory defaults | default config: router mode, `192.168.88.1/24`, DHCP server, masquerade, factory SSID |
+| `hap-bootstrap.rsc` | 7.21.3 | bridged AP | IP `192.168.88.2/24`, DHCP server/client and masquerade disabled, SSID `Homelab` with WPA2-PSK profile, identity `hap` |
+| `hap-pre-upgrade.rsc` | 7.21.3 | before update | IPv6 settings, default route and DNS via `hex`, NTP, time zone, long-term channel, IPv6 FastTrack disabled; export notes that IPv6 RA setting needs a reboot |
+| `hap-baseline-7.24.7.rsc` | 7.24.7 | **current baseline** | after update and reboot; content equal to pre-upgrade apart from version-related formatting |
+
+## hex
+
+| Snapshot | RouterOS | Stage | Notable differences to previous |
+|---|---|---|---|
+| `hex-bootstrap.rsc` | 7.21.5 | bootstrap router | default router config, identity `hex`; FastTrack enabled; no isolation rule, no IPv6 settings |
+| `hex-pre-upgrade.rsc` | 7.21.5 | before update | FastTrack (IPv4/IPv6) disabled, NTP, time zone, long-term channel; **no isolation rule and no IPv6 settings** |
+| `hex-baseline.rsc` | 7.24.7 | after update | isolation rule and IPv6 settings present |
+| `hex-baseline-7.24.7.rsc` | 7.24.7 | **current baseline** | identical to `hex-baseline.rsc` apart from export time |
+
+## Operational lessons
+
+### L1 — Settings lost during the hex update
+
+During the `hex` firmware update some configuration changes disappeared after reboot. Safe Mode
+rollback was suspected but not confirmed. The `hex-pre-upgrade` snapshot already lacks the
+isolation rule and IPv6 settings, which is consistent with those changes having been reverted
+(or never committed) before the export. The settings were restored and their persistence was
+verified with a normal reboot.
+
+Lessons:
+
+- Leave Safe Mode explicitly (commit) before rebooting or updating; a lost or reset session
+  reverts uncommitted changes.
+- Export the configuration and compare it with the expected state **before** an update and
+  **after** each reboot.
+- Validate persistence after every reboot and firmware update as part of the change checklist.
+
+### L2 — Return traffic and the isolation rule
+
+Temporary WinBox access to `hap` through the Xiaomi network (destination NAT on `hex`) did not
+work at first: the bootstrap isolation rule dropped the return traffic towards
+`192.168.31.0/24`. A narrowly scoped exception fixed it. Any future exception for maintenance
+access must account for return traffic and be removed afterwards. See `recovery.md`.
+
+### L3 — Expected link speed
+
+`hex ether2 ↔ hap ether2` negotiates 100 Mbps full duplex because `hap` has Fast Ethernet
+ports. This is expected, not a fault.
