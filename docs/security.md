@@ -30,8 +30,11 @@ Zone list, VLAN IDs and subnets are proposals until approved (see `addressing.md
 ## Management access
 
 - Separate management network; device management reachable from it only.
-- Restrict RouterOS services (`/ip service`) to required ones with `address=` limits.
-- A service `address=` limit is a **source-address filter**, not interface binding: the
+- Restrict RouterOS services (`/ip service`) to required ones with source-address limits.
+  RouterOS 7.24.7 shows this limit as the `available-from` field in `/ip service print`
+  (older documentation uses `address=`); a printed field name is not necessarily the writable
+  parameter, so verify the exact configuration syntax for the version in use before applying.
+- A service source-address limit is a **source-address filter**, not interface binding: the
   service still listens on all interfaces and addresses of the device. Which interfaces can
   reach a service must be enforced separately, by input firewall rules per interface list
   and by the interface lists of MAC server, MAC-WinBox and neighbor discovery. Whether a
@@ -40,6 +43,23 @@ Zone list, VLAN IDs and subnets are proposals until approved (see `addressing.md
 - Consider IP-level (WinBox/SSH) and MAC-level (MAC-Telnet, MAC-WinBox, neighbor discovery)
   access separately; MAC-level access bypasses IP firewall rules.
 - Keep at least one independent recovery path (see site `docs/recovery.md`).
+
+### SSH keys
+
+- Administrative SSH keys are dedicated to home infrastructure (one key per site is
+  acceptable and may be shared across that site's devices) and separate from corporate and
+  unrelated personal keys.
+- Private keys never enter Git. Public-key contents, fingerprints and other authentication
+  material are not copied into documentation.
+- Future automation on infrastructure servers uses its own dedicated keys and separate
+  accounts with permissions restricted to its task.
+- Client-side host aliases must be updated when management addresses change.
+- Target SSH policy: public-key authentication only (password authentication disabled) and
+  strong cryptography. Disabling password authentication is a separate owner-approved change
+  that requires verified key-only login and an independent management and recovery channel
+  (e.g. WinBox), verified before and after the change.
+- Restoring an older binary backup can also restore an older SSH policy, accounts and keys;
+  re-verify management access and reapply hardening after any restore.
 
 ## Firewall design requirements
 

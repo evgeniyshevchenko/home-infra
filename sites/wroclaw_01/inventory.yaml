@@ -51,7 +51,7 @@ devices:
     snapshots: network/hex/observed/
 
   hap:
-    role: Laboratory wireless access point (bridged AP)
+    role: Laboratory wireless access point (Layer 2 bridged AP, IPv4/IPv6 forwarding disabled)
     status: available
     model: MikroTik hAP ac lite TC RB952Ui-5ac2nD-TC
     specs:

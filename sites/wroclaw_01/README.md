@@ -21,10 +21,12 @@ devices must not be connected yet.
 
 ## Configuration snapshots
 
-Authoritative current baselines (observed state, not deployment scripts):
+Authoritative current baselines (observed state after hardening I1–I8, not deployment
+scripts):
 
-- `network/hex/observed/hex-baseline-7.24.7.rsc`
-- `network/hap/observed/hap-baseline-7.24.7.rsc`
+- `network/hex/observed/hex-hardened-7.24.7.rsc`
+- `network/hap/observed/hap-hardened-7.24.7.rsc`
 
-All other snapshots are historical. Raw exports and binary backups exist only locally in
+All other snapshots are historical; `*-baseline-7.24.7.rsc` is the pre-hardening baseline.
+Text exports do not contain users, passwords or SSH keys (see `docs/architecture.md` §3.8). Raw exports and binary backups exist only locally in
 `network/<device>/` and are excluded from Git.

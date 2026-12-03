@@ -1,8 +1,13 @@
 # wroclaw_01 — Architecture
 
-Sources: owner-reported context and the sanitized baselines
-`network/{hex,hap}/observed/*-baseline-7.24.7.rsc` (exported 2026-12-03).
+Sources: owner-reported context, the sanitized pre-hardening baselines
+`network/{hex,hap}/observed/*-baseline-7.24.7.rsc` (exported 2026-12-03), owner-run read-only
+diagnostics (§3.4), changes I1–I8 (§3.6) and the hardened baselines
+`network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8).
 Labels: **verified** (seen in exports), **reported** (owner), **proposal** (not approved).
+
+Sections 1 and 3.1 describe the pre-hardening baselines; changes since then are recorded in
+§3.6, and the current observed baseline is in §3.8.
 
 ## 1. Current architecture (bootstrap)
 
@@ -29,14 +34,25 @@ flowchart TD
 - IPv6: `forward=no`, `accept-router-advertisements=no`, `accept-redirects=no`.
 - NTP client (`0/1.pl.pool.ntp.org`), `Europe/Warsaw`, update channel long-term.
 - Neighbor discovery, MAC server and MAC-WinBox limited to list `LAN`.
-- Not visible in exports: WAN lease, NTP sync status (reported as synchronized). Services,
-  users, RouterBOOT and disks: see §3.4 (read-only diagnostics).
+- WAN and routing (read-only diagnostics, §3.4 V9): DHCP client on `ether1` bound, dynamic
+  address `192.168.31.49/24`, DHCP server, gateway and peer DNS `192.168.31.1`,
+  `use-peer-dns=yes`, `use-peer-ntp=yes`; default route via `192.168.31.1` (distance 1,
+  `check-gateway=none`); connected networks `192.168.31.0/24` (`ether1`) and
+  `192.168.88.0/24` (`bridge`). Consistent with the bootstrap architecture.
+- Not visible in exports: NTP sync status (reported as synchronized). Services, users,
+  RouterBOOT and disks: see §3.4.
 
 ### hap (verified unless noted)
 
 - `ether2`–`ether5`, `wlan1`, `wlan2` in `bridge` (list `LAN`); `ether1` unused (list `WAN`).
 - `bridge` 192.168.88.2/24, default route and DNS server `192.168.88.1`.
-- DHCP server and DHCP client disabled; masquerade disabled; remote DNS requests not enabled.
+- Baseline export: DHCP server and DHCP client disabled; masquerade disabled; remote DNS
+  requests not enabled.
+- Since I8 (§3.6, verified through device output): pure Layer 2 access point. No DHCP server,
+  DHCP network, DHCP client, IP pool, NAT rules or static DNS entries; IPv4 forwarding and
+  ICMP redirects disabled; FastTrack rule disabled; IPv6 forwarding disabled; bridge FastPath
+  active with `use-ip-firewall: no`; default route via `192.168.88.1` for management traffic
+  only; NTP synchronized.
 - Legacy `/interface wireless`: SSID `Homelab` on both bands, `ap-bridge`, country Poland,
   security profile `homelab-security` (WPA2-PSK).
 - IPv6 settings and NTP as on `hex`.
@@ -104,10 +120,10 @@ Preliminary VLANs (not approved; see `/docs/addressing.md` for the multi-site al
 | C1 | Homelab Wi-Fi clients share one L2/L3 network (`192.168.88.0/24`) with the management addresses of `hex` and `hap`. The input chains accept all traffic from interface list `LAN`, which includes the wireless interfaces. |
 | C2 | MAC server, MAC-WinBox and neighbor discovery are limited to list `LAN`, i.e. also available to Homelab Wi-Fi clients. |
 | C3 | The bootstrap isolation rule matches only destination `192.168.31.0/24`. Other upstream destinations are not covered by this rule. |
-| C4 | `hap` has the default IPv4 FastTrack rule **enabled** (`hex` has it disabled). `hap` does not route, so the practical effect is expected to be minimal. |
-| C5 | `/disk settings auto-media-sharing=yes auto-smb-sharing=yes` on both devices. |
+| C4 | `hap` has the default IPv4 FastTrack rule **enabled** (`hex` has it disabled). `hap` does not route, so the practical effect is expected to be minimal. Baseline state; resolved by I8 (rule disabled, IPv4 forwarding off). |
+| C5 | `/disk settings auto-media-sharing=yes auto-smb-sharing=yes` on both devices (baseline state; changed afterwards, see §3.6, I2). |
 | C6 | Default IPv6 input rules accept IKE/IPsec from any interface. IPv6 forwarding is disabled. |
-| C7 | `hap` keeps unused defconf objects: IP pool, DHCP server network, `router.lan` static DNS entry, disabled DHCP client, `ether1` in list `WAN`. |
+| C7 | `hap` keeps unused defconf objects: IP pool, DHCP server network, `router.lan` static DNS entry, disabled DHCP client, `ether1` in list `WAN`. Baseline state; objects removed by I8 (`ether1` remains in list `WAN`). |
 | C8 | Wireless security uses WPA2-PSK; no management-frame protection configured. |
 
 ### 3.2 Inferred risks and items requiring read-only verification
@@ -117,12 +133,12 @@ devices or controlled tests.
 
 | # | Item | How to verify | Status (2026-12-03) |
 |---|---|---|---|
-| R1 | Which RouterOS management services (WinBox, SSH, WebFig, API, Telnet, FTP, ...) are enabled and from which addresses. Exports omit `/ip service` when defaults are unchanged, so the export alone does not prove what is enabled or reachable. | `/ip service print` on both devices | Partly resolved: enabled services known (V2). Source-address limits and actual reachability not verified. |
-| R2 | Given C1/C2, any Homelab client could reach enabled management services. Severity depends on R1 and on account/password hygiene. | R1 + `/user print` | Open, severity higher: cleartext services (FTP, Telnet, HTTP) are enabled (V2) and only the default full-rights `admin` account exists (V3). Reachability from Homelab not tested. |
+| R1 | Which RouterOS management services (WinBox, SSH, WebFig, API, Telnet, FTP, ...) are enabled and from which addresses. Exports omit `/ip service` when defaults are unchanged, so the export alone does not prove what is enabled or reachable. | `/ip service print` on both devices | Partly resolved: after I3 and I4 only SSH and WinBox are enabled among the static administrative services; no service-level source-address restrictions (V7). TCP reachability from the admin MacBook on Homelab verified through terminal output (§3.7): SSH (22) and WinBox (8291) open on both devices; FTP, Telnet, HTTP, 443, bandwidth test (2000), API and API-SSL refused. Not tested: other clients and network segments, unlisted TCP ports, UDP services, MAC-level access. |
+| R2 | Given C1/C2, any Homelab client could reach enabled management services. Severity depends on R1 and on account/password hygiene. | R1 + `/user print` | Open, reduced. Current state: default `admin` disabled and `netadmin` enabled (I5, verified through device output); SSH accepts public keys only with strong crypto (I7, verified through device output); SSH positive and negative authentication tests owner-confirmed (I7); WinBox remains password-authenticated; FTP, Telnet, HTTP, API, API-SSL and reverse-proxy disabled (I3, I4). SSH and WinBox are reachable from the admin MacBook on Homelab (§3.7); reachability from other Homelab clients is inferred from C1 and the missing source-address restrictions (V7), not tested. MAC-level management access is unchanged (C2, V4). Management isolation is pending (H6, H7, VLAN design). |
 | R3 | Whether upstream management interfaces (e.g. ZTE modem) are reachable from Homelab despite C3. Not tested. | Identify modem address; test reachability from a Homelab client without changing configuration | Open |
-| R4 | Whether C5 has any effect (only relevant with attached storage). | `/disk print` | Answered: no disks attached, so no current exposure (V5). The sharing configuration itself is still enabled and **not** remediated; it would apply to any storage attached later (H2). |
+| R4 | Whether C5 has any effect (only relevant with attached storage). | `/disk print` | Resolved: no disks were attached (V5), and automatic SMB and media sharing have since been disabled on both devices — verified through owner-supplied device output (I2). |
 | R5 | RouterBOOT versions are reported, not visible in exports. | `/system routerboard print` | Resolved: verified (V1). |
-| R6 | Origin and reachability of the dynamic bandwidth-test service on `hap` (V6). | `/tool bandwidth-server print` on both devices | Open |
+| R6 | Origin and reachability of the dynamic bandwidth-test service on `hap` (V6). | `/tool bandwidth-server print` on both devices | Resolved: the bandwidth server was enabled on both devices without address restrictions (V8); disabled on both (§3.6, I1). Why a dynamic service entry was listed only on `hap` was not determined. |
 
 Upstream network isolation is recorded as a requirement for the firewall design. No filtering
 changes are approved at this stage.
@@ -146,32 +162,341 @@ recorded.
 | # | Finding | Devices |
 |---|---|---|
 | V1 | RouterBOOT `current-firmware` and `upgrade-firmware` are both 7.24.7. | `hex`, `hap` |
-| V2 | `/ip service`: FTP, SSH, Telnet, HTTP (WebFig), WinBox, API, API-SSL and reverse-proxy are listed as enabled; HTTPS (WebFig over TLS) is disabled. Source-address limits (`address=`) and actual reachability have **not** been verified. | `hex`, `hap` |
-| V3 | Only the default `admin` account exists, in group `full`. | `hex`, `hap` |
+| V2 | `/ip service`: FTP, SSH, Telnet, HTTP (WebFig), WinBox, API, API-SSL and reverse-proxy are listed as enabled; HTTPS (WebFig over TLS) is disabled. Source-address limits: see V7. Actual reachability has **not** been tested. Pre-hardening state; see I3, I4. | `hex`, `hap` |
+| V3 | Only the default `admin` account exists, in group `full`. Pre-hardening state; see I5. | `hex`, `hap` |
 | V4 | MAC server, MAC-WinBox and neighbor discovery are restricted to interface list `LAN` (consistent with C2; `LAN` includes the Homelab Wi-Fi on `hap`). | `hex`, `hap` |
-| V5 | `/disk`: no disks listed; automatic SMB sharing enabled with SMB user `guest`; automatic media sharing enabled on `bridge` (consistent with C5). | `hex`, `hap` |
-| V6 | A dynamic bandwidth-test service is listed. Origin not verified. | `hap` |
+| V5 | `/disk`: no disks listed; automatic SMB sharing enabled with SMB user `guest`; automatic media sharing enabled on `bridge` (consistent with C5). State before the change in §3.6 (I2). | `hex`, `hap` |
+| V6 | A dynamic bandwidth-test service is listed (see V8, R6). | `hap` |
+| V7 | All static administrative services have `available-from=""`, i.e. **no service-level source-address restriction**; `vrf=main`; maximum 20 sessions per service. At the time, actual TCP reachability from Homelab had not been tested. Pre-hardening observation; the missing source-address restrictions still apply after I3. TCP reachability from the admin MacBook was verified later (§3.7). | `hex`, `hap` |
+| V8 | Bandwidth server before the change in §3.6: `enabled: yes`, `authenticate: yes`, `allocate-udp-ports-from: 2000`, `max-sessions: 100`, `allowed-addresses4` and `allowed-addresses6` empty. | `hex`, `hap` |
+| V9 | Routing and WAN as described in §1 (`hex`): DHCP client bound, default route via the upstream router, connected upstream and Homelab networks. Matches the bootstrap architecture. | `hex` |
 
-### 3.5 Proposed hardening (not implemented)
+### 3.5 Hardening proposals and status
 
-Proposals only. Nothing below is approved or implemented. Each item is a live change that
-needs owner approval and a plan with preconditions, validation, rollback and recovery
-(`/README.md` workflow, `docs/recovery.md`). Items that affect management access carry a risk
-of lockout.
+H1–H5 and H8–H11 are completed (see §3.6); H6 and H7 are the only remaining hardening items. All other items are proposals: not approved and not
+implemented. Each is a live change that needs owner approval and a plan with preconditions,
+validation, rollback and recovery (`/README.md` workflow, `docs/recovery.md`). Items that
+affect management access carry a risk of lockout.
 
-| # | Proposal | Addresses | Lockout risk |
+| # | Proposal | Addresses | Lockout risk | Status |
+|---|---|---|---|---|
+| H1 | Confirm which services and protocols are actually used (WinBox, SSH, file transfer for exports and backups) before disabling anything. | V2 | none (read-only) | **completed** 2026-12-03: required management services are SSH and WinBox (both confirmed working on both devices); all others disabled (I3, I4) |
+| H2 | Disable automatic SMB and media sharing on both devices. | V5, C5 | low | **implemented** 2026-12-03 on `hex` and `hap` (I2) |
+| H3 | Disable the bandwidth-test server; enable it only temporarily for controlled performance tests. | V6, V8, R6 | low | **implemented** 2026-12-03 on `hex` and `hap` (I1) |
+| H4 | Disable unused services: FTP, Telnet, HTTP (www), API and API-SSL. | V2, R2 | low–medium | **implemented** 2026-12-03 on `hex` and `hap` (I3) |
+| H5 | Create a named administrator account with a strong password from the password manager, verify login over WinBox and SSH, then disable (not delete) the default `admin` account. | V3, R2 | medium | **implemented** 2026-12-03 on `hex` and `hap` (I5; verified through `/user print` device output) |
+| H6 | Restrict the remaining management services to the approved admin source with a service-level source-address limit (shown as the `available-from` field in `/ip service print`; the writable configuration parameter and exact syntax must be verified against RouterOS 7.24.7 before implementation) and enforce interface reachability with input firewall rules (a service source filter is not interface binding, see `/docs/security.md`). | V2, V7, R1, R2 | high | proposal |
+| H7 | Narrow MAC server, MAC-WinBox and neighbor discovery to a dedicated interface list (e.g. wired only). Trade-off: MAC-WinBox is part of recovery Procedure C; decide together with the management access strategy (open question 4). | V4, C2 | high | proposal |
+| H8 | Clean up unused defconf objects on `hap`, including the enabled IPv4 FastTrack rule. | C4, C7 | low | **implemented** 2026-12-03 on `hap`; IPv4 forwarding and redirects also disabled (I8; verified through device output) |
+| H9 | Investigate the reverse-proxy service (purpose, listener on port 443, exposure) and decide whether to keep, restrict or disable it. | V2, I3 | low | **completed** 2026-12-03 on `hex` and `hap`: no rules configured, service disabled, verified (I4) |
+| H10 | Configure SSH key-based authentication for `netadmin` (private key stays on the admin host, never in Git). | R2 | medium | **implemented** 2026-12-03 on `hex` and `hap` (I6; key inventory verified through device output, key-only login owner-confirmed) — completed |
+| H11 | Evaluate disabling SSH password authentication once H10 works on both devices, including the impact on WinBox and recovery access. | R2 | medium–high | **implemented** 2026-12-03 on `hex` and `hap`: `password-authentication=no`, `strong-crypto=yes` (I7; verified through device output) |
+
+Done: new exports and backups collected and exports sanitized (§3.8). Suggested next steps:
+(1) owner review of the complete repository diff; (2) commit and push the hardening batch
+(owner); (3) IP addressing and VLAN architecture design (§5); (4) H6 and H7 during the
+management-plane migration, with a tested recovery path in place.
+
+### 3.6 Implemented changes
+
+#### I1 — Bandwidth Test Server disabled (H3)
+
+| | |
+|---|---|
+| Date | 2026-12-03 |
+| Devices | `hex`, `hap` |
+| Approval | Explicitly approved by the owner; applied manually by the owner. |
+| Command | `/tool bandwidth-server set enabled=no` (on both devices) |
+| Rationale | Not required for normal infrastructure operation; reduces unnecessary service exposure (V8: enabled, no address restrictions) and potential CPU and network resource consumption. Enable it only temporarily for controlled performance tests. |
+| Verification | `/tool bandwidth-server print` — expected `enabled: no` |
+| Rollback | `/tool bandwidth-server set enabled=yes` |
+| Status | Completed and **verified**: owner-supplied post-change output of `/tool bandwidth-server print` shows `enabled: no` on both devices. |
+
+#### I2 — Automatic SMB and media sharing disabled (H2)
+
+| | |
+|---|---|
+| Date | 2026-12-03 |
+| Devices | `hex`, `hap` |
+| Approval | Owner decision; applied manually by the owner. |
+| Command | `/disk settings set auto-smb-sharing=no auto-media-sharing=no` (on both devices) |
+| Previous configuration | `auto-smb-sharing: yes`, `auto-smb-user: guest`, `auto-media-sharing: yes`, `auto-media-interface: bridge` (V5). No disks were attached during the read-only diagnostics. |
+| Expected configuration | `auto-smb-sharing: no`, `auto-media-sharing: no` (`auto-smb-user` and `auto-media-interface` not changed by the command) |
+| Rationale | Neither router is intended to provide file or media storage services; reduces unnecessary service exposure; prevents automatic sharing of accidentally connected storage devices. |
+| Verification | `/disk settings print` — expected `auto-smb-sharing: no` and `auto-media-sharing: no` |
+| Rollback | `/disk settings set auto-smb-sharing=yes auto-media-sharing=yes` |
+| Status | Completed and **verified**: owner-supplied post-change output of `/disk settings print` shows `auto-smb-sharing: no` and `auto-media-sharing: no` on both devices. |
+
+#### I3 — Unused administrative services disabled (H4)
+
+| | |
+|---|---|
+| Date | 2026-12-03 |
+| Devices | `hex`, `hap` |
+| Approval | Approved by the owner; executed manually by the owner. |
+| Commands | See below (identical on both devices). |
+| Rationale | FTP is unnecessary (file transfers via WinBox or SFTP); Telnet is unnecessary (SSH provides encrypted terminal access); HTTP WebFig is unnecessary (WinBox is the primary management interface); the unencrypted RouterOS API is not required; API-SSL is not currently required and may be enabled later with proper TLS authentication and management access restrictions. Overall: reduce the management-plane attack surface without changing transit traffic policies. |
+| Verification | `/ip service print` — output supplied by the owner for both devices after the change (results below). Active IP WinBox connections were visible on both devices; connection addresses, source ports and session details are not recorded. |
+| Scope | No firewall, routing, VLAN, DHCP, DNS, NTP or MAC-level management changes. Service-level source-address restrictions (`available-from`) remain unconfigured. |
+| Follow-up | SSH connectivity verified after the change: authenticated SSH sessions from the admin MacBook on Homelab to `hex` (192.168.88.1) and `hap` (192.168.88.2), TCP 22 (owner-confirmed, 2026-12-03). These sessions used password authentication (see I6). |
+| Rollback | See below. |
+| Status | Completed and **verified** through owner-provided `/ip service print` output from both devices. |
+
+Commands:
+
+```routeros
+/ip service disable [find where name=ftp]
+/ip service disable [find where name=telnet]
+/ip service disable [find where name=www]
+/ip service disable [find where name=api]
+/ip service disable [find where name=api-ssl]
+```
+
+Result on both `hex` and `hap`:
+
+| Service | Port | Status |
+|---|---|---|
+| ftp | 21 | disabled |
+| telnet | 23 | disabled |
+| www | 80 | disabled |
+| www-ssl | 443 | disabled (unchanged) |
+| api | 8728 | disabled |
+| api-ssl | 8729 | disabled |
+| ssh | 22 | enabled |
+| winbox | 8291 | enabled |
+| reverse-proxy | 443 | enabled (unchanged by I3; disabled later by I4) |
+
+Rollback (restores the previous service state):
+
+```routeros
+/ip service enable [find where name=ftp]
+/ip service enable [find where name=telnet]
+/ip service enable [find where name=www]
+/ip service enable [find where name=api]
+/ip service enable [find where name=api-ssl]
+```
+
+#### I4 — Reverse proxy service disabled (H9)
+
+| | |
+|---|---|
+| Date | 2026-12-03 |
+| Devices | `hex`, `hap` |
+| Approval | Owner decision; executed manually by the owner. |
+| Investigation | `/ip reverse-proxy print` returned an empty configuration on both devices (no reverse proxy rules). |
+| Command | `/ip service disable [find where name=reverse-proxy]` (on both devices) |
+| Rationale | No reverse proxy rules are configured; the service is not required by the current infrastructure; reduces unnecessary management-plane service exposure. Future application reverse proxying should preferably run on the infrastructure node (`infra_node`). |
+| Verification | `/ip service print` — output supplied by the owner for both devices after the change: `reverse-proxy` disabled; only SSH and WinBox remain enabled among the static administrative services; existing dynamic infrastructure services unaffected. Active IP WinBox connections were visible; connection addresses, source ports and session details are not recorded. |
+| Not tested | TCP port 443 reachability before the change. SSH connectivity was verified afterwards (owner-confirmed, see I3 follow-up). |
+| Scope | No firewall, routing, VLAN, DHCP, DNS, NTP or MAC-level management changes. Service-level source-address restrictions (`available-from`) remain unconfigured. |
+| Rollback | `/ip service enable [find where name=reverse-proxy]` |
+| Status | Completed and **verified** through owner-provided `/ip service print` output from both devices. |
+
+#### I5 — Named administrator account; default `admin` disabled (H5)
+
+| | |
+|---|---|
+| Date | 2026-12-03 |
+| Devices | `hex`, `hap` |
+| Approval | Owner decision; executed manually by the owner. |
+| Changes | Created administrative user `netadmin` in group `full`; verified authenticated SSH and WinBox access with it; then disabled (not deleted) the default `admin` account; confirmed management access with `netadmin` after the change. Credentials are held in the owner's password manager and are not recorded here. |
+| Command | `/user disable [find where name=admin]` (on both devices; the user creation command is not recorded) |
+| Rationale | Eliminate the active default administrative account; reduce exposure to attacks targeting the default username; keep a recovery option by disabling rather than deleting the original account. |
+| Verification | `/user print` — expected: `netadmin` enabled in group `full`, `admin` disabled. |
+| Rollback | `/user enable [find where name=admin]`, executed from an authenticated administrative session. |
+| Not implemented | SSH key-based authentication (configured later by I6); disabling SSH password authentication (done later by I7); management source-address restrictions; MAC-level management restrictions; management VLAN and isolation (H6, H7, H10, H11). |
+| Status | Completed. Initially owner-confirmed only; **verified through device output** later (I7 follow-up): `/user print` on both devices shows `admin` disabled (group `full`) and `netadmin` enabled (group `full`). Last-login timestamps are not recorded. |
+
+#### I6 — SSH key-based authentication for `netadmin` (H10)
+
+| | |
+|---|---|
+| Date | 2026-12-03 |
+| Devices | `hex`, `hap` |
+| Approval | Owner decision; configured manually by the owner. |
+| Key | Dedicated Ed25519 key pair for site `wroclaw_01`, generated on the owner's MacBook with 100 KDF rounds; separate from personal and corporate SSH keys. The private key stays on the MacBook, outside the repository. The same administrative public key is used on both routers. Key contents and fingerprints are not recorded. |
+| Key generation | `ssh-keygen -t ed25519 -a 100 -C "home-infra-wroclaw-01" -f ~/.ssh/home_infra_wroclaw_01` |
+| Client aliases | SSH host aliases `hex` and `hap` in the owner's local `~/.ssh/config` (reference below; maintained outside the repository). |
+| Initial verification (failed) | Key-only checks `ssh -o PreferredAuthentications=publickey -o BatchMode=yes hex` (and `hap`) returned `Permission denied (publickey,password).` on both devices; `/user ssh-keys print` returned an empty list on both. |
+| Root cause | The key pair and client aliases existed on the MacBook, but the public key had not been imported into RouterOS. The earlier successful `ssh hex` / `ssh hap` sessions used password authentication. |
+| Remediation | The public key file `home_infra_wroclaw_01.pub` was uploaded to both routers with WinBox and imported for `netadmin`: `/user ssh-keys import public-key-file=home_infra_wroclaw_01.pub user=netadmin`. The temporary uploaded file was scheduled for removal after verification with `/file remove [find where name="home_infra_wroclaw_01.pub"]`; removal later verified: `/file print where name~"home_infra_wroclaw_01"` returned empty results on both devices. |
+| Verification | Key-only checks repeated after the import and succeeded on both devices (owner-confirmed). `/user ssh-keys print` device output (supplied later) shows on each device exactly one public key: user `netadmin`, type Ed25519, 256 bits, comment `home-infra-wroclaw-01`; the fingerprints match between the devices. **Key inventory verified through device output.** Key contents and fingerprints are not recorded. |
+| Not verified | SSH authentication logs have not been supplied. Passphrase protection of the key and macOS Keychain integration have not been independently verified. At the time, the RouterOS SSH password-authentication setting had not been captured (the server offered `password` during the failed checks). Follow-up: `/ip ssh print` before I7 showed `password-authentication: yes-if-no-key`, so password login was already blocked for `netadmin` once its key was imported; I7 then disabled SSH password authentication entirely. |
+| Unchanged | No change to SSH password-authentication settings at the time (changed later by I7). No source-address, MAC-level or VLAN changes. |
+| Rollback | From an authenticated WinBox session: `/user ssh-keys remove [find where user=netadmin]`. This removes **all** public keys of `netadmin`; whether SSH password login then works depends on the configured SSH authentication policy. |
+| Status | Completed. Key inventory and removal of the temporary key file verified through device output; key-only authentication confirmed by the owner (see also I7). |
+
+Client configuration reference (owner's MacBook, not managed by this repository; update
+`HostName` when management addresses change during the VLAN migration):
+
+```sshconfig
+# Home Infrastructure — Wroclaw 01
+Host hex
+    HostName 192.168.88.1
+    User netadmin
+    IdentityFile ~/.ssh/home_infra_wroclaw_01
+    IdentitiesOnly yes
+    AddKeysToAgent yes
+    UseKeychain yes
+
+Host hap
+    HostName 192.168.88.2
+    User netadmin
+    IdentityFile ~/.ssh/home_infra_wroclaw_01
+    IdentitiesOnly yes
+    AddKeysToAgent yes
+    UseKeychain yes
+```
+
+#### I7 — SSH policy: public-key only, strong crypto (H11)
+
+| | |
+|---|---|
+| Date | 2026-12-03 |
+| Devices | `hex`, `hap` |
+| Approval | Owner decision; executed manually by the owner. |
+| Pre-change configuration | `/ip ssh print` (device output supplied for both devices): `ciphers: auto`, `forwarding-enabled: no`, `password-authentication: yes-if-no-key`, `publickey-authentication-options: none`, `strong-crypto: no`, `host-key-size: 2048`, `host-key-type: rsa`. `yes-if-no-key` already blocked password login for users with an imported public key. |
+| Command | `/ip ssh set strong-crypto=yes password-authentication=no` (on both devices) |
+| Rationale | Enforce public-key authentication for all current and future SSH users; prevent password-based SSH login regardless of whether a user has an imported key; enable stronger SSH cryptographic settings; keep WinBox as an alternative management and recovery channel. |
+| Configuration verification | `/ip ssh print` (device output supplied for both devices after the change): `ciphers: auto`, `forwarding-enabled: no`, `password-authentication: no`, `publickey-authentication-options: none`, `strong-crypto: yes`, `host-key-size: 2048`, `host-key-type: rsa`. **Verified through device output.** |
+| Authentication tests | Positive: `ssh -o PreferredAuthentications=publickey -o BatchMode=yes hex` (and `hap`) succeeded. Negative: `ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password hex` (and `hap`) gave the expected rejection. **Owner-confirmed** (test output not supplied). |
+| Scope | No changes to SSH host keys, WinBox authentication, service source-address restrictions, MAC-level management access, firewall, VLANs, routing, DHCP, DNS or NTP. |
+| Rollback | From an authenticated WinBox session: `/ip ssh set strong-crypto=no password-authentication=yes-if-no-key` (restores the previous SSH authentication and cryptographic policy). Not executed. |
+| Status | Completed. Configuration verified through device output; authentication behavior confirmed by the owner. |
+
+Current SSH policy on `hex` and `hap` (after I7): public-key authentication only
+(`password-authentication: no`), `strong-crypto: yes`, forwarding disabled, RSA 2048 host
+key unchanged; only user with an SSH key is `netadmin` (I6). WinBox remains the alternative
+management and recovery channel.
+
+#### I8 — `hap` cleanup: Layer 2 access point only (H8)
+
+| | |
+|---|---|
+| Date | 2026-12-03 |
+| Devices | `hap` only; no changes to `hex`. |
+| Approval | Owner decision; executed manually by the owner. |
+| Pre-change findings | Diagnostic output supplied by the owner: disabled DHCP server without leases; unused DHCP network and address pool; disabled DHCP client on `ether1`; disabled masquerade rule; unused static DNS entry `router.lan`; IPv4 FastTrack rule enabled with zero processed packets; IPv4 forwarding and ICMP redirects enabled; default route via `hex` active; bridge with RSTP and Ethernet hardware offload operational; DNS server `192.168.88.1`; remote DNS requests disabled. |
+| Commands | See below. The DHCP network entry was not removed by the find selector; it was inspected and removed by its displayed index. That index was valid only for the configuration at execution time and must not be reused as an automation identifier. |
+| Preserved | Management IP address, default gateway, DNS upstream, NTP, Wi-Fi, bridge and RSTP, Ethernet bridge ports, `LAN`/`WAN` interface lists, input firewall rules, forward firewall rules (except the now disabled FastTrack rule), SSH and WinBox configuration, IPv6 security settings. |
+| Configuration verification | Post-change device output supplied by the owner: DHCP server, DHCP network, DHCP client, IP pool, NAT rules and static DNS entries empty; IPv4 FastTrack rule disabled and FastTrack not active; IPv4 forwarding `no`; ICMP send redirects `no`; IPv6 forwarding `no`, RA acceptance `no`, redirect acceptance `no`; bridge FastPath active; bridge `use-ip-firewall: no`; default route via `192.168.88.1` and connected management subnet route active; NTP synchronized. **Verified through device output.** |
+| Connectivity verification | Terminal output supplied by the owner (results below): ping and HTTPS **verified through output**; DNS resolution works. New SSH key-based sessions `ssh -o BatchMode=yes hex` and `ssh -o BatchMode=yes hap` succeeded (**owner-confirmed**). |
+| Rollback | Partial only (not executed): `/ip settings set ip-forward=yes`, `/ip settings set send-redirects=yes`, `/ip firewall filter enable [find where action=fasttrack-connection]`. Removed DHCP, NAT and DNS objects can be reconstructed selectively from the previous configuration export. A full restore of the previous binary backup would also revert I1–I7. |
+| Status | Completed and **verified** (configuration through device output; connectivity as stated above). |
+
+Commands (on `hap`):
+
+```routeros
+/ip dhcp-server remove [find where name=defconf]
+/ip dhcp-client remove [find where interface=ether1]
+/ip pool remove [find where name=default-dhcp]
+/ip firewall nat remove [find where comment="defconf: masquerade"]
+/ip dns static remove [find where name=router.lan]
+/ip firewall filter disable [find where action=fasttrack-connection]
+/ip settings set ip-forward=no
+/ip settings set send-redirects=no
+# DHCP network entry (index valid only at execution time):
+/ip dhcp-server network print
+/ip dhcp-server network remove 0
+/ip dhcp-server network print
+```
+
+Connectivity results:
+
+| Source | Destination | Average RTT | Packet loss |
+|---|---|---:|---:|
+| `hap` | `hex` | 0.576 ms | 0% |
+| `hap` | google.com | 44.870 ms | 0% |
+| admin MacBook (Homelab) | `hex` | 4.934 ms | 0% |
+| admin MacBook (Homelab) | `hap` | 4.672 ms | 0% |
+| admin MacBook (Homelab) | 1.1.1.1 | 30.406 ms | 0% |
+| admin MacBook (Homelab) | home gateway `192.168.31.1` | n/a | 100% (expected, bootstrap isolation rule) |
+
+An HTTPS request to www.google.com returned HTTP/2 200. The blocked ICMP to the home gateway
+shows that the existing bootstrap isolation rule still works; it is **not** a comprehensive
+isolation test. IPv6 stays enabled for local functionality; disabled IPv6 forwarding does not
+imply complete IPv6 traffic isolation (see `/docs/security.md`).
+
+Snapshot and backup state: the pre-hardening `*-baseline-7.24.7` exports and binary backups
+predate I1–I8. Restoring those backups would re-enable the bandwidth server,
+automatic SMB/media sharing, the five services disabled by I3 and the reverse-proxy service;
+restore the previous administrative account and SSH configuration (active default `admin`, no
+`netadmin`, no SSH public key, `password-authentication: yes-if-no-key`, `strong-crypto: no`);
+and, on `hap`, restore the removed defconf DHCP, NAT and DNS objects, the enabled FastTrack
+rule, IPv4 forwarding and ICMP redirects. After such a restore, SSH key login with the
+`hex`/`hap` aliases would fail until `netadmin` and its key are recreated, and I1–I8 would
+have to be reapplied. New `*-hardened-7.24.7` exports and backups were collected after I8
+(§3.8). Existing observed snapshots are not modified.
+
+### 3.7 Verification activities (no configuration changes)
+
+#### TCP service reachability from the admin MacBook (R1), 2026-12-03
+
+Run from the administrative MacBook on Homelab (results verified through owner-supplied
+terminal output):
+
+```sh
+for host in 192.168.88.1 192.168.88.2; do
+    echo
+    echo "=== Testing $host ==="
+    for port in 21 22 23 80 443 2000 8291 8728 8729; do
+        nc -G 2 -zv "$host" "$port" 2>&1
+    done
+done
+```
+
+| Port | Service | `hex` | `hap` |
 |---|---|---|---|
-| H1 | Confirm which services and protocols are actually used (WinBox, SSH, file transfer for exports and backups) before disabling anything. | V2 | none (read-only) |
-| H2 | Disable automatic SMB and media sharing on both devices. | V5, C5 | low |
-| H3 | Disable the bandwidth-test server where not needed, after R6 is clarified. | V6, R6 | low |
-| H4 | Disable unused services: Telnet, FTP, HTTP, API, API-SSL and reverse-proxy, unless H1 shows a need (e.g. FTP for file transfer). | V2, R2 | low–medium |
-| H5 | Create a named administrator account with a strong password from the password manager, verify login over WinBox and SSH, then disable (not delete) the default `admin` account. | V3, R2 | medium |
-| H6 | Restrict the remaining management services with `address=` to the approved admin source and enforce interface reachability with input firewall rules (`address=` is only a source filter, see `/docs/security.md`). | V2, R1, R2 | high |
-| H7 | Narrow MAC server, MAC-WinBox and neighbor discovery to a dedicated interface list (e.g. wired only). Trade-off: MAC-WinBox is part of recovery Procedure C; decide together with the management access strategy (open question 4). | V4, C2 | high |
-| H8 | Clean up unused defconf objects on `hap`, including the enabled IPv4 FastTrack rule. | C4, C7 | low |
+| 21 | FTP | refused | refused |
+| 22 | SSH | open | open |
+| 23 | Telnet | refused | refused |
+| 80 | HTTP | refused | refused |
+| 443 | HTTPS / reverse proxy | refused | refused |
+| 2000 | Bandwidth test server | refused | refused |
+| 8291 | WinBox | open | open |
+| 8728 | API | refused | refused |
+| 8729 | API-SSL | refused | refused |
 
-Suggested order: H1, then low-risk items (H2, H3, H8, H4), then H5, then H6 and H7 with a
-tested recovery path in place.
+18 checks, all as expected: 4 open (SSH and WinBox on both devices), 14 refused, no
+timeouts, no unexpectedly open port. This is consistent with I1, I3 and I4.
+
+Scope limitation: only the administrative MacBook on Homelab was tested. Other clients, other
+network segments (e.g. the upstream `192.168.31.0/24` side of `hex`), unlisted TCP ports,
+UDP services and MAC-level access were not tested.
+
+### 3.8 Hardened baseline (2026-12-03)
+
+New exports and binary backups were collected by the owner after I1–I8:
+
+| Device | Sanitized snapshot (tracked) | Local only (ignored) |
+|---|---|---|
+| `hex` | `network/hex/observed/hex-hardened-7.24.7.rsc` | `hex-hardened-7.24.7.rsc` (raw), `hex-hardened-7.24.7.backup` |
+| `hap` | `network/hap/observed/hap-hardened-7.24.7.rsc` | `hap-hardened-7.24.7.rsc` (raw), `hap-hardened-7.24.7.backup` |
+
+These snapshots are the current observed baseline; `*-baseline-7.24.7.rsc` is the
+pre-hardening baseline. The backups were created with encryption requested by the owner;
+encryption and recoverability have **not** been verified, and no restore has been tested.
+
+Export comparison with the pre-hardening baselines (sanitized files). Every difference matches
+I1–I8; no unexpected differences were found.
+
+| Item | Export evidence (`*-hardened-7.24.7.rsc`) | Other evidence |
+|---|---|---|
+| RouterOS version | header `by RouterOS 7.24.7` (both) | — |
+| Auto SMB/media sharing off (I2) | `auto-smb-sharing=yes` and `auto-media-sharing=yes` no longer exported (default values are omitted); `auto-media-interface=bridge` remains (both) | device output (I2) |
+| Bandwidth server off (I1) | `/tool bandwidth-server set enabled=no` (both) | device output (I1), TCP 2000 refused (§3.7) |
+| Unused services off (I3, I4) | `/ip service set <ftp, telnet, www, reverse-proxy, api, api-ssl> disabled=yes` (both); SSH and WinBox not listed, i.e. at their enabled default | device output (I3, I4), TCP results (§3.7) |
+| SSH policy (I7) | `/ip ssh set password-authentication=no strong-crypto=yes` (both); forwarding not exported (default, `no` per device output) | device output and owner-confirmed tests (I7) |
+| Users, SSH keys (I5, I6) | not contained in text exports | device output (I5, I6) |
+| NTP, time zone, IPv6 settings | unchanged (`*.pl.pool.ntp.org`, `Europe/Warsaw`, `forward=no`, RA and redirects off) (both) | NTP synchronized on `hap` (I8) |
+| `hex` WAN, DHCP, NAT, DNS | DHCP client on `ether1`, DHCP server, pool and network, masquerade, `allow-remote-requests=yes`, static DNS entry unchanged | routing and WAN (V9) |
+| `hex` bootstrap isolation and FastTrack | isolation rule unchanged; IPv4 and IPv6 FastTrack rules still disabled | ICMP to `192.168.31.1` blocked (I8) |
+| `hap` cleanup (I8) | DHCP server, network, client, pool, masquerade and `router.lan` removed; FastTrack rule `disabled=yes`; `/ip settings set ip-forward=no send-redirects=no` | device output (I8) |
+| `hap` preserved items | `192.168.88.2/24` on `bridge`, default route via `192.168.88.1`, DNS server `192.168.88.1`, wireless `Homelab` (`ap-bridge`, `homelab-security`), bridge ports unchanged | connectivity tests (I8) |
+
+Export limits: RouterOS exports omit default values, users, passwords, SSH keys and runtime
+state, so they cannot replace device output for those items, and they are not sufficient on
+their own to recover credentials, users or SSH keys.
 
 ## 4. Architectural decisions
 

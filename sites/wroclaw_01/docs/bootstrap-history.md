@@ -13,7 +13,8 @@ the same base names exist only locally.
 | `hap-initial.rsc` | 7.21.3 | factory defaults | default config: router mode, `192.168.88.1/24`, DHCP server, masquerade, factory SSID |
 | `hap-bootstrap.rsc` | 7.21.3 | bridged AP | IP `192.168.88.2/24`, DHCP server/client and masquerade disabled, SSID `Homelab` with WPA2-PSK profile, identity `hap` |
 | `hap-pre-upgrade.rsc` | 7.21.3 | before update | IPv6 settings, default route and DNS via `hex`, NTP, time zone, long-term channel, IPv6 FastTrack disabled; export notes that IPv6 RA setting needs a reboot |
-| `hap-baseline-7.24.7.rsc` | 7.24.7 | **current baseline** | after update and reboot; content equal to pre-upgrade apart from version-related formatting |
+| `hap-baseline-7.24.7.rsc` | 7.24.7 | pre-hardening baseline | after update and reboot; content equal to pre-upgrade apart from version-related formatting |
+| `hap-hardened-7.24.7.rsc` | 7.24.7 | **current baseline** | after hardening I1–I8 (2026-12-03): defconf DHCP, pool, NAT and `router.lan` removed; FastTrack disabled; `ip-forward=no`, `send-redirects=no`; services, SSH policy, bandwidth server and disk sharing as on `hex` (see `architecture.md` §3.8) |
 
 ## hex
 
@@ -22,7 +23,8 @@ the same base names exist only locally.
 | `hex-bootstrap.rsc` | 7.21.5 | bootstrap router | default router config, identity `hex`; FastTrack enabled; no isolation rule, no IPv6 settings |
 | `hex-pre-upgrade.rsc` | 7.21.5 | before update | FastTrack (IPv4/IPv6) disabled, NTP, time zone, long-term channel; **no isolation rule and no IPv6 settings** |
 | `hex-baseline.rsc` | 7.24.7 | after update | isolation rule and IPv6 settings present |
-| `hex-baseline-7.24.7.rsc` | 7.24.7 | **current baseline** | identical to `hex-baseline.rsc` apart from export time |
+| `hex-baseline-7.24.7.rsc` | 7.24.7 | pre-hardening baseline | identical to `hex-baseline.rsc` apart from export time |
+| `hex-hardened-7.24.7.rsc` | 7.24.7 | **current baseline** | after hardening I1–I7 (2026-12-03): FTP, Telnet, HTTP, API, API-SSL and reverse-proxy disabled; SSH `password-authentication=no`, `strong-crypto=yes`; bandwidth server and automatic SMB/media sharing disabled (see `architecture.md` §3.8) |
 
 ## Operational lessons
 

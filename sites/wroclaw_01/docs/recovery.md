@@ -15,10 +15,25 @@ Every use requires owner approval and must follow the change workflow in `/READM
 ## Recovery points
 
 Before any disruptive change: export plus binary backup on the device, copied off the device
-(see `/docs/backup-and-recovery.md`). Current recovery points: the `*-baseline-7.24.7` backups
-of both devices (stored locally, not yet restore-tested). All existing binary backups of this
-site were created with a password (reported by the owner, 2026-12-03; not independently
-verified, contents are never inspected).
+(see `/docs/backup-and-recovery.md`). Current recovery points: the `*-hardened-7.24.7` backups
+of both devices (2026-12-03, after hardening I1–I8; stored locally). **Restore has not been
+tested.** Encryption with a password was requested by the owner when they were created; it has
+not been independently verified (backup contents are never inspected). The older backups
+(`*-baseline-7.24.7` and earlier) are pre-hardening: restoring them would revert I1–I8
+(see `architecture.md` §3.6). All earlier binary backups of this site were created with a
+password (reported by the owner, 2026-12-03; not independently verified).
+
+Current recovery point checksums (files in `network/<device>/`, local only). Checksums verify
+file integrity only, not encryption or recoverability.
+
+| File | Device | Collected | RouterOS | SHA-256 | Encryption requested | Encryption verified | Restore tested |
+|---|---|---|---|---|---|---|---|
+| `hex-hardened-7.24.7.backup` | `hex` | 2026-12-03 | 7.24.7 | `c993218a9056a10cee2b33e2e9abaa25a6d8b6c6200bce1bf9b71eb0e39ed37e` | AES-SHA256 | no | no |
+| `hap-hardened-7.24.7.backup` | `hap` | 2026-12-03 | 7.24.7 | `979622d39cb8b476e4eac6b78e5d6e8f974c5fe27f672e93bdc623e3ace00923` | AES-SHA256 | no | no |
+
+Verify before use, from the repository root:
+`shasum -a 256 sites/wroclaw_01/network/{hex,hap}/*-hardened-7.24.7.backup`
+(or `shasum -a 256 network/{hex,hap}/*-hardened-7.24.7.backup` from `sites/wroclaw_01`).
 
 ## Procedure A — RouterOS Safe Mode
 
@@ -78,8 +93,12 @@ Last resort when the device is unreachable or misconfigured:
 1. Reset configuration (reset button) or reinstall RouterOS with Netinstall from a Lenovo mini
    PC connected by Ethernet (the Netinstall boot port differs per model; check it).
 2. Install the same RouterOS version (7.24.7 long-term) and, for `hap`, the wireless package.
-3. Restore the binary backup (Procedure D) or rebuild from the observed baseline as a
-   reference; re-enter secrets from the password manager.
+3. Restore the binary backup (Procedure D) or rebuild using the observed baseline
+   (`*-hardened-7.24.7.rsc`) as reference material. Sanitized exports are **not** directly
+   deployable configuration scripts: they omit secrets, users and SSH keys and contain
+   redaction placeholders. A rebuild requires re-entering secrets from the password manager,
+   recreating `netadmin`, importing its SSH public key, disabling `admin`, and replacing
+   redacted values (e.g. the bridge `admin-mac`) with appropriate device-specific values.
 
 Not yet tested on this site. Exact reset and Netinstall steps per device must be verified
 against MikroTik documentation before use.
@@ -88,6 +107,9 @@ against MikroTik documentation before use.
 
 - Identity, RouterOS version, update channel.
 - Bootstrap isolation rule present; IPv6 settings (`forward=no`, RA and redirects disabled).
+- Management hardening present: only SSH and WinBox enabled; SSH key login as `netadmin`
+  works and SSH password authentication is disabled; `admin` disabled; bandwidth server and
+  automatic SMB/media sharing disabled; on `hap`, IPv4 forwarding disabled and no DHCP/NAT.
 - DHCP lease from `hex`, DNS resolution, internet and HTTPS from a Homelab client.
 - No ICMP from Homelab to `192.168.31.1`.
 - NTP synchronized.
