@@ -13,12 +13,13 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 - [x] Add `scripts/sanitize_rsc.py` with unit tests.
 - [x] Initial documentation (README, CLAUDE.md, conventions, security, backups, addressing proposal).
 - [x] Rename local branch `master` to `main` (owner).
-- [ ] Sanitizer remediation from the initial code review: input/output path validation,
+- [x] Sanitizer remediation from the initial code review: input/output path validation,
   fail-closed credential parsing, suspicious free-text detection, extended credential
-  coverage, verified output before writing — implemented, pending owner review.
-- [ ] Regression tests for the sanitizer remediation — implemented, pending owner review.
-- [ ] Manual review of all sanitized exports and commit candidates (owner, mandatory).
-- [ ] Initial commit and push (owner).
+  coverage, verified output before writing (in the initial commit).
+- [x] Regression tests for the sanitizer remediation (in the initial commit).
+- [ ] Manual review of all sanitized exports and commit candidates (owner, mandatory; mark
+  done only on explicit owner confirmation).
+- [x] Initial commit and push (owner).
 
 ## Cross-site architecture
 

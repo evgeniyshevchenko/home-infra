@@ -40,13 +40,13 @@ devices:
       license: RouterOS level 4
     software:
       routeros: 7.24.7
-      routerboot: 7.24.7         # not visible in exports
+      routerboot: 7.24.7         # current and upgrade firmware
       update_channel: long-term
     verification:
       model: verified            # export header
       specs: reported
       routeros: verified         # export header
-      routerboot: reported
+      routerboot: verified       # read-only diagnostics, 2026-12-03
       update_channel: verified   # export
     snapshots: network/hex/observed/
 
@@ -65,14 +65,14 @@ devices:
     software:
       routeros: 7.24.7
       wireless_package: 7.24.7
-      routerboot: 7.24.7         # not visible in exports
+      routerboot: 7.24.7         # current and upgrade firmware
       update_channel: long-term
     verification:
       model: verified            # export header
       specs: reported
       routeros: verified         # export header
       wireless_package: reported
-      routerboot: reported
+      routerboot: verified       # read-only diagnostics, 2026-12-03
       update_channel: verified   # export
     snapshots: network/hap/observed/
 

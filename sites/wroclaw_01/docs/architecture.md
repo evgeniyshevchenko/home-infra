@@ -29,8 +29,8 @@ flowchart TD
 - IPv6: `forward=no`, `accept-router-advertisements=no`, `accept-redirects=no`.
 - NTP client (`0/1.pl.pool.ntp.org`), `Europe/Warsaw`, update channel long-term.
 - Neighbor discovery, MAC server and MAC-WinBox limited to list `LAN`.
-- Not visible in exports: `/ip service`, users, RouterBOOT version, WAN lease, NTP sync status
-  (reported as synchronized).
+- Not visible in exports: WAN lease, NTP sync status (reported as synchronized). Services,
+  users, RouterBOOT and disks: see §3.4 (read-only diagnostics).
 
 ### hap (verified unless noted)
 
@@ -40,6 +40,7 @@ flowchart TD
 - Legacy `/interface wireless`: SSID `Homelab` on both bands, `ap-bridge`, country Poland,
   security profile `homelab-security` (WPA2-PSK).
 - IPv6 settings and NTP as on `hex`.
+- Services, users, RouterBOOT and disks: see §3.4 (read-only diagnostics).
 
 ### Network responsibilities today
 
@@ -111,15 +112,17 @@ Preliminary VLANs (not approved; see `/docs/addressing.md` for the multi-site al
 
 ### 3.2 Inferred risks and items requiring read-only verification
 
-These are **not** confirmed. They need read-only checks on the devices or controlled tests.
+Unless the status says otherwise, these are **not** confirmed and need read-only checks on the
+devices or controlled tests.
 
-| # | Item | How to verify |
-|---|---|---|
-| R1 | Which RouterOS management services (WinBox, SSH, WebFig, API, Telnet, FTP, ...) are enabled and from which addresses. Exports omit `/ip service` when defaults are unchanged, so the export alone does not prove what is enabled or reachable. | `/ip service print` on both devices |
-| R2 | Given C1/C2, any Homelab client could reach enabled management services. Severity depends on R1 and on account/password hygiene. | R1 + `/user print` |
-| R3 | Whether upstream management interfaces (e.g. ZTE modem) are reachable from Homelab despite C3. Not tested. | Identify modem address; test reachability from a Homelab client without changing configuration |
-| R4 | Whether C5 has any effect (only relevant with attached storage). | `/disk print` |
-| R5 | RouterBOOT versions are reported, not visible in exports. | `/system routerboard print` |
+| # | Item | How to verify | Status (2026-12-03) |
+|---|---|---|---|
+| R1 | Which RouterOS management services (WinBox, SSH, WebFig, API, Telnet, FTP, ...) are enabled and from which addresses. Exports omit `/ip service` when defaults are unchanged, so the export alone does not prove what is enabled or reachable. | `/ip service print` on both devices | Partly resolved: enabled services known (V2). Source-address limits and actual reachability not verified. |
+| R2 | Given C1/C2, any Homelab client could reach enabled management services. Severity depends on R1 and on account/password hygiene. | R1 + `/user print` | Open, severity higher: cleartext services (FTP, Telnet, HTTP) are enabled (V2) and only the default full-rights `admin` account exists (V3). Reachability from Homelab not tested. |
+| R3 | Whether upstream management interfaces (e.g. ZTE modem) are reachable from Homelab despite C3. Not tested. | Identify modem address; test reachability from a Homelab client without changing configuration | Open |
+| R4 | Whether C5 has any effect (only relevant with attached storage). | `/disk print` | Answered: no disks attached, so no current exposure (V5). The sharing configuration itself is still enabled and **not** remediated; it would apply to any storage attached later (H2). |
+| R5 | RouterBOOT versions are reported, not visible in exports. | `/system routerboard print` | Resolved: verified (V1). |
+| R6 | Origin and reachability of the dynamic bandwidth-test service on `hap` (V6). | `/tool bandwidth-server print` on both devices | Open |
 
 Upstream network isolation is recorded as a requirement for the firewall design. No filtering
 changes are approved at this stage.
@@ -133,6 +136,42 @@ changes are approved at this stage.
 | D3 | Context lists only IPv6 FastTrack for `hap`; the IPv4 FastTrack rule is enabled (C4). |
 | D4 | Export timestamps of `hap-initial`, `hap-bootstrap` (2026-02-11) and `hex-bootstrap` (2026-07-02) predate NTP configuration and are probably not reliable. |
 | D5 | `/disk` sharing settings (C5) are not mentioned in the context. |
+
+### 3.4 Read-only diagnostics (2026-12-03)
+
+Read-only commands run by the owner on both devices; results reported by the owner. No
+configuration was changed. Device identifiers, login timestamps and session details are not
+recorded.
+
+| # | Finding | Devices |
+|---|---|---|
+| V1 | RouterBOOT `current-firmware` and `upgrade-firmware` are both 7.24.7. | `hex`, `hap` |
+| V2 | `/ip service`: FTP, SSH, Telnet, HTTP (WebFig), WinBox, API, API-SSL and reverse-proxy are listed as enabled; HTTPS (WebFig over TLS) is disabled. Source-address limits (`address=`) and actual reachability have **not** been verified. | `hex`, `hap` |
+| V3 | Only the default `admin` account exists, in group `full`. | `hex`, `hap` |
+| V4 | MAC server, MAC-WinBox and neighbor discovery are restricted to interface list `LAN` (consistent with C2; `LAN` includes the Homelab Wi-Fi on `hap`). | `hex`, `hap` |
+| V5 | `/disk`: no disks listed; automatic SMB sharing enabled with SMB user `guest`; automatic media sharing enabled on `bridge` (consistent with C5). | `hex`, `hap` |
+| V6 | A dynamic bandwidth-test service is listed. Origin not verified. | `hap` |
+
+### 3.5 Proposed hardening (not implemented)
+
+Proposals only. Nothing below is approved or implemented. Each item is a live change that
+needs owner approval and a plan with preconditions, validation, rollback and recovery
+(`/README.md` workflow, `docs/recovery.md`). Items that affect management access carry a risk
+of lockout.
+
+| # | Proposal | Addresses | Lockout risk |
+|---|---|---|---|
+| H1 | Confirm which services and protocols are actually used (WinBox, SSH, file transfer for exports and backups) before disabling anything. | V2 | none (read-only) |
+| H2 | Disable automatic SMB and media sharing on both devices. | V5, C5 | low |
+| H3 | Disable the bandwidth-test server where not needed, after R6 is clarified. | V6, R6 | low |
+| H4 | Disable unused services: Telnet, FTP, HTTP, API, API-SSL and reverse-proxy, unless H1 shows a need (e.g. FTP for file transfer). | V2, R2 | low–medium |
+| H5 | Create a named administrator account with a strong password from the password manager, verify login over WinBox and SSH, then disable (not delete) the default `admin` account. | V3, R2 | medium |
+| H6 | Restrict the remaining management services with `address=` to the approved admin source and enforce interface reachability with input firewall rules (`address=` is only a source filter, see `/docs/security.md`). | V2, R1, R2 | high |
+| H7 | Narrow MAC server, MAC-WinBox and neighbor discovery to a dedicated interface list (e.g. wired only). Trade-off: MAC-WinBox is part of recovery Procedure C; decide together with the management access strategy (open question 4). | V4, C2 | high |
+| H8 | Clean up unused defconf objects on `hap`, including the enabled IPv4 FastTrack rule. | C4, C7 | low |
+
+Suggested order: H1, then low-risk items (H2, H3, H8, H4), then H5, then H6 and H7 with a
+tested recovery path in place.
 
 ## 4. Architectural decisions
 

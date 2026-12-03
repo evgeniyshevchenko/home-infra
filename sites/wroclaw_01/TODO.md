@@ -20,11 +20,16 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 
 ## Read-only verification (owner, no changes)
 
-- [ ] `/ip service print` on `hex` and `hap` — actual enabled services and address limits.
-- [ ] `/user print` — accounts and groups (no passwords).
-- [ ] `/system routerboard print` — confirm RouterBOOT versions.
+- [x] `/ip service print` on `hex` and `hap` — enabled services recorded (`docs/architecture.md` §3.4, V2).
+- [ ] Record the `address=` limit of each enabled service and test, without changes, which
+  services are reachable from a Homelab client (R1).
+- [x] `/user print` — only the default `admin` account, group `full` (V3).
+- [x] `/system routerboard print` — RouterBOOT 7.24.7 current and upgrade firmware (V1).
 - [ ] Identify modem management address; test (without changes) whether it is reachable from Homelab.
-- [ ] Confirm whether `/disk` auto media/SMB sharing has any effect (no storage attached).
+- [x] `/disk print` — no disks attached; auto SMB/media sharing still enabled (V5).
+- [ ] `/tool bandwidth-server print` on both devices — origin of the dynamic bandwidth-test
+  service on `hap` (R6).
+- [ ] Identify which management services and protocols are actually used (H1).
 - [x] Confirm whether the existing binary backups were created with a password — yes
   (owner-reported, 2026-12-03; see `docs/recovery.md`).
 
@@ -40,9 +45,15 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 
 ## Hardening of the bootstrap network (live changes, need approval)
 
-- [ ] Restrict management services and MAC-level access.
-- [ ] Clean up unused default configuration on `hap` (IPv4 FastTrack rule, DHCP leftovers, `router.lan`).
-- [ ] Disable `/disk` auto media/SMB sharing if not needed.
+Proposals from `docs/architecture.md` §3.5; none implemented.
+
+- [ ] H2 — Disable automatic SMB and media sharing on both devices.
+- [ ] H3 — Disable the bandwidth-test server where not needed (after R6).
+- [ ] H4 — Disable unused services (Telnet, FTP, HTTP, API, API-SSL, reverse-proxy) unless H1 shows a need.
+- [ ] H5 — Named administrator account; then disable (not delete) the default `admin`.
+- [ ] H6 — Restrict management services with `address=` and input firewall rules.
+- [ ] H7 — Narrow MAC server, MAC-WinBox and neighbor discovery (decide with recovery strategy).
+- [ ] H8 — Clean up unused defconf objects on `hap` (IPv4 FastTrack rule, DHCP leftovers, `router.lan`).
 
 ## Implementation
 
