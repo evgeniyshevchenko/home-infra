@@ -23,8 +23,12 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 
 ## Cross-site architecture
 
-- [ ] Approve multi-site addressing convention (`docs/addressing.md`) and numeric network site IDs.
-- [ ] Check work/corporate VPN routes for overlap with the proposed `10.0.0.0/8` usage.
+- [x] Approve multi-site addressing convention (`docs/addressing.md`) and numeric network site
+  IDs (2026-12-03; `wroclaw_01` = 69).
+- [ ] Corporate VPN compatibility with `10.69.0.0/16`: no explicit overlap found in the
+  currently observed routes (not a guarantee); verify before and after the migration.
+- [ ] Reservations for VPN/transit and inter-site tunnel addressing (`docs/addressing.md`
+  decision 5).
 - [ ] Define where reusable components live (`common/`) once a second consumer exists.
 - [ ] Multi-site WireGuard connectivity (deferred).
 

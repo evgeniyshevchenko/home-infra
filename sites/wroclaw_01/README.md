@@ -8,12 +8,17 @@ Xiaomi home router using NAT. It is **not** a secured production environment: VL
 management isolation and default-deny policies are not implemented. Untrusted experimental
 devices must not be connected yet.
 
+**Target:** the network architecture (VLANs, firewall policy, OpenWrt access points,
+autonomous Lab, WireGuard management, DNS) is approved but **not implemented**; see
+[docs/target-architecture.md](docs/target-architecture.md).
+
 ## Navigation
 
 | File | Content |
 |---|---|
 | [inventory.yaml](inventory.yaml) | Hardware, status, verified vs. reported specs |
-| [docs/architecture.md](docs/architecture.md) | Current and target architecture, findings, decisions, open questions |
+| [docs/architecture.md](docs/architecture.md) | Current architecture, findings, hardening records, decisions, open questions |
+| [docs/target-architecture.md](docs/target-architecture.md) | Approved target network architecture and migration roadmap (not implemented) |
 | [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
 | [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures |
 | [TODO.md](TODO.md) | Implementation progress for this site |
@@ -28,5 +33,6 @@ scripts):
 - `network/hap/observed/hap-hardened-7.24.7.rsc`
 
 All other snapshots are historical; `*-baseline-7.24.7.rsc` is the pre-hardening baseline.
-Text exports do not contain users, passwords or SSH keys (see `docs/architecture.md` §3.8). Raw exports and binary backups exist only locally in
-`network/<device>/` and are excluded from Git.
+Text exports do not contain users, passwords or SSH keys (see `docs/architecture.md` §3.8).
+Raw exports and binary backups exist only locally in `network/<device>/` and are excluded
+from Git.

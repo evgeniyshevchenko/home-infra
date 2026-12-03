@@ -41,13 +41,41 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 
 ## Design
 
-- [ ] Approve addressing scheme and network site ID (see `/docs/addressing.md`).
-- [ ] Review VLAN design, incl. optional Compute VLAN.
-- [ ] Physical port allocation on `hex` (5 ports incl. WAN, no switch yet).
-- [ ] Management access and recovery strategy (no Ethernet on the MacBook).
-- [ ] Firewall access matrix (IPv4 and IPv6), incl. upstream network isolation requirements.
-- [ ] Check whether stock Xiaomi firmware supports multiple SSIDs mapped to VLANs.
-- [ ] DNS redundancy and fallback strategy (no silent filtering bypass).
+Target architecture approved 2026-12-03 (`docs/target-architecture.md`, AD-7 to AD-16).
+Approval covers the design only; every item under "Unresolved implementation details" and
+"Implementation" stays open until done.
+
+- [x] Addressing scheme and network site ID: `10.SITE.VLAN.HOST`, site ID 69 (AD-8).
+- [x] VLAN design incl. Compute VLAN 70 (AD-9, AD-11).
+- [x] Physical port allocation on `hex` and inter-Xiaomi trunk (AD-16).
+- [x] Firewall access matrix (IPv4) at policy level (AD-11); exact rules: U4.
+- [x] Stock Xiaomi firmware multi-SSID question — superseded by the OpenWrt decision (AD-10).
+- [x] DNS redundancy and fallback strategy at policy level: AdGuard fail-open for Home and
+  Guest (AD-14); implementation: U9.
+- [ ] Management access and recovery strategy — partly decided (WireGuard, emergency SSID on
+  `hap`, AD-13); physical wired recovery mechanism open (U1).
+- [ ] Upstream network isolation requirements in the firewall design (incl. modem management).
+
+### Unresolved implementation details (`docs/target-architecture.md` §15)
+
+- [ ] U1 — Physical wired recovery mechanism without a MacBook Ethernet adapter (before step 2).
+- [ ] U2 — WireGuard addressing, key lifecycle, peer policy and firewall rules.
+- [ ] U3 — Emergency Management SSID on `hap`: radio configuration and security settings.
+- [ ] U4 — Exact firewall rules per P exception; logging policy; time-limited Lab exceptions.
+- [ ] U5 — Input filtering and Lab/Management isolation on `hap` (with and without uplink);
+  verify no Lab access to `hap` management via IPv4, IPv6 link-local, MAC-based protocols or
+  Layer 2 access to the Management VLAN.
+- [ ] U6 — Lab DNS behavior, offline name resolution, no DNS side channel; Lab reservations.
+- [ ] U7 — OpenWrt support and configuration on both Xiaomi devices (incl. inter-AP trunk,
+  802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul).
+- [ ] U8 — Guest client isolation across radios and both access points.
+- [ ] U9 — DNS fail-open mechanism on RouterOS (research and validation).
+- [ ] U10 — `hex` WAN addressing behind the ZTE MC889 in bridge mode.
+- [ ] U11 — DHCP reservation lists; final primary IPs of `infra_node` and `compute_node`.
+- [ ] U12 — Docker address range on servers (`/docs/addressing.md` decision 6).
+- [ ] U13 — IPv6 architecture and security policy.
+- [ ] U14 — Acceptance criteria and rollback procedure per roadmap stage.
+- [ ] U15 — Re-addressing plan for household devices (Home `192.168.31.0/24` → `10.69.20.0/24`).
 
 ## Hardening of the bootstrap network (live changes, need approval)
 
@@ -88,27 +116,40 @@ records: §3.6, I1–I8). H6 and H7 are the only remaining hardening items.
 - [x] Manual review of the two sanitized `*-hardened-7.24.7.rsc` snapshots and the tracked-file
   diff (independent reviewer, 2026-12-03): approved for Git.
 
-## Implementation
+## Implementation (roadmap, `docs/target-architecture.md` §14)
 
+Step 1 is documentation only. Steps 2–11 are live infrastructure changes: each is a separate
+change with owner approval, backup, acceptance criteria and rollback.
+
+- [ ] Step 1 — Document the approved architecture in Git (documentation only; prepared, done
+  when committed by the owner).
+- [ ] Step 2 — VLANs, DHCP, routing and firewall on `hex`.
+- [ ] Step 3 — Lab VLAN, autonomous DHCP (VLAN 60 only) and emergency Management Wi-Fi on `hap`.
+- [ ] Step 4 — WireGuard administrative access.
+- [ ] Step 5 — Validate VLAN isolation, management access and recovery procedures.
+- [ ] Step 6 — OpenWrt on `xiaomi_02` (keep `xiaomi_01` as production router).
+- [ ] Step 7 — Multi-SSID, VLAN trunking, gigabit connectivity and wireless validation on `xiaomi_02`.
+- [ ] Step 8 — OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`.
+- [ ] Step 9 — Migrate the ZTE MC889 WAN connectivity directly to `hex`.
+- [ ] Step 10 — Validate internet, GlobalProtect, roaming, coverage, firewall and performance.
+- [ ] Step 11 — Infrastructure Node and AdGuard Home with automatic DNS fail-open.
 - [ ] Desired-state configuration scripts with validation.
 - [ ] Automated network and isolation tests.
-- [ ] VLANs on the experimental network; validate isolation.
 - [ ] Update the SSH host aliases on the admin MacBook when management addresses change
   during the VLAN migration.
-- [ ] Isolated Lab Wi-Fi on `hap`; temporary per-device internet exceptions.
-- [ ] Bitaxe test against a local Stratum server without internet access.
-- [ ] Production migration from `xiaomi_01` to `hex`.
+- [ ] Temporary per-device Lab internet exceptions (time-limited, after step 3).
+- [ ] Bitaxe test against a local Stratum server without internet access (offline Lab mode).
+- [ ] Sanitized snapshots and backups after each successful implementation stage.
 
 ## Servers
 
 - [ ] (blocked: delivery) Verify `infra_node` hardware, SSD SMART, temperatures, power draw.
-- [ ] Install Debian and Docker Compose on `infra_node`.
+- [ ] Install Debian and Docker Compose on `infra_node` (VLAN 50, roadmap step 11).
 - [ ] Deploy services incrementally: AdGuard Home, Prometheus, Grafana, Uptime Kuma, Loki/syslog, Mosquitto.
 - [ ] Monitoring and centralized logging.
 - [ ] Measure `compute_node` idle/load power draw.
 
 ## Deferred
 
-- [ ] (deferred) OpenWrt on Xiaomi until justified.
 - [ ] (deferred) Managed switch, rack cabinet, UPS, NAS.
 - [ ] (deferred) Proxmox, k3s, multi-site VPN, automatic deployment.

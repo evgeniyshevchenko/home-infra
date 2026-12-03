@@ -67,47 +67,31 @@ flowchart TD
 | DHCP / DNS | xiaomi_01 | hex |
 | Wi-Fi | xiaomi_01, xiaomi_02 | hap |
 
-## 2. Target architecture (proposal)
+## 2. Target architecture (approved, not implemented)
 
-`hex` becomes the central router: routing, DHCP, firewall, inter-VLAN routing, VLAN management,
-WAN and access policies.
+The target network was approved by the owner on 2026-12-03 and is defined in
+[`target-architecture.md`](target-architecture.md), the single authoritative source for
+addressing (`10.69.0.0/16`, site ID 69), VLANs and zones, internet and firewall policy,
+physical topology, wireless, the autonomous Lab, the management plane, DHCP, DNS, naming,
+corporate VPN requirements, the migration roadmap and unresolved implementation details.
+**None of it is implemented**; the deployed state is section 1 and §3.8. Decisions: §4
+(AD-7 to AD-16).
 
-The diagram shows a **logical** topology. It is not an approved physical port allocation or
-cabling plan: links may end up as dedicated ports, VLAN trunks or ports on a future switch
-(open question 3). None of the target security controls (VLANs, default-deny firewall,
-management isolation) is implemented at this site; the current state is section 1.
-
-```mermaid
-flowchart TD
-    internet((Internet / 5G)) --- zte[ZTE MC889]
-    zte --- hex[hex<br/>router, firewall, DHCP,<br/>inter-VLAN routing]
-    hex --- wifi[Production Wi-Fi APs<br/>xiaomi_01 / xiaomi_02]
-    hex --- infra[infra_node<br/>DNS filtering, monitoring]
-    hex --- compute[compute_node<br/>AI, non-critical]
-    hex --- hap[hap<br/>Lab Wi-Fi]
-    hex -.- switch[future managed switch]
-```
-
-Preliminary VLANs (not approved; see `/docs/addressing.md` for the multi-site alternative):
-
-| VLAN | Name | Preliminary subnet |
-|---|---|---|
-| 10 | Work | 192.168.10.0/24 |
-| 20 | Home | 192.168.31.0/24 |
-| 30 | IoT | 192.168.30.0/24 |
-| 40 | Guest | 192.168.40.0/24 |
-| 50 | Servers | 192.168.50.0/24 |
-| 60 | Lab | 192.168.60.0/24 |
-| 99 | Management | 192.168.99.0/24 |
+In short: `hex` becomes the central router and firewall for eight VLANs (10 Work, 20 Home,
+30 IoT, 40 Guest, 50 Infrastructure, 60 Lab, 70 Compute, 99 Management); the Xiaomi devices
+become OpenWrt Layer 2 access points; `hap` becomes an autonomous Lab access point with its
+own VLAN 60 DHCP; management moves to VLAN 99 with WireGuard as the primary access path.
 
 ### Constraints
 
-- `hex` has 5 Gigabit ports including WAN; no managed switch yet → trunks to APs and/or
-  device-per-port allocation must fit 4 LAN ports.
-- `hap` has Fast Ethernet only (100 Mbps) and 16 MiB storage / 64 MiB RAM.
-- Xiaomi stock firmware: support for multiple SSIDs mapped to VLANs unknown.
-- Owner's MacBook has no Ethernet adapter → management and recovery over Wi-Fi or via a
-  Lenovo mini PC.
+- `hex` has 5 Gigabit ports including WAN and no switch: all four LAN ports are allocated in
+  the target (`target-architecture.md` §6).
+- `hap` has Fast Ethernet only (100 Mbps) and 16 MiB storage / 64 MiB RAM; it stays out of
+  the production forwarding path.
+- The target requires OpenWrt on both Xiaomi devices; support for the required functionality
+  is not yet verified.
+- Owner's MacBook has no Ethernet adapter → a physical wired recovery mechanism must be
+  defined with existing equipment before lockout-prone changes.
 - Production household connectivity must not be disrupted by lab work.
 - AI node must not become a dependency of DNS, DHCP or routing.
 
@@ -192,10 +176,11 @@ affect management access carry a risk of lockout.
 | H10 | Configure SSH key-based authentication for `netadmin` (private key stays on the admin host, never in Git). | R2 | medium | **implemented** 2026-12-03 on `hex` and `hap` (I6; key inventory verified through device output, key-only login owner-confirmed) — completed |
 | H11 | Evaluate disabling SSH password authentication once H10 works on both devices, including the impact on WinBox and recovery access. | R2 | medium–high | **implemented** 2026-12-03 on `hex` and `hap`: `password-authentication=no`, `strong-crypto=yes` (I7; verified through device output) |
 
-Done: new exports and backups collected and exports sanitized (§3.8). Suggested next steps:
-(1) owner review of the complete repository diff; (2) commit and push the hardening batch
-(owner); (3) IP addressing and VLAN architecture design (§5); (4) H6 and H7 during the
-management-plane migration, with a tested recovery path in place.
+Done: new exports and backups collected, exports sanitized (§3.8), hardening batch committed,
+target addressing and VLAN architecture approved (§2, `target-architecture.md`). Next: the
+migration roadmap (`target-architecture.md` §14). H6 and H7 remain pending: they will be
+implemented during the management-plane migration (roadmap steps 2–5), and only after the
+physical recovery mechanism is in place and verified.
 
 ### 3.6 Implemented changes
 
@@ -504,23 +489,40 @@ their own to recover credentials, users or SSH keys.
 |---|---|---|
 | AD-1 | `hex` and `hap` used as identifiers everywhere | approved |
 | AD-2 | Lab runs behind Xiaomi with NAT during bootstrap | implemented (temporary) |
-| AD-3 | DHCP and DNS for the lab centralized on `hex`; `hap` is a bridged AP | implemented |
+| AD-3 | DHCP and DNS for the lab centralized on `hex`; `hap` is a bridged AP | implemented (bootstrap; in the target, AD-12 is a scoped exception) |
 | AD-4 | IPv6 forwarding disabled until an IPv6 policy exists | implemented |
-| AD-5 | Keep Xiaomi stock firmware until OpenWrt is justified | approved |
+| AD-5 | Keep Xiaomi stock firmware until OpenWrt is justified | superseded by AD-10 (2026-12-03); stock firmware remains deployed until roadmap steps 6–8 |
 | AD-6 | Raw exports local only; sanitized snapshots in `observed/` | approved |
-| AD-7 | `hex` as central router in the target design | proposal |
-| AD-8 | Multi-site addressing `10.<network_site_id>.<vlan_id>.0/24` | proposal |
-| AD-9 | Separate Compute VLAN for the AI node | proposal |
+| AD-7 | `hex` as central router and firewall in the target design (`target-architecture.md` §3, §6) | approved |
+| AD-8 | Multi-site addressing `10.SITE.VLAN.HOST`; `wroclaw_01` = site ID 69, `10.69.0.0/16` (`/docs/addressing.md`) | approved |
+| AD-9 | Separate Compute VLAN 70 for the AI node | approved |
+| AD-10 | OpenWrt on both Xiaomi AX3600 as managed Layer 2 APs with identical SSID-to-VLAN mapping (`target-architecture.md` §7) | approved |
+| AD-11 | VLAN plan, internet access policy and directional firewall matrix (§3–§5) | approved |
+| AD-12 | Autonomous Lab on `hap` with DHCP for VLAN 60 only, as an intentional exception to AD-3 (§8) | approved |
+| AD-13 | Management VLAN 99, WireGuard on `hex` as primary access, emergency Management SSID on `hap`, mandatory physical recovery mechanism (§9) | approved |
+| AD-14 | AdGuard Home on `infra_node` for Home and Guest with automatic DNS fail-open; other zones independent of AdGuard (§11) | approved |
+| AD-15 | Local DNS names `<hostname>.wroclaw-01.home.arpa` (§12) | approved |
+| AD-16 | `hex` port allocation and inter-Xiaomi trunk (VLANs 10, 20, 30, 40, 99) (§6) | approved |
+
+AD-7 to AD-16 are approved designs, **not implemented**. Section references point to
+`target-architecture.md`.
 
 ## 5. Open questions
 
-1. Addressing scheme, network site ID, Home VLAN subnet (see `/docs/addressing.md`).
-2. Compute VLAN for `compute_node` — separate from Servers?
-3. Physical port allocation on `hex` without a switch.
-4. Management access path and an independent recovery path.
-5. Can Xiaomi stock firmware map SSIDs to VLANs? If not, OpenWrt compatibility check.
-6. DNS redundancy: AdGuard Home on `infra_node` with what fallback, without silently bypassing
-   filtering?
-7. Firewall access matrix, incl. Work access to approved services and temporary Lab internet.
-8. IPv6 policy before enabling forwarding.
-9. Roaming (802.11k/v/r) requirements for production Wi-Fi.
+Status after the target architecture approval (2026-12-03). Remaining implementation details
+are listed individually in `target-architecture.md` §15 (U1–U15).
+
+1. Addressing scheme, network site ID, Home VLAN subnet — **resolved** (AD-8; Home
+   `10.69.20.0/24`).
+2. Compute VLAN for `compute_node` — **resolved** (AD-9, VLAN 70).
+3. Physical port allocation on `hex` without a switch — **resolved** (AD-16).
+4. Management access path and an independent recovery path — **partly resolved**: WireGuard
+   and the emergency SSID on `hap` (AD-13); the physical wired recovery mechanism is open (U1).
+5. Can Xiaomi stock firmware map SSIDs to VLANs? — **superseded**: OpenWrt is required
+   (AD-10); OpenWrt functionality is still to be validated (U7).
+6. DNS redundancy without silently bypassing filtering — **resolved as policy** (AD-14,
+   fail-open); RouterOS implementation open (U9).
+7. Firewall access matrix — **resolved as policy** (AD-11); exact rules open (U4).
+8. IPv6 policy before enabling forwarding — open (U13).
+9. Roaming (802.11k/v/r) requirements for production Wi-Fi — roaming without subnet change
+   required; 802.11k/v/r to be evaluated during implementation (U7).

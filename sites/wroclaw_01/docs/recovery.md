@@ -12,6 +12,17 @@ Every use requires owner approval and must follow the change workflow in `/READM
 - Lenovo mini PCs (`compute_node`, later `infra_node`) have Ethernet and can serve as a wired
   maintenance station or Netinstall host.
 
+## Target management and recovery (approved, not implemented)
+
+In the target architecture (`target-architecture.md` §9), administrative access uses
+WireGuard on `hex` into Management VLAN 99, with an emergency Management SSID on `hap` and a
+physical wired recovery mechanism. The emergency SSID reaches VLAN 99 only through the `hap`
+uplink: with the uplink disconnected (or `hap` failed) it cannot provide access to `hex` or
+other infrastructure, so it is **not** an independent recovery path for `hex`. The physical
+mechanism is not yet defined (U1) and is a
+**mandatory prerequisite** before VLAN filtering or restrictive management rules (incl. H6,
+H7) are enabled. The procedures below describe the current bootstrap network.
+
 ## Recovery points
 
 Before any disruptive change: export plus binary backup on the device, copied off the device

@@ -16,16 +16,18 @@ implemented; the current state of each site is documented in `sites/<site>/docs/
 
 | Zone | Trust | Intended access |
 |---|---|---|
-| Management | highest | administrators only; reachable from an explicitly approved admin source |
-| Servers (production infrastructure) | high | serves approved services to other zones |
+| Management | highest | administrators only; reachable only through approved management paths (per site, e.g. VPN tunnel, emergency SSID, wired recovery) |
+| Infrastructure (production servers) | high | serves approved services to other zones |
 | Work | high (separate) | internet; explicitly approved services only |
 | Home | medium | internet; household services |
-| Compute (AI, proposal) | low–medium | must not be a dependency of production |
+| Compute (AI) | low–medium | must not be a dependency of production |
 | IoT | low | internet and/or local controller only, as approved per device |
 | Guest | untrusted | internet only, client isolation |
 | Lab | untrusted | no internet by default; temporary per-device exceptions |
 
-Zone list, VLAN IDs and subnets are proposals until approved (see `addressing.md`).
+Zone list, VLAN IDs and subnets are defined per site; for `wroclaw_01` they are approved but not
+implemented (`sites/wroclaw_01/docs/target-architecture.md`, incl. the directional policy
+matrix). Addressing convention: `addressing.md`.
 
 ## Management access
 
@@ -70,11 +72,20 @@ Zone list, VLAN IDs and subnets are proposals until approved (see `addressing.md
   and NTP or other services only where the router provides them; then management services
   only from the approved admin source; then drop. A rule set that allows only management
   breaks DHCP, DNS and IPv6.
-- Forward chain: established/related, then explicit inter-zone allows, then drop.
+- Forward chain: established/related, drop invalid, then explicit inter-zone allows, then
+  drop (default-deny inter-VLAN forwarding).
+- WAN: deny unsolicited inbound connections; UPnP disabled.
+- Traffic between devices in the same VLAN does not normally pass through the router's
+  inter-VLAN firewall; Layer 2 isolation (e.g. client isolation) is a separate control.
 - Upstream networks (e.g. the existing home router subnet and modem management interfaces) are
   untrusted from lab and guest zones; the exact rule set is part of the firewall design.
 - DNS: clients use the approved resolver; prevent unintended bypass and unintended access
   through DNS, routing, management services or alternative protocols.
+- DNS filtering and internet access authorization are separate concerns: an unfiltered DNS
+  policy never implies unrestricted internet access, and DNS fail-open never changes firewall
+  or isolation policy.
+- Firewall policies are never weakened automatically when infrastructure services fail.
+- Logging is selective and rate-limited.
 - Every rule set must be validated by tests for both allowed and denied flows.
 
 ## IPv6

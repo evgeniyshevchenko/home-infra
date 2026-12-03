@@ -8,7 +8,8 @@ centralized DNS filtering, monitoring, documented recovery, and isolated environ
 experiments.
 
 > **Status:** bootstrap. The current network is a temporary setup behind the existing home
-> router. VLANs, default-deny policies and management isolation are **not implemented yet**.
+> router. VLANs, default-deny policies and management isolation are **not implemented yet**;
+> the target architecture is approved, not deployed.
 > Nothing in this repository should be read as a description of a hardened environment unless
 > it explicitly says so.
 
@@ -58,7 +59,7 @@ added when the corresponding work starts.
 - [docs/conventions.md](docs/conventions.md) — naming, state categories, snapshot workflow.
 - [docs/security.md](docs/security.md) — security principles, secrets, change safety.
 - [docs/backup-and-recovery.md](docs/backup-and-recovery.md) — backup types and recovery policy.
-- [docs/addressing.md](docs/addressing.md) — multi-site IP addressing proposal (not approved).
+- [docs/addressing.md](docs/addressing.md) — multi-site IP addressing and naming convention (approved).
 - Site documentation: start at `sites/<site>/README.md`.
 
 ## Workflow

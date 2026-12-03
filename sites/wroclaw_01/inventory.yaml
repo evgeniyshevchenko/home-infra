@@ -5,12 +5,17 @@
 #                verified   - observed in configuration exports or measured
 #                reported   - stated by the owner or seller, not independently verified
 #                unverified - must be checked
+# role:          current deployed role
+# target:        approved target configuration, NOT implemented
+#                (docs/target-architecture.md); values marked "proposed" are not final
 #
 # No credentials, serial numbers, software IDs or MAC addresses in this file.
 
 site:
   id: wroclaw_01
-  network_site_id: null  # pending owner decision, see docs/addressing.md
+  network_site_id: 69  # approved 2026-12-03, see /docs/addressing.md
+  site_network: 10.69.0.0/16  # approved target, not implemented
+  dns_site_label: wroclaw-01   # <hostname>.wroclaw-01.home.arpa, approved target
   location: Wroclaw, Poland
   description: Multi-floor house, ~180 m2, basement and workshop, Ethernet between floors.
   timezone: Europe/Warsaw
@@ -26,6 +31,9 @@ devices:
     verification:
       model: reported
       specs: reported
+    target:
+      status: approved
+      role: WAN connectivity in bridge mode to hex ether1
 
   hex:
     role: "Central router (bootstrap stage: behind xiaomi_01 via NAT)"
@@ -49,6 +57,11 @@ devices:
       routerboot: verified       # read-only diagnostics, 2026-12-03
       update_channel: verified   # export
     snapshots: network/hex/observed/
+    target:
+      status: approved
+      role: Central router and firewall (inter-VLAN routing, WAN, NAT, DHCP except Lab)
+      management_ip: 10.69.99.1
+      dns_name: hex.wroclaw-01.home.arpa
 
   hap:
     role: Laboratory wireless access point (Layer 2 bridged AP, IPv4/IPv6 forwarding disabled)
@@ -75,6 +88,12 @@ devices:
       routerboot: verified       # read-only diagnostics, 2026-12-03
       update_channel: verified   # export
     snapshots: network/hap/observed/
+    target:
+      status: approved
+      role: Laboratory AP (Lab SSID, emergency Management SSID, DHCP for VLAN 60 only)
+      management_ip: 10.69.99.2
+      lab_dhcp_server_ip: 10.69.60.2
+      dns_name: hap.wroclaw-01.home.arpa
 
   xiaomi_01:
     role: Current production home router (192.168.31.0/24)
@@ -85,6 +104,11 @@ devices:
     verification:
       model: reported
       firmware: reported
+    target:
+      status: approved
+      role: Managed Layer 2 AP on OpenWrt (trunk to hex ether2)
+      firmware: OpenWrt  # not installed; device support not verified
+      management_ip: 10.69.99.3
 
   xiaomi_02:
     role: Production wired access point (another floor)
@@ -95,6 +119,11 @@ devices:
     verification:
       model: reported
       firmware: reported
+    target:
+      status: approved
+      role: Managed Layer 2 AP on OpenWrt (trunk via xiaomi_01, inter-floor link)
+      firmware: OpenWrt  # not installed; device support not verified
+      management_ip: 10.69.99.4
 
   infra_node:
     role: Infrastructure node, 24/7 (Debian, Docker Compose)
@@ -111,6 +140,10 @@ devices:
     verification:  # seller data; verify hardware, SSD SMART, temperatures, power draw on delivery
       model: unverified
       specs: unverified
+    target:
+      status: approved
+      role: Infrastructure Node on VLAN 50 (hex ether4); AdGuard Home and other services
+      primary_ip: 10.69.50.11  # proposed, not final
 
   compute_node:
     role: AI / compute node, on-demand, non-critical
@@ -121,6 +154,10 @@ devices:
     verification:
       model: reported
       specs: reported
+    target:
+      status: approved
+      role: Compute Node on VLAN 70 (hex ether5), non-critical
+      primary_ip: 10.69.70.11  # proposed, not final
 
 planned_hardware:  # not purchased; do not assume availability
   - managed Ethernet switch (deferred until required)
