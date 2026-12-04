@@ -85,6 +85,6 @@ The preliminary `wroclaw_01` plan used `192.168.<vlan>.0/24`. That works for one
 | 2 | `network_site_id` for `wroclaw_01`: `69` | approved 2026-12-03 |
 | 3 | Home VLAN gets a new subnet (`10.69.20.0/24`) instead of keeping `192.168.31.0/24`; household devices and reservations are re-addressed during migration | approved 2026-12-03 |
 | 4 | Separate Compute VLAN (ID 70) | approved 2026-12-03 |
-| 5 | Reservations for VPN/transit (incl. WireGuard tunnel addressing) | open |
+| 5 | Reservations for VPN/transit (WireGuard tunnel addressing deferred with WireGuard, `wroclaw_01` AD-19) | open |
 | 6 | Address range reserved for Docker networks on servers | open |
 | 7 | Standard host allocation and `home.arpa` naming convention | approved 2026-12-03 |

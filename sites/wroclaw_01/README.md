@@ -9,7 +9,7 @@ management isolation and default-deny policies are not implemented. Untrusted ex
 devices must not be connected yet.
 
 **Target:** the network architecture (VLANs, firewall policy, OpenWrt access points,
-autonomous Lab, WireGuard management, DNS) is approved but **not implemented**; see
+autonomous Lab, hidden Management Wi-Fi, DNS) is approved but **not implemented**; see
 [docs/target-architecture.md](docs/target-architecture.md).
 
 ## Navigation

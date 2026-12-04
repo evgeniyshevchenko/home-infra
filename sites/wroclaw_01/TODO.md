@@ -52,22 +52,35 @@ Approval covers the design only; every item under "Unresolved implementation det
 - [x] Stock Xiaomi firmware multi-SSID question — superseded by the OpenWrt decision (AD-10).
 - [x] DNS redundancy and fallback strategy at policy level: AdGuard fail-open for Home and
   Guest (AD-14); implementation: U9.
-- [ ] Management access and recovery strategy — partly decided (WireGuard, emergency SSID on
-  `hap`, AD-13); physical wired recovery mechanism open (U1).
+- [ ] Management access and recovery strategy — management path decided (hidden Management
+  Wi-Fi, AD-18; WireGuard deferred, AD-19); recovery approach decided (AD-22); exact recovery
+  access policy, procedure and validation open (U1).
 - [ ] Upstream network isolation requirements in the firewall design (incl. modem management).
 
 ### Unresolved implementation details (`docs/target-architecture.md` §15)
 
-- [ ] U1 — Physical wired recovery mechanism without a MacBook Ethernet adapter (before step 2).
-- [ ] U2 — WireGuard addressing, key lifecycle, peer policy and firewall rules.
-- [ ] U3 — Emergency Management SSID on `hap`: radio configuration and security settings.
-- [ ] U4 — Exact firewall rules per P exception; logging policy; time-limited Lab exceptions.
+- [ ] U1 — Physical recovery via `infra_node` on `hex` `ether4` (AD-17, AD-22; before step 2):
+  exact recovery access policy and authorization mechanism (IP address alone is not
+  sufficient), recovery procedure (SSH, authorized MAC-based management, Safe Mode,
+  Netinstall and backup restore) and practical validation; stays open until practically
+  validated. Prerequisite: `infra_node` delivered, base OS installed and connected to `ether4`.
+- [ ] (deferred) U2 — WireGuard implementation for secure remote administration (AD-19):
+  server and clients, tunnel addressing, firewall rules, key lifecycle. Not in the initial scope.
+- [ ] U3 — Management Wi-Fi on `hap` (AD-18): hidden Management SSID (2.4 GHz) alongside the
+  Lab SSID (2.4/5 GHz); WPA2-AES baseline, WPA3 evaluation (legacy wireless package), WPS off,
+  client admission, management services restricted to authorized paths; random 32-character
+  password generated and stored outside Git (shared with U7).
+- [ ] U4 — Exact firewall rules per P exception; logging policy; Lab internet egress rule
+  (WAN only; not other VLANs, upstream local networks or modem management).
 - [ ] U5 — Input filtering and Lab/Management isolation on `hap` (with and without uplink);
   verify no Lab access to `hap` management via IPv4, IPv6 link-local, MAC-based protocols or
   Layer 2 access to the Management VLAN.
-- [ ] U6 — Lab DNS behavior, offline name resolution, no DNS side channel; Lab reservations.
-- [ ] U7 — OpenWrt support and configuration on both Xiaomi devices (incl. inter-AP trunk,
-  802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul).
+- [ ] U6 — Lab DNS: server advertised by `hap` DHCP (`hex` resolver in connected mode),
+  offline client behavior, optional local name resolution; Lab reservations.
+- [ ] U7 — OpenWrt support and configuration on both Xiaomi devices (incl. six VAPs, inter-AP
+  trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul) and their Management
+  Wi-Fi (AD-18): hidden SSID on 5 GHz, WPA2-AES baseline, WPA3 evaluation, WPS off, client
+  admission, management services restricted to authorized paths, password as in U3.
 - [ ] U8 — Guest client isolation across radios and both access points.
 - [ ] U9 — DNS fail-open mechanism on RouterOS (research and validation).
 - [ ] U10 — `hex` WAN addressing behind the ZTE MC889 in bridge mode.
@@ -118,38 +131,62 @@ records: §3.6, I1–I8). H6 and H7 are the only remaining hardening items.
 
 ## Implementation (roadmap, `docs/target-architecture.md` §14)
 
-Step 1 is documentation only. Steps 2–11 are live infrastructure changes: each is a separate
+Step 1 is documentation only. Steps 2–10 are live infrastructure changes: each is a separate
 change with owner approval, backup, acceptance criteria and rollback.
 
-- [ ] Step 1 — Document the approved architecture in Git (documentation only; prepared, done
-  when committed by the owner).
+- [x] Step 1 — Document the approved architecture in Git (documentation only; committed in
+  `4681e54`).
 - [ ] Step 2 — VLANs, DHCP, routing and firewall on `hex`.
-- [ ] Step 3 — Lab VLAN, autonomous DHCP (VLAN 60 only) and emergency Management Wi-Fi on `hap`.
-- [ ] Step 4 — WireGuard administrative access.
-- [ ] Step 5 — Validate VLAN isolation, management access and recovery procedures.
-- [ ] Step 6 — OpenWrt on `xiaomi_02` (keep `xiaomi_01` as production router).
-- [ ] Step 7 — Multi-SSID, VLAN trunking, gigabit connectivity and wireless validation on `xiaomi_02`.
-- [ ] Step 8 — OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`.
-- [ ] Step 9 — Migrate the ZTE MC889 WAN connectivity directly to `hex`.
-- [ ] Step 10 — Validate internet, GlobalProtect, roaming, coverage, firewall and performance.
-- [ ] Step 11 — Infrastructure Node and AdGuard Home with automatic DNS fail-open.
+- [ ] Step 3 — Lab VLAN, autonomous DHCP (VLAN 60 only) and hidden Management Wi-Fi on `hap`.
+- [ ] Step 4 — Validate VLAN isolation, management access and recovery procedures.
+- [ ] Step 5 — OpenWrt on `xiaomi_02` (keep `xiaomi_01` as production router).
+- [ ] Step 6 — Multi-SSID (incl. hidden Management SSID), VLAN trunking, gigabit connectivity
+  and wireless validation on `xiaomi_02`.
+- [ ] Step 7 — OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`.
+- [ ] Step 8 — Migrate the ZTE MC889 WAN connectivity directly to `hex`.
+- [ ] Step 9 — Validate internet, GlobalProtect, roaming, coverage, firewall and performance.
+- [ ] Step 10 — Infrastructure Node services and AdGuard Home with automatic DNS fail-open.
 - [ ] Desired-state configuration scripts with validation.
 - [ ] Automated network and isolation tests.
 - [ ] Update the SSH host aliases on the admin MacBook when management addresses change
   during the VLAN migration.
-- [ ] Temporary per-device Lab internet exceptions (time-limited, after step 3).
+- [ ] Bitaxe pool connectivity in connected Lab mode (default-allow internet, after step 3).
 - [ ] Bitaxe test against a local Stratum server without internet access (offline Lab mode).
 - [ ] Sanitized snapshots and backups after each successful implementation stage.
 
 ## Servers
 
-- [ ] (blocked: delivery) Verify `infra_node` hardware, SSD SMART, temperatures, power draw.
-- [ ] Install Debian and Docker Compose on `infra_node` (VLAN 50, roadmap step 11).
+- [ ] Install Debian on `infra_node` and connect it to `hex` `ether4` (Recovery Workstation
+  prerequisite, before roadmap step 2; U1).
+- [ ] Docker Compose and infrastructure services on `infra_node` (VLAN 50, roadmap step 10).
 - [ ] Deploy services incrementally: AdGuard Home, Prometheus, Grafana, Uptime Kuma, Loki/syslog, Mosquitto.
 - [ ] Monitoring and centralized logging.
-- [ ] Measure `compute_node` idle/load power draw.
+
+### Preventive hardware maintenance — `infra_node` (blocked: delivery)
+
+- [ ] Clean fans and heatsinks.
+- [ ] Replace CPU thermal paste (owner's existing Endorfy Pactum 4; no PTM7950 purchase).
+- [ ] Inspect existing thermal pads; replace only if necessary.
+- [ ] Verify hardware specifications against `inventory.yaml`.
+- [ ] Check SSD SMART health.
+- [ ] Measure idle and load temperatures.
+- [ ] Run CPU stress tests.
+- [ ] Measure actual idle and load power consumption.
+
+### Preventive hardware maintenance — `compute_node`
+
+- [ ] Clean fans and heatsinks.
+- [ ] Replace CPU thermal paste (owner's existing Endorfy Pactum 4; no PTM7950 purchase).
+- [ ] Inspect existing thermal pads; replace only if necessary.
+- [ ] Verify hardware specifications against `inventory.yaml`.
+- [ ] Check SSD SMART health.
+- [ ] Measure idle and load temperatures.
+- [ ] Run CPU stress tests.
+- [ ] Measure actual idle and load power consumption.
 
 ## Deferred
 
 - [ ] (deferred) Managed switch, rack cabinet, UPS, NAS.
 - [ ] (deferred) Proxmox, k3s, multi-site VPN, automatic deployment.
+
+WireGuard for secure remote administration is deferred and tracked as U2 (AD-19).

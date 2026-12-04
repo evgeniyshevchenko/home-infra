@@ -90,7 +90,7 @@ devices:
     snapshots: network/hap/observed/
     target:
       status: approved
-      role: Laboratory AP (Lab SSID, emergency Management SSID, DHCP for VLAN 60 only)
+      role: Laboratory AP (Lab SSID 2.4/5 GHz, hidden Management SSID 2.4 GHz, DHCP for VLAN 60 only)
       management_ip: 10.69.99.2
       lab_dhcp_server_ip: 10.69.60.2
       dns_name: hap.wroclaw-01.home.arpa
@@ -106,7 +106,7 @@ devices:
       firmware: reported
     target:
       status: approved
-      role: Managed Layer 2 AP on OpenWrt (trunk to hex ether2)
+      role: Managed Layer 2 AP on OpenWrt (trunk to hex ether2; incl. hidden Management SSID 5 GHz)
       firmware: OpenWrt  # not installed; device support not verified
       management_ip: 10.69.99.3
 
@@ -121,16 +121,19 @@ devices:
       firmware: reported
     target:
       status: approved
-      role: Managed Layer 2 AP on OpenWrt (trunk via xiaomi_01, inter-floor link)
+      role: Managed Layer 2 AP on OpenWrt (trunk via xiaomi_01, inter-floor link; incl. hidden Management SSID 5 GHz)
       firmware: OpenWrt  # not installed; device support not verified
       management_ip: 10.69.99.4
 
   infra_node:
-    role: Infrastructure node, 24/7 (Debian, Docker Compose)
+    role: Infrastructure node, 24/7 (Debian, Docker Compose)  # role finalized 2026-12-04; not deployed
     status: ordered
     model: Lenovo ThinkCentre M715q Tiny
+    purchase_price: 265 PLN
+    operating_mode: 24/7
+    planned_os: Debian
     specs:
-      cpu: AMD PRO A10-9700E, 4 cores, 35 W TDP
+      cpu: AMD PRO A10-9700E, 4 cores / 4 threads, 35 W CPU TDP
       ram: 8 GB DDR4 (2x 4 GB)
       storage: SK Hynix SC311 256 GB SATA SSD
       ssd_health_seller: 88%
@@ -140,23 +143,37 @@ devices:
     verification:  # seller data; verify hardware, SSD SMART, temperatures, power draw on delivery
       model: unverified
       specs: unverified
+      purchase_price: reported
     target:
       status: approved
-      role: Infrastructure Node on VLAN 50 (hex ether4); AdGuard Home and other services
+      role: >-
+        Infrastructure Node on VLAN 50 (hex ether4): infrastructure services, monitoring,
+        centralized logging, AdGuard Home; local Recovery Workstation for network
+        infrastructure administration with a directly connected monitor and keyboard,
+        connected through hex ether4 (no dedicated recovery port); recovery access policy,
+        procedure and validation unresolved (U1)
       primary_ip: 10.69.50.11  # proposed, not final
 
   compute_node:
-    role: AI / compute node, on-demand, non-critical
+    role: AI / compute node, on-demand, non-critical  # role finalized 2026-12-04; not deployed
     status: available
     model: Lenovo ThinkCentre M710q Tiny
+    model_identifier: 10MQS2LQ00
+    purchase_price: 550 PLN
+    operating_mode: on-demand
     specs:
+      cpu: Intel Core i5-7400T, 4 cores / 4 threads, 35 W CPU TDP
       ram: 16 GB
+      storage: 256 GB NVMe SSD
     verification:
       model: reported
       specs: reported
+      purchase_price: reported
     target:
       status: approved
-      role: Compute Node on VLAN 70 (hex ether5), non-critical
+      role: >-
+        Compute Node on VLAN 70 (hex ether5), non-critical: local AI workloads,
+        experimental services and compute-intensive tasks
       primary_ip: 10.69.70.11  # proposed, not final
 
 planned_hardware:  # not purchased; do not assume availability

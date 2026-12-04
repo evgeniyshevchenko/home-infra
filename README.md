@@ -18,6 +18,9 @@ experiments.
 - **Production first, experiments second.** Experimental workloads never become a dependency
   of household services (DNS, DHCP, routing, Wi-Fi).
 - Simplicity, reliability, security and maintainability over premature optimization.
+- **KISS (Keep It Simple):** additional services, scripts, automation and security mechanisms
+  address demonstrated requirements, not speculative ones. KISS never weakens established
+  network isolation or security requirements.
 - Every tool must solve a concrete problem that justifies its operational cost.
 - Observed state, desired state and secrets are kept strictly apart
   (see [docs/conventions.md](docs/conventions.md)).

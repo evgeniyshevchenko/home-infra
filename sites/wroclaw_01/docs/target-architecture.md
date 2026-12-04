@@ -18,7 +18,12 @@
 - Generic, site-independent rules live in `/docs/addressing.md` (addressing and naming
   convention) and `/docs/security.md` (firewall and DNS principles); this document applies
   them to `wroclaw_01`.
-- Architectural decision records: `architecture.md` §4 (AD-7 to AD-16).
+- Architectural decision records: `architecture.md` §4 (AD-7 to AD-22).
+
+**Design principle: KISS (Keep It Simple).** Additional services, scripts, automation and
+security mechanisms are introduced only to address demonstrated requirements, not
+speculatively, so that operational complexity stays proportionate (AD-21). KISS never
+weakens the established network isolation or security requirements of this document.
 
 ## 2. Addressing
 
@@ -63,7 +68,7 @@ verified during migration (§13). Corporate network details are not recorded her
 | IoT | Restricted to explicitly required connectivity |
 | Guest | Allowed, with client isolation |
 | Infrastructure | Restricted to required external services and updates |
-| Lab | Denied by default; temporary exceptions only |
+| Lab | Allowed (default-allow) in connected mode; none in offline sandbox mode (§8) |
 | Compute | Restricted to required model downloads, updates, APIs and other explicitly approved services |
 | Management | Restricted to required infrastructure services, updates and time synchronization |
 
@@ -115,7 +120,8 @@ Site-specific requirements (generic requirements: `/docs/security.md`, firewall 
 - Guest client isolation across **both** access points, not only within one radio interface.
 - Additional Lab client isolation where compatible with testing requirements.
 - Selective, rate-limited firewall logging.
-- Lab internet access only through time-limited, device-specific exceptions.
+- Lab internet access (default-allow in connected mode, AD-20) is egress to the WAN only:
+  it never permits access to other VLANs, upstream local networks or modem management.
 - Firewall policies are never weakened automatically when infrastructure services fail.
 - Traffic between devices in the same VLAN does not normally pass through the inter-VLAN
   firewall on `hex`; it is bridged at Layer 2 by the access point or port it shares.
@@ -139,8 +145,10 @@ flowchart TD
 | MikroTik hEX E50UG (`hex`) | Central router and firewall |
 | Xiaomi AX3600 (`xiaomi_01`, `xiaomi_02`) | Managed Layer 2 wireless access points |
 | MikroTik hAP ac lite TC (`hap`) | Dedicated laboratory access point |
-| Lenovo M715q (`infra_node`) | Infrastructure Node |
-| Lenovo M710q (`compute_node`) | Compute Node |
+| Lenovo M715q (`infra_node`) | Infrastructure Node, 24/7: infrastructure services, monitoring, centralized logging, AdGuard Home; local Recovery Workstation (§9) |
+| Lenovo M710q (`compute_node`) | Compute Node, on-demand: local AI workloads, experimental services, compute-intensive tasks |
+
+Server role assignments are final (owner, 2026-12-04); hardware details: `../inventory.yaml`.
 
 | `hex` port | Connected device | Configuration |
 |---|---|---|
@@ -174,9 +182,11 @@ security settings:
 | Home | 20 | No | Yes |
 | IoT | 30 | Yes | No |
 | Guest | 40 | Yes | Yes |
+| Management (hidden) | 99 | No | Yes |
 
-Four logical SSIDs, five virtual access points per Xiaomi device. The Xiaomi devices do not
-broadcast Lab or Management SSIDs.
+Five logical SSIDs and six virtual access points per Xiaomi device across both radio bands
+(2.4 GHz: IoT, Guest; 5 GHz: Work, Home, Guest, Management). The Xiaomi devices do not
+broadcast the Lab SSID.
 
 Requirements:
 
@@ -186,12 +196,31 @@ Requirements:
 - Roaming between floors without changing IP subnet.
 - Evaluate 802.11k/v/r support and compatibility during implementation.
 - Validate 5 GHz coverage throughout the house.
-- Validate the supported virtual interface combinations on the installed OpenWrt release.
+- Validate the supported virtual interface combinations (six virtual access points) on the
+  installed OpenWrt release.
 - Verify guest isolation across radios and access points.
 
-`hap` provides the Lab SSID on 2.4 GHz and 5 GHz and a separate, protected emergency
-Management SSID. The exact radio configuration of the Management SSID is an implementation
-detail (§15).
+`hap` broadcasts:
+
+| SSID | VLAN | 2.4 GHz | 5 GHz |
+|---|---|---|---|
+| Lab | 60 | Yes | Yes |
+| Management (hidden) | 99 | Yes | No |
+
+**Management SSID** (all three access points, AD-18):
+
+- SSID broadcasting disabled (hidden SSID).
+- Independent, randomly generated 32-character Wi-Fi password, held by the owner; never
+  stored in Git.
+- WPA2-AES as the compatibility baseline; WPA3 support is evaluated during implementation
+  (on `hap`, support in the legacy wireless package is not verified).
+- WPS disabled.
+- A hidden SSID is **not** a security boundary: the name is still discoverable from client
+  probes and association traffic. Security relies on encryption, strong credentials, VLAN
+  isolation and firewall enforcement.
+
+Exact radio and security settings per access point are implementation details (§15: U3 for
+`hap`, U7 for the Xiaomi devices).
 
 ## 8. Autonomous Lab
 
@@ -200,20 +229,31 @@ The Lab supports two operating modes without client reconfiguration.
 **Connected mode**
 
 - `hap` is connected to `hex` through its VLAN trunk (60, 99); Lab devices use VLAN 60.
-- `hex` enforces inter-VLAN and internet access policies; Lab internet access is denied by
-  default.
-- Temporary, explicitly authorized access may be enabled for individual devices.
+- `hex` enforces inter-VLAN and internet access policies. Lab internet access is
+  **default-allow** (AD-20): egress to the WAN only, with the inter-VLAN matrix (§5),
+  protection against unsolicited inbound WAN connections and isolation from upstream local
+  networks and modem management unchanged.
+- Lab clients use the standard DNS resolver on `hex`, without AdGuard filtering (§11).
 
 **Offline sandbox mode**
 
 - The owner physically disconnects the Ethernet uplink of `hap`.
 - Lab Wi-Fi stays operational, clients keep obtaining addresses automatically, and local
   communication remains available.
-- Devices cannot reach `hex`, other VLANs or the internet through the disconnected uplink.
+- Devices cannot reach `hex`, other VLANs or the internet through the disconnected uplink;
+  external DNS resolution and internet connectivity are unavailable.
 - Use cases: Bitaxe devices, ESP32 projects, firmware tests, local Stratum servers.
 
 The isolation guarantee assumes that connected test devices do not provide alternate network
 connectivity, bridging, tethering or internet sharing.
+
+**Why default-allow internet in connected mode.** Bitaxe devices need continuous connectivity
+to mining pools; the owner can physically disconnect the `hap` uplink whenever an isolated
+offline sandbox is required; per-device, time-limited internet exceptions would add
+operational complexity without a demonstrated need (KISS, AD-21). Accepted consequence: in
+connected mode, Lab devices can open outbound internet connections. Not part of the
+architecture: per-device temporary exceptions, expiring address lists, expiration timers and
+the related connection-tracking cleanup.
 
 **Lab DHCP on `hap`** (VLAN 60 only):
 
@@ -236,8 +276,8 @@ defconf DHCP server, pool and network were removed from `hap`: on the flat boots
 they were unused objects on a pure Layer 2 access point, and DHCP is centralized on `hex`
 (AD-3). In the target, a dedicated DHCP server for VLAN 60 is an **intentional architectural
 exception** (AD-12): it is the selected solution for automatic client addressing without
-client reconfiguration in both connected and offline sandbox mode. It is scoped to VLAN 60 and must **not** be re-enabled on the current flat
-bootstrap network.
+client reconfiguration in both connected and offline sandbox mode. It is scoped to VLAN 60
+and must **not** be re-enabled on the current flat bootstrap network.
 
 **Lab security requirements**
 
@@ -247,28 +287,25 @@ bootstrap network.
   address in VLAN 60 (`10.69.60.2`) for DHCP.
 - The autonomous DHCP server must not introduce routing or unintended access between security
   zones.
-- External DNS resolution must not become an alternative communication channel for isolated
-  Lab devices.
+- In offline sandbox mode, external DNS resolution must not become an alternative
+  communication channel for isolated Lab devices (no DNS path exists through the
+  disconnected uplink; see U6).
 - AdGuard fail-open (§11) never weakens firewall or network isolation policies, including
   those of the Lab.
 
 ## 9. Management plane
 
-- VLAN 99 is dedicated to network infrastructure management.
+- VLAN 99 (`10.69.99.0/24`) is dedicated to network infrastructure management.
 - Ordinary Home, Work, IoT, Guest and Lab clients cannot access management services.
-- WireGuard on `hex` is the primary administrative access mechanism; the owner's personal
-  MacBook establishes a management tunnel from Home.
-- Administrative access requires cryptographic authentication and explicit firewall
-  authorization.
-- The WireGuard endpoint is not exposed to the public internet by default.
-- The emergency Management SSID is broadcast only by `hap`.
-- A physical wired recovery mechanism is also provided.
-
-**Limit of the emergency SSID.** It reaches VLAN 99 only through the `hap` uplink. When that
-uplink is physically disconnected (offline sandbox mode) or `hap` itself has failed, the
-emergency SSID gives access to `hap` at most, not to `hex` or any other infrastructure. It is
-therefore **not** an independent recovery path for `hex`; the physical wired recovery
-mechanism is.
+- **Primary administrative access:** the hidden Management Wi-Fi on VLAN 99 (§7, AD-18),
+  broadcast by both Xiaomi access points (5 GHz) and `hap` (2.4 GHz). Management clients
+  receive addresses from `hex` DHCP for Management (§10).
+- SSH key-based authentication remains mandatory; management services stay restricted to
+  authorized management paths by explicit firewall authorization.
+- No remote administration from outside the site in the initial scope. WireGuard is
+  **deferred** (AD-19) and kept as a potential future solution for secure remote
+  administration; no WireGuard server, client, tunnel addressing, firewall rules or key
+  lifecycle are part of the initial implementation.
 
 | Device | Management IP |
 |---|---|
@@ -277,17 +314,52 @@ mechanism is.
 | `xiaomi_01` | `10.69.99.3` |
 | `xiaomi_02` | `10.69.99.4` |
 
-The physical wired recovery mechanism is a **mandatory prerequisite** before enabling
-potentially lockout-inducing VLAN filtering or management restrictions (including H6 and H7,
+**Limit of the Management SSIDs.** Each access point reaches VLAN 99 on `hex` only through
+its own uplink and trunk (`hap` via `ether3`; `xiaomi_02` via `xiaomi_01`; `xiaomi_01` via
+`ether2`).
+
+- **Uplink disconnected, access point operational** (e.g. `hap` in offline sandbox mode): its
+  Management SSID may still give local access to that access point, but not to `hex` or
+  other infrastructure.
+- **Access point failed:** its Management SSID cannot provide any management connectivity.
+- **Failure on `hex`** (bridge, VLAN or firewall): can make all Management SSIDs unusable for
+  reaching `hex`.
+
+The Management SSIDs are therefore **not** an independent recovery path for `hex`.
+
+**Physical recovery (U1, AD-22).** The approved Recovery Workstation is `infra_node`
+(Lenovo M715q), operated locally with a directly connected monitor and keyboard:
+
+- Normal Ethernet connection through `hex` `ether4` (access VLAN 50). No permanently
+  dedicated recovery port, no change to the approved port allocation (§6), and no additional
+  hardware purchase currently required. The owner's MacBook has no Ethernet adapter.
+- Intended recovery mechanisms:
+  - SSH when IP connectivity remains available;
+  - MAC-based management where explicitly authorized;
+  - RouterOS Safe Mode during potentially disruptive changes;
+  - Netinstall and backup restoration as the last resort.
+- Recovery access is granted to `infra_node` as an explicitly authorized source, **not** to
+  the entire Infrastructure VLAN.
+- The IP address of `infra_node` alone is **not** sufficient authentication for recovery
+  access: a source address can be spoofed or reused by another host in VLAN 50. Recovery
+  access additionally requires cryptographic authentication (SSH keys) or equivalent device
+  credentials; the exact recovery authorization mechanism is an open implementation detail
+  (U1).
+- `ether4` is **not** inherently independent of bridge, VLAN or firewall configuration
+  failures on `hex`: a misconfiguration there can cut this path as well, which is why Safe
+  Mode, MAC-based access and Netinstall are part of the mechanism. `ether4` does not
+  guarantee recovery from every configuration failure.
+- Netinstall may require physically reconnecting the Recovery Workstation to the
+  appropriate RouterBOOT boot port of the target device (which differs per model); this is a
+  temporary recabling during recovery, not a change to the port allocation. The exact
+  device-specific procedure is part of U1.
+- Unresolved (U1): the exact recovery access policy and authorization mechanism, the recovery
+  procedure and its practical validation. U1 stays open, and the mechanism is not in place,
+  until it has been practically validated.
+
+The physical recovery mechanism is a **mandatory prerequisite** before enabling potentially
+lockout-inducing VLAN filtering or management restrictions (including H6 and H7,
 `architecture.md` §3.5).
-
-Operational constraint: the owner's MacBook has no Ethernet adapter. The design does not
-assume a hardware purchase; the recovery mechanism must be defined with the existing
-equipment (e.g. a Lenovo mini PC, see `recovery.md`) or a purchase must be justified
-separately.
-
-WireGuard addressing, key lifecycle, exact firewall rules and the physical recovery mechanism
-are implementation details (§15).
 
 ## 10. DHCP
 
@@ -295,6 +367,8 @@ are implementation details (§15).
 |---|---|
 | `hex` | Work, Home, IoT, Guest, Infrastructure, Compute, Management |
 | `hap` | Lab only (§8) |
+
+`hex` DHCP for Management also serves clients of the Management Wi-Fi (§9).
 
 The standard host allocation applies (`/docs/addressing.md`). Critical infrastructure keeps
 deterministic static addressing.
@@ -316,7 +390,7 @@ mandatory dependency for internet access.
 | IoT | No | Standard resolver on `hex` |
 | Guest | Yes | Filtered DNS with automatic fail-open |
 | Infrastructure | No | Standard resolver on `hex` |
-| Lab | No | Local resolution only when required; no unrestricted external DNS |
+| Lab | No | Standard resolver on `hex` in connected mode; unavailable in offline sandbox mode |
 | Compute | No | Standard resolver on `hex` |
 | Management | No | Standard resolver on `hex` |
 
@@ -326,8 +400,7 @@ mandatory dependency for internet access.
   of AdGuard.
 - AdGuard unavailable: Home and Guest resolution automatically falls back to an unfiltered
   resolver; internet access remains as the firewall policy allows; other zones are
-  unaffected; inter-VLAN restrictions are unchanged; the Lab gains no internet or external
-  DNS access.
+  unaffected (the Lab does not use AdGuard); inter-VLAN restrictions are unchanged.
 - AdGuard recovered: filtered DNS is restored automatically.
 
 **Design requirements**
@@ -384,27 +457,28 @@ observations, not a confirmed root cause.
 
 ## 14. Implementation and migration roadmap
 
-Step 1 is documentation only. Steps 2–11 are **live infrastructure changes**: each needs
+Step 1 is documentation only. Steps 2–10 are **live infrastructure changes**: each needs
 explicit owner approval, a backup, acceptance criteria, rollback and a recovery path.
 
 1. Document the approved architecture in Git (this document; documentation only, no device
    changes).
 2. Configure VLANs, DHCP, routing and firewall on `hex`.
-3. Configure the Lab VLAN, autonomous DHCP and the emergency Management Wi-Fi on `hap`.
-4. Configure WireGuard administrative access.
-5. Validate VLAN isolation, management access and recovery procedures.
-6. Install OpenWrt on `xiaomi_02` first, keeping `xiaomi_01` as the existing production router.
-7. Configure and validate multi-SSID, VLAN trunking, gigabit connectivity and wireless
-   operation on `xiaomi_02`.
-8. Install OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`.
-9. Migrate the ZTE MC889 WAN connectivity directly to `hex`.
-10. Validate internet connectivity, GlobalProtect, roaming, coverage, firewall behavior and
-    network performance.
-11. Deploy the Infrastructure Node and AdGuard Home with automatic DNS fail-open.
+3. Configure the Lab VLAN, autonomous DHCP and the hidden Management Wi-Fi on `hap`.
+4. Validate VLAN isolation, management access and recovery procedures.
+5. Install OpenWrt on `xiaomi_02` first, keeping `xiaomi_01` as the existing production router.
+6. Configure and validate multi-SSID (incl. the hidden Management SSID), VLAN trunking,
+   gigabit connectivity and wireless operation on `xiaomi_02`.
+7. Install and configure OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`.
+8. Migrate the ZTE MC889 WAN connectivity directly to `hex`.
+9. Validate internet connectivity, GlobalProtect, roaming, coverage, firewall behavior and
+   network performance.
+10. Deploy the Infrastructure Node services and AdGuard Home with automatic DNS fail-open.
 
 The sequence defines the roadmap; exact command ordering must account for dependencies and
 lockout prevention (the physical recovery mechanism of §9 comes before VLAN filtering or
-restrictive management rules).
+restrictive management rules). The Recovery Workstation needs `infra_node` delivered, with
+its base operating system installed and connected to `ether4`, before step 2; its
+infrastructure services follow in step 10.
 
 Migration safety requirements:
 
@@ -425,18 +499,18 @@ roadmap step that depends on it.
 
 | # | Item | Needed before step |
 |---|---|---|
-| U1 | Physical wired recovery mechanism (device, port, procedure) without a MacBook Ethernet adapter | 2 |
-| U2 | WireGuard: tunnel addressing (VPN/transit reservation, `/docs/addressing.md` decision 5), key lifecycle, peer policy, firewall rules | 4 |
-| U3 | Emergency Management SSID on `hap`: radio configuration, coexistence with the Lab SSID, security settings | 3 |
-| U4 | Exact firewall rule sets for each P exception; logging policy; mechanism for time-limited Lab exceptions | 2 |
+| U1 | Physical recovery (AD-22): `infra_node` as Recovery Workstation via `hex` `ether4`, no dedicated port. Open: exact recovery access policy and authorization mechanism (the `infra_node` IP address alone is not sufficient authentication; authorized source, MAC-based access scope), recovery procedure (SSH, MAC-based management, Safe Mode, Netinstall and backup restore) and its practical validation (U1 stays open until practically validated); tooling on `infra_node` for these mechanisms. Prerequisite: `infra_node` delivered, base OS installed, connected to `ether4` | 2 |
+| U2 | **Deferred** (AD-19): WireGuard implementation — tunnel addressing (VPN/transit reservation, `/docs/addressing.md` decision 5), key lifecycle, peer policy, firewall rules, server and client configuration. Not part of the initial implementation | — (deferred) |
+| U3 | Management Wi-Fi on `hap` (AD-18): hidden Management SSID (2.4 GHz) alongside the Lab SSID (2.4 and 5 GHz); WPA2-AES baseline and WPA3 evaluation in the legacy wireless package; WPS disabled; client admission and restriction of management services to authorized paths. Shared with U7: the independent random 32-character password, generated and stored outside Git | 3 |
+| U4 | Exact firewall rule sets for each P exception; logging policy; Lab internet egress rule (WAN only, never other VLANs, upstream local networks or modem management) | 2 |
 | U5 | Input filtering on `hap` so that its VLAN 60 address exposes DHCP only, and Lab/Management isolation on `hap` with and without uplink. Acceptance requires verifying that Lab clients cannot access management services on `hap` via IPv4, via IPv6 link-local connectivity, via MAC-based management protocols (MAC-Telnet, MAC-WinBox, neighbor discovery), or through unintended Layer 2 access to the Management VLAN | 3 |
-| U6 | Lab DNS: what `hap` DHCP advertises, local name resolution in offline mode, prevention of external DNS as a side channel; Lab DHCP reservations | 3 |
-| U7 | OpenWrt: release and hardware-variant support, virtual interface combinations, bridge/tagging/port configuration incl. the inter-AP trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul | 6 |
-| U8 | Guest client isolation across radios and both access points (OpenWrt and/or `hex`) | 7 |
-| U9 | DNS fail-open mechanism on RouterOS: selective forwarding or redirection, TCP/UDP, connection tracking, caching, IPv6 and encrypted-DNS bypass, event logging, final interval and thresholds | 11 |
-| U10 | `hex` WAN addressing behind the ZTE MC889 in bridge mode; preservation of the modem configuration | 9 |
-| U11 | DHCP reservation lists per zone; final primary IPs of `infra_node` and `compute_node` | 2, 11 |
-| U12 | Address range reserved for Docker networks on servers (`/docs/addressing.md` decision 6) | 11 |
+| U6 | Lab DNS: DNS server advertised by `hap` DHCP (`hex` resolver in connected mode), client behavior in offline mode (no external DNS path), optional local name resolution; Lab DHCP reservations | 3 |
+| U7 | OpenWrt: release and hardware-variant support, virtual interface combinations (six virtual access points), bridge/tagging/port configuration incl. the inter-AP trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul; Management Wi-Fi on both Xiaomi devices (AD-18): hidden Management SSID (5 GHz), WPA2-AES baseline and WPA3 evaluation, WPS disabled, client admission and restriction of management services to authorized paths, same password as U3 (outside Git) | 5 |
+| U8 | Guest client isolation across radios and both access points (OpenWrt and/or `hex`) | 6 |
+| U9 | DNS fail-open mechanism on RouterOS: selective forwarding or redirection, TCP/UDP, connection tracking, caching, IPv6 and encrypted-DNS bypass, event logging, final interval and thresholds | 10 |
+| U10 | `hex` WAN addressing behind the ZTE MC889 in bridge mode; preservation of the modem configuration | 8 |
+| U11 | DHCP reservation lists per zone; final primary IPs of `infra_node` and `compute_node` | 2, 10 |
+| U12 | Address range reserved for Docker networks on servers (`/docs/addressing.md` decision 6) | 10 |
 | U13 | IPv6 architecture and security policy (IPv6 routing stays disabled until then) | — |
 | U14 | Acceptance criteria and rollback procedure for each roadmap stage | each step |
-| U15 | Re-addressing of household devices and static reservations when Home moves from `192.168.31.0/24` to `10.69.20.0/24` | 9 |
+| U15 | Re-addressing of household devices and static reservations when Home moves from `192.168.31.0/24` to `10.69.20.0/24` | 8 |

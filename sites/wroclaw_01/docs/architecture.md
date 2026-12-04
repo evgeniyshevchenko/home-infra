@@ -80,7 +80,9 @@ corporate VPN requirements, the migration roadmap and unresolved implementation 
 In short: `hex` becomes the central router and firewall for eight VLANs (10 Work, 20 Home,
 30 IoT, 40 Guest, 50 Infrastructure, 60 Lab, 70 Compute, 99 Management); the Xiaomi devices
 become OpenWrt Layer 2 access points; `hap` becomes an autonomous Lab access point with its
-own VLAN 60 DHCP; management moves to VLAN 99 with WireGuard as the primary access path.
+own VLAN 60 DHCP and default-allow internet in connected mode; management moves to VLAN 99
+with a hidden Management Wi-Fi as the primary access path (WireGuard deferred); KISS is a
+design principle.
 
 ### Constraints
 
@@ -497,14 +499,23 @@ their own to recover credentials, users or SSH keys.
 | AD-8 | Multi-site addressing `10.SITE.VLAN.HOST`; `wroclaw_01` = site ID 69, `10.69.0.0/16` (`/docs/addressing.md`) | approved |
 | AD-9 | Separate Compute VLAN 70 for the AI node | approved |
 | AD-10 | OpenWrt on both Xiaomi AX3600 as managed Layer 2 APs with identical SSID-to-VLAN mapping (`target-architecture.md` §7) | approved |
-| AD-11 | VLAN plan, internet access policy and directional firewall matrix (§3–§5) | approved |
+| AD-11 | VLAN plan, internet access policy and directional firewall matrix (§3–§5) | approved; Lab internet policy amended by AD-20 (2026-12-04) |
 | AD-12 | Autonomous Lab on `hap` with DHCP for VLAN 60 only, as an intentional exception to AD-3 (§8) | approved |
-| AD-13 | Management VLAN 99, WireGuard on `hex` as primary access, emergency Management SSID on `hap`, mandatory physical recovery mechanism (§9) | approved |
+| AD-13 | Management VLAN 99, WireGuard on `hex` as primary access, emergency Management SSID on `hap`, mandatory physical recovery mechanism (§9) | superseded in part by AD-18 and AD-19 (2026-12-04); VLAN 99 and the mandatory physical recovery mechanism remain approved |
 | AD-14 | AdGuard Home on `infra_node` for Home and Guest with automatic DNS fail-open; other zones independent of AdGuard (§11) | approved |
 | AD-15 | Local DNS names `<hostname>.wroclaw-01.home.arpa` (§12) | approved |
 | AD-16 | `hex` port allocation and inter-Xiaomi trunk (VLANs 10, 20, 30, 40, 99) (§6) | approved |
+| AD-17 | Final server roles: `infra_node` (M715q) Infrastructure Node, 24/7, and local Recovery Workstation; `compute_node` (M710q) Compute Node, on-demand (§6, §9; 2026-12-04) | approved |
+| AD-18 | Hidden Management Wi-Fi on VLAN 99 as the primary administrative access path: both Xiaomi APs (5 GHz) and `hap` (2.4 GHz); independent random 32-character password (never in Git); WPA2-AES baseline, WPA3 evaluated; WPS disabled; SSH key authentication mandatory (§7, §9; 2026-12-04) | approved |
+| AD-19 | WireGuard deferred: removed from the initial scope (server, clients, tunnel addressing, firewall rules, key lifecycle, roadmap step); kept as a potential future solution for secure remote administration (§9; 2026-12-04) | deferred |
+| AD-20 | Lab internet default-allow in connected mode (WAN egress only); no per-device or time-limited exceptions; standard DNS on `hex`; offline sandbox by physical disconnection (§4, §8; 2026-12-04) | approved |
+| AD-21 | KISS design principle: additions address demonstrated requirements; never weakens established isolation or security requirements (§1; 2026-12-04) | approved |
+| AD-22 | Physical recovery via `infra_node` (local monitor and keyboard) on `hex` `ether4`, no dedicated recovery port, no VLAN-wide admin access; SSH, authorized MAC-based management, Safe Mode, Netinstall and backup restore (§9; 2026-12-04) | approved |
 
-AD-7 to AD-16 are approved designs, **not implemented**. Section references point to
+Status of AD-7 to AD-22, none of which is implemented: AD-7 to AD-12 and AD-14 to AD-18 and
+AD-20 to AD-22 are **approved**; AD-11 is approved and amended by AD-20; AD-13 is **superseded
+in part** by AD-18 and AD-19 (its VLAN 99 and mandatory physical recovery requirements remain
+approved); AD-19 (WireGuard) is **deferred**. Section references point to
 `target-architecture.md`.
 
 ## 5. Open questions
@@ -516,8 +527,12 @@ are listed individually in `target-architecture.md` §15 (U1–U15).
    `10.69.20.0/24`).
 2. Compute VLAN for `compute_node` — **resolved** (AD-9, VLAN 70).
 3. Physical port allocation on `hex` without a switch — **resolved** (AD-16).
-4. Management access path and an independent recovery path — **partly resolved**: WireGuard
-   and the emergency SSID on `hap` (AD-13); the physical wired recovery mechanism is open (U1).
+4. Management access path and an independent recovery path — **partly resolved**. Current
+   approved architecture: hidden Management Wi-Fi on VLAN 99 as the primary management path
+   (AD-18); physical recovery via `infra_node` on `ether4` (AD-17, AD-22); recovery access
+   policy, authorization mechanism, procedure and validation open (U1). History: the original
+   design (AD-13, WireGuard on `hex` plus an emergency SSID on `hap`) is superseded in part;
+   WireGuard is deferred (AD-19).
 5. Can Xiaomi stock firmware map SSIDs to VLANs? — **superseded**: OpenWrt is required
    (AD-10); OpenWrt functionality is still to be validated (U7).
 6. DNS redundancy without silently bypassing filtering — **resolved as policy** (AD-14,

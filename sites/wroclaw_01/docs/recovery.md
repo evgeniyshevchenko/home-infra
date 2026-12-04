@@ -14,14 +14,36 @@ Every use requires owner approval and must follow the change workflow in `/READM
 
 ## Target management and recovery (approved, not implemented)
 
-In the target architecture (`target-architecture.md` §9), administrative access uses
-WireGuard on `hex` into Management VLAN 99, with an emergency Management SSID on `hap` and a
-physical wired recovery mechanism. The emergency SSID reaches VLAN 99 only through the `hap`
-uplink: with the uplink disconnected (or `hap` failed) it cannot provide access to `hex` or
-other infrastructure, so it is **not** an independent recovery path for `hex`. The physical
-mechanism is not yet defined (U1) and is a
-**mandatory prerequisite** before VLAN filtering or restrictive management rules (incl. H6,
-H7) are enabled. The procedures below describe the current bootstrap network.
+In the target architecture (`target-architecture.md` §9), administrative access uses a
+hidden Management Wi-Fi on VLAN 99, broadcast by both Xiaomi access points (5 GHz) and `hap`
+(2.4 GHz). WireGuard is deferred. Each Management SSID reaches `hex` only through its access
+point's uplink and trunk, so it is **not** an independent recovery path for `hex` (for
+example, `hap` with its uplink disconnected gives access to `hap` at most).
+
+Physical recovery (AD-22, U1): `infra_node` is the Recovery Workstation, operated with a
+directly connected monitor and keyboard and connected normally through `hex` `ether4`; there
+is no dedicated recovery port and no hardware purchase is planned. Intended mechanisms:
+
+1. SSH when IP connectivity remains available.
+2. MAC-based management where explicitly authorized.
+3. RouterOS Safe Mode during potentially disruptive changes (limits: Procedure A).
+4. Netinstall and backup restoration as the last resort (Procedures D and E).
+
+Recovery access is granted to `infra_node` as an authorized source only, not to the whole
+Infrastructure VLAN, and its IP address alone is **not** sufficient authentication: recovery
+access also requires cryptographic authentication (SSH keys) or equivalent device
+credentials. The exact recovery authorization mechanism is open (U1).
+
+`ether4` is **not** inherently independent of bridge, VLAN or firewall configuration failures
+on `hex` and does not guarantee recovery from every configuration failure. Netinstall may
+require physically reconnecting the Recovery Workstation to the appropriate RouterBOOT boot
+port of the target device (model-specific; see Procedure E); the exact device-specific
+procedure is part of U1.
+
+The exact recovery access policy, the procedure and its practical validation are unresolved
+(U1 stays open until practically validated); the mechanism is a **mandatory prerequisite**
+before VLAN filtering or restrictive management rules (incl. H6, H7) are enabled. The
+procedures below describe the current bootstrap network.
 
 ## Recovery points
 

@@ -16,14 +16,14 @@ implemented; the current state of each site is documented in `sites/<site>/docs/
 
 | Zone | Trust | Intended access |
 |---|---|---|
-| Management | highest | administrators only; reachable only through approved management paths (per site, e.g. VPN tunnel, emergency SSID, wired recovery) |
+| Management | highest | administrators only; reachable only through approved management paths (per site, e.g. a dedicated hidden management Wi-Fi, a wired recovery workstation) |
 | Infrastructure (production servers) | high | serves approved services to other zones |
 | Work | high (separate) | internet; explicitly approved services only |
 | Home | medium | internet; household services |
 | Compute (AI) | low–medium | must not be a dependency of production |
 | IoT | low | internet and/or local controller only, as approved per device |
 | Guest | untrusted | internet only, client isolation |
-| Lab | untrusted | no internet by default; temporary per-device exceptions |
+| Lab | untrusted | internet per site policy; no access to other zones except approved services; offline isolation by physical disconnection where applicable |
 
 Zone list, VLAN IDs and subnets are defined per site; for `wroclaw_01` they are approved but not
 implemented (`sites/wroclaw_01/docs/target-architecture.md`, incl. the directional policy
@@ -44,6 +44,11 @@ matrix). Addressing convention: `addressing.md`.
   version in use before relying on it.
 - Consider IP-level (WinBox/SSH) and MAC-level (MAC-Telnet, MAC-WinBox, neighbor discovery)
   access separately; MAC-level access bypasses IP firewall rules.
+- Management Wi-Fi: a hidden SSID is **not** a security boundary (the name is discoverable);
+  security relies on encryption, strong credentials, VLAN isolation and firewall
+  enforcement. Use an independent, randomly generated password (never in Git) and disable
+  WPS.
+- SSH key-based authentication is mandatory for administrative SSH access.
 - Keep at least one independent recovery path (see site `docs/recovery.md`).
 
 ### SSH keys
