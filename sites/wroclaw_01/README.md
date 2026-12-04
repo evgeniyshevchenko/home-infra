@@ -21,6 +21,7 @@ autonomous Lab, hidden Management Wi-Fi, DNS) is approved but **not implemented*
 | [docs/target-architecture.md](docs/target-architecture.md) | Approved target network architecture and migration roadmap (not implemented) |
 | [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
 | [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures |
+| [docs/infra-node.md](docs/infra-node.md) | Infrastructure Node provisioning and hardware acceptance record |
 | [TODO.md](TODO.md) | Implementation progress for this site |
 | `network/<device>/observed/` | Sanitized RouterOS configuration snapshots |
 

@@ -18,6 +18,11 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 - [x] Final connectivity tests; baseline exports and binary backups saved locally.
 - [x] Sanitized snapshots and initial site documentation.
 
+### Temporary conditions
+
+- [ ] (blocked: Cat 6A patch cables) Reconnect the `hex` WAN uplink to `xiaomi_01`
+  (temporarily disconnected since 2026-12-04, patch-cable shortage).
+
 ## Read-only verification (owner, no changes)
 
 - [x] `/ip service print` on `hex` and `hap` — enabled services recorded (`docs/architecture.md` §3.4, V2).
@@ -156,22 +161,57 @@ change with owner approval, backup, acceptance criteria and rollback.
 
 ## Servers
 
-- [ ] Install Debian on `infra_node` and connect it to `hex` `ether4` (Recovery Workstation
-  prerequisite, before roadmap step 2; U1).
+- [x] Install the base OS on `infra_node`: Ubuntu Server 24.04.4 LTS, final OS choice
+  (2026-12-04, `docs/infra-node.md`).
+- [ ] (blocked: Cat 6A patch cables) Connect `infra_node` to `hex` `ether4` (Recovery
+  Workstation prerequisite, before roadmap step 2; U1).
 - [ ] Docker Compose and infrastructure services on `infra_node` (VLAN 50, roadmap step 10).
 - [ ] Deploy services incrementally: AdGuard Home, Prometheus, Grafana, Uptime Kuma, Loki/syslog, Mosquitto.
 - [ ] Monitoring and centralized logging.
 
-### Preventive hardware maintenance — `infra_node` (blocked: delivery)
+### Hardware acceptance — `infra_node` (`docs/infra-node.md`)
 
-- [ ] Clean fans and heatsinks.
-- [ ] Replace CPU thermal paste (owner's existing Endorfy Pactum 4; no PTM7950 purchase).
-- [ ] Inspect existing thermal pads; replace only if necessary.
-- [ ] Verify hardware specifications against `inventory.yaml`.
-- [ ] Check SSD SMART health.
-- [ ] Measure idle and load temperatures.
-- [ ] Run CPU stress tests.
-- [ ] Measure actual idle and load power consumption.
+Accepted with observations and follow-up items (owner, 2026-12-04). Full offline RAM testing
+was intentionally skipped (owner decision).
+
+- [x] Verify hardware specifications against `inventory.yaml` (Bluetooth, additional M.2
+  slot and maximum RAM capacity not verified).
+- [x] Check SSD SMART health, incl. extended self-test and before/after-load comparison.
+- [x] SSD performance and data-integrity test (`fio`, 2 GiB sequential write with CRC32C
+  verification).
+- [x] RAM test within a 5 GiB range (`memtester`).
+- [x] CPU stress test (`stress-ng`, 30 min).
+- [x] Measure idle and load temperatures.
+- [x] Kernel log comparison before/after load tests; reboot after load tests.
+- [ ] (blocked: Cat 6A patch cables) Verify Gigabit Ethernet (currently 100 Mbps downshift on
+  a Cat 5e cable).
+- [ ] Network throughput test (`iperf3`) after the Gigabit retest.
+- [ ] Verify automatic power-on after power restoration (BIOS set to Power On).
+- [ ] Measure actual idle and load power consumption with an external meter (`fam15h_power`
+  readings are unreliable).
+
+### Provisioning and operations — `infra_node`
+
+- [ ] Configure dedicated SSH public-key authentication.
+- [ ] Verify key-only access, then disable SSH password authentication.
+- [ ] Review installed and enabled services.
+- [ ] Configure the timezone and verify time synchronization.
+- [ ] Define the OS update and security maintenance policy.
+- [ ] Monitor SSD SMART attributes over time (incl. Soft ECC Correction, high power-on hours).
+- [ ] Review BIOS update options (separate maintenance task).
+- [ ] (deferred) Secure Boot compatibility investigation (Secure Boot disabled after MOK
+  errors).
+
+### Preventive hardware maintenance — `infra_node`
+
+Deferred (owner decision, 2026-12-04): cooling performance is satisfactory. Not a mandatory
+next step; do it only when justified by temperature measurements, increased noise or other
+evidence of degraded cooling.
+
+- [ ] (deferred) Clean fans and heatsinks.
+- [ ] (deferred) Replace CPU thermal paste (owner's existing Endorfy Pactum 4; no PTM7950
+  purchase).
+- [ ] (deferred) Inspect existing thermal pads; replace only if necessary.
 
 ### Preventive hardware maintenance — `compute_node`
 

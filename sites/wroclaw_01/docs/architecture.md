@@ -13,6 +13,10 @@ Sections 1 and 3.1 describe the pre-hardening baselines; changes since then are 
 
 Temporary. The existing Xiaomi network serves the household; the MikroTik lab runs behind it.
 
+> **Temporary condition (2026-12-04, owner-reported):** the `hex` WAN uplink (`ether1` to
+> `xiaomi_01`) is disconnected because of a shortage of patch cables; Homelab has no internet
+> access until it is reconnected. The diagram shows the normal bootstrap topology.
+
 ```mermaid
 flowchart TD
     internet((Internet / 5G)) --- zte[ZTE MC889<br/>roof modem]

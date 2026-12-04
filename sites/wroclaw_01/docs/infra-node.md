@@ -1,0 +1,284 @@
+# wroclaw_01 — Infrastructure Node (`infra_node`): provisioning and hardware acceptance
+
+Record of the provisioning and hardware acceptance of the Lenovo ThinkCentre M715q
+(`infra_node`) on 2026-12-04. Target role and network placement: `target-architecture.md`
+(§6, §9, §10); inventory summary: `../inventory.yaml`; open tasks: `../TODO.md` ("Servers").
+
+Categories used below:
+
+- **Observed:** seen by the owner on the device (Linux tools, SMART, BIOS setup screens)
+  during provisioning and testing, and reported to this repository.
+- **Configured, not revalidated:** set in BIOS setup; not independently confirmed afterwards.
+- **Owner decision.**
+- **Pending:** tracked in `../TODO.md`.
+
+No serial numbers, MAC addresses, UUIDs or SSH fingerprints are recorded here.
+
+## 1. Acceptance decision
+
+**Owner decision (2026-12-04): keep the hardware.** Overall status: **ACCEPTED WITH
+OBSERVATIONS AND FOLLOW-UP ITEMS.**
+
+- No serious hardware failure was identified during the performed tests.
+- Passed: CPU stress, the tested RAM range, SSD health and extended self-test, SSD
+  performance and data integrity (short test), cooling under sustained load, kernel stability
+  during the tests, reboot.
+- Full offline RAM testing: intentionally skipped (owner decision).
+- Thermal paste replacement and cooling maintenance: deferred (owner decision, §8).
+- SSD replacement: not currently planned.
+- Pending: Gigabit Ethernet operation, automatic power-on after power restoration.
+- Deferred: BIOS maintenance and Secure Boot compatibility investigation.
+
+The tests were targeted acceptance tests. The hardware is **not** exhaustively validated.
+
+## 2. Hardware (observed)
+
+| Item | Value |
+|---|---|
+| Model | Lenovo ThinkCentre M715q Tiny, machine type 10RAS00C00 |
+| Purchase price | 265 PLN (reported) |
+| CPU | AMD PRO A10-9700E, four integer cores (Excavator), AMD-V available, Linux-reported frequency range 800–3000 MHz |
+| RAM | 8 GB: 2 × 4 GB A-DATA DDR4 SO-DIMM, 2400 MT/s, single rank, non-ECC, channels A and B |
+| SSD | SK hynix SC311 SATA 256 GB |
+| Ethernet | Realtek RTL8111/8168/8411 Gigabit Ethernet |
+| Wi-Fi | Realtek RTL8822BE, not connected |
+| Physical inspection | Interior and cooling system relatively clean |
+
+Not independently verified: Bluetooth, the additional M.2 slot (both seller-reported),
+maximum supported RAM capacity, Gigabit Ethernet operation (§7.8) and automatic power-on
+after power restoration (§3).
+
+## 3. BIOS and firmware
+
+Installed BIOS: M11KT39A, dated 2017-09-18.
+
+**Confirmed by runtime observation:**
+
+- UEFI boot mode (the OS boots in UEFI mode).
+- AMD-V available (confirmed through Linux).
+- Secure Boot disabled: with Secure Boot enabled, the Ubuntu boot failed with
+  `import_mok_state() failed: Volume Full` and related MOK variable errors; after disabling
+  Secure Boot the system booted.
+
+**Configured in BIOS setup, not independently revalidated:**
+
+- CSM disabled.
+- SATA mode AHCI.
+- UMA framebuffer 256 MB.
+- Power After Power Loss: Power On. **Practical verification pending.**
+
+**Observations:** several ACPI, IOMMU, CPU power-management, graphics and audio
+initialization warnings appear in the kernel log. They are firmware/driver initialization
+warnings, not confirmed hardware failures. No new kernel warnings appeared during the CPU and
+memory stress tests (§7.9).
+
+**Owner decisions:**
+
+- Secure Boot stays disabled. Investigation of Secure Boot compatibility is deferred.
+- BIOS update deferred until after hardware acceptance; reviewing update options is a
+  separate maintenance task. A BIOS update is not assumed to resolve the warnings above.
+
+## 4. Operating system
+
+**Owner decision:** Ubuntu Server 24.04 LTS is the final OS for `infra_node` (Debian is no
+longer planned for this node).
+
+**Observed:**
+
+| Item | Value |
+|---|---|
+| Distribution | Ubuntu Server 24.04.4 LTS, minimized installation |
+| Kernel | 6.8.0-151-generic |
+| Hostname | `infra` (inventory identifier `infra_node`) |
+| Administrative user | `evg` |
+| Boot mode | UEFI |
+| Disk layout | Internal SSD fully repartitioned (previous Windows installation replaced); EFI partition ~1 GiB; root partition ~237.4 GiB, ext4; no LVM |
+| Disk encryption | None |
+| Swap | 4 GiB |
+| Memory | 7.5 GiB available to Linux; ~559 MiB used after installation |
+| Skipped during installation | Ubuntu Pro, optional server snaps |
+
+**Owner decision:** no disk encryption, so that the node boots unattended (24/7 operation,
+power restoration). Accepted consequence: data on the SSD is readable by anyone with physical
+access to the disk.
+
+**SSH:** OpenSSH Server is installed. The SSH host key fingerprint was manually verified on
+first access (value not recorded). Password authentication is **temporarily** enabled; key
+authentication is pending (`../TODO.md`).
+
+**Target DNS name:** `infra.wroclaw-01.home.arpa` (target configuration,
+`target-architecture.md` §12; not a deployed DNS record).
+
+## 5. Temporary connectivity (observed)
+
+- Interface `enp2s0f0`, connected directly to the existing Xiaomi production (Home) network.
+- DHCP address `192.168.31.15/24`. **Temporary**; it is not the target address and must not
+  be used as a static reference.
+- Target placement unchanged: `hex` `ether4`, Infrastructure VLAN 50, `10.69.50.11`
+  (proposed, not final; U11).
+- Not yet connected to `hex` `ether4`; the recovery access path is not prepared or validated
+  (U1). No VLAN migration has taken place.
+- At the same time, the `hex` WAN uplink is temporarily disconnected because of a shortage of
+  patch cables (`architecture.md` §1).
+
+## 6. Installed software
+
+Diagnostic packages from the Ubuntu repositories: `smartmontools`, `lm-sensors`, `stress-ng`,
+`memtester`, `fio`, `ethtool`, `iperf3`, `dmidecode`, `pciutils`, `usbutils`. Automatic
+startup of the `iperf3` daemon was declined.
+
+The base Ubuntu system services and OpenSSH Server are present. No infrastructure
+applications (containers, monitoring, logging, DNS or AdGuard Home) are deployed; those
+follow in roadmap step 10. A review of installed and enabled services is pending.
+
+## 7. Hardware acceptance tests (2026-12-04)
+
+### 7.1 CPU — PASSED
+
+```
+stress-ng --cpu 4 --cpu-method all --verify --timeout 30m --metrics-brief
+```
+
+- Duration 1800 s; all four logical CPUs at 100% utilization.
+- Workers passed 4, failed 0; untrustworthy metrics 0.
+- Total bogo operations 5,351,338; 2972.96 bogo ops/s (real time).
+
+### 7.2 Cooling — PASSED
+
+| Measurement | Value |
+|---|---|
+| CPU idle | 46.0 °C |
+| CPU after ~25 min sustained full load | 54.2 °C (+8.2 °C) |
+| GPU, same load | 54.0 °C |
+| CPU sensor high threshold | 70 °C |
+
+No overheating observed. The `fam15h_power` readings appear unreliable and are **not** used
+as CPU or system power consumption; actual power consumption has not been measured.
+
+### 7.3 RAM — PASSED within the tested range
+
+```
+sudo memtester 5G 1
+```
+
+- 5 GiB tested, 1 loop completed, all 18 checks passed, no errors.
+- Not all physical RAM was tested. Full offline testing (e.g. Memtest86+) was
+  **intentionally skipped** (owner decision); it is neither pending nor completed.
+
+### 7.4 SSD health (initial SMART) — PASSED
+
+| Item | Value |
+|---|---|
+| Model / firmware | SK hynix SC311 SATA 256 GB / 70000P10 |
+| SATA link | 6.0 Gb/s |
+| Power-on hours | 55,827 |
+| Power cycles | 180 |
+| Remaining write endurance (estimate) | 88% |
+| Percentage Used Endurance Indicator | 12% |
+| Temperature | 34 °C |
+| Lifetime host writes / reads | ~52.72 TB / ~56.84 TB |
+| SMART overall health | PASSED |
+| Retired blocks, reallocated events, reported uncorrectable, offline uncorrectable, SATA CRC errors | 0 |
+| SMART extended error log | no errors logged |
+
+Lifetime host read/write totals were calculated from the standardized logical-sector
+counters with a 512-byte logical sector size, not from the vendor-specific SMART attribute
+names, which are misleading on this model.
+
+### 7.5 SSD extended self-test — PASSED
+
+```
+sudo smartctl -t long /dev/sda
+```
+
+Expected duration 40 minutes. The extended offline self-test completed without error
+(remaining 00%), recorded at 55,828 power-on hours.
+
+### 7.6 SSD performance and data integrity — PASSED
+
+```
+fio --name=ssd-test --filename="$HOME/fio-test.tmp" --size=2G --rw=write --bs=1M --direct=1 --ioengine=libaio --iodepth=16 --verify=crc32c --do_verify=1 --verify_fatal=1 --end_fsync=1 --unlink=1 --group_reporting
+```
+
+- Sequential write 473 MiB/s (496 MB/s); sequential read 536 MiB/s (562 MB/s), reported by
+  fio for the verification read of the written data.
+- 2 GiB written; 2 GiB read and verified (CRC32C).
+- I/O errors 0; verification errors 0.
+
+Limitation: a short sequential performance and integrity test; not a sustained-write or
+random-I/O benchmark.
+
+### 7.7 SSD SMART comparison before/after load — PASSED WITH OBSERVATIONS
+
+| Attribute | Before | After |
+|---|---:|---:|
+| Retired Block Count | 0 | 0 |
+| Program Fail Count | 0 | 0 |
+| Erase Fail Count | 762 | 762 |
+| Command Timeout | 30 | 30 |
+| Phy Error Count | 50813717 | 50813717 |
+| Reallocated Event Count | 0 | 0 |
+| Offline Uncorrectable | 0 | 0 |
+| UDMA CRC Error Count | 0 | 0 |
+| Soft ECC Correction | 8 | 21 |
+| Remaining write endurance (%) | 88 | 88 |
+
+Observations and limitations:
+
+- Several historical vendor-specific counters are non-zero; the precise meaning of some
+  vendor-specific attributes is not confirmed.
+- Soft ECC Correction increased from 8 to 21 during the tests.
+- The selective self-test log reported an invalid checksum.
+- The historical SCT maximum temperature of 127 °C is inconsistent with the other
+  temperature statistics.
+- These observations require monitoring but do not establish an active SSD failure.
+
+**Owner decision:** SSD replacement is not currently planned. Given the high accumulated
+operating hours, periodic SMART monitoring and data backups remain important.
+
+### 7.8 Ethernet — 100 Mbps PASSED; Gigabit PENDING
+
+- Both endpoints advertise 1000baseT/Full. Observed: 100 Mbps, full duplex, auto-negotiation
+  on, link detected.
+- The kernel reported a downshift from negotiated 1 Gbps to 100 Mbps and suggested checking
+  the cabling. The temporary patch cable is Cat 5e.
+- Interface statistics: TX 697,116 packets, RX 152,606 packets; TX/RX errors 0, RX missed 0,
+  collisions 0, TX aborted 0, TX underrun 0.
+- A faulty cable or connector is suspected, not confirmed. Retest with the ordered Cat 6A
+  patch cables before concluding that the adapter is fully functional.
+- Network throughput testing (`iperf3`) has **not** been performed.
+
+### 7.9 Kernel stability — PASSED within the observed period
+
+Kernel warnings were compared before and after the CPU and RAM tests:
+
+```
+sudo journalctl -k -b -p warning --no-pager
+```
+
+No new warnings or errors appeared.
+
+### 7.10 Reboot — PASSED
+
+A normal reboot completed successfully after all load tests.
+
+## 8. Owner decisions (summary)
+
+| Decision | Status |
+|---|---|
+| Keep the Lenovo M715q as `infra_node` | approved |
+| Ubuntu Server 24.04 LTS as the final OS; Debian no longer planned | approved |
+| Target FQDN `infra.wroclaw-01.home.arpa` (hostname `infra`) | approved, not deployed |
+| No disk encryption (unattended boot) | approved |
+| Secure Boot stays disabled; compatibility investigation | deferred |
+| BIOS update | deferred (separate maintenance review) |
+| Full offline RAM test | intentionally skipped |
+| Thermal paste replacement and cooling maintenance — only when justified by temperature measurements, increased noise or other evidence of degraded cooling | deferred |
+| SSD replacement | not planned; monitor SMART |
+
+## 9. Follow-up
+
+Open tasks are tracked in `../TODO.md` ("Servers"): Gigabit Ethernet and throughput tests,
+power-on verification, SSH key authentication, service review, time synchronization, OS
+update policy, BIOS review, SMART monitoring, power consumption measurement, and the
+connection to `hex` `ether4` with the recovery access path (U1).

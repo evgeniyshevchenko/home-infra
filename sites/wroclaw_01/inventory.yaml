@@ -126,23 +126,44 @@ devices:
       management_ip: 10.69.99.4
 
   infra_node:
-    role: Infrastructure node, 24/7 (Debian, Docker Compose)  # role finalized 2026-12-04; not deployed
-    status: ordered
+    role: >-
+      Infrastructure node, provisioned with Ubuntu Server; hardware accepted with observations
+      (2026-12-04, docs/infra-node.md); no infrastructure applications deployed; temporarily
+      on the Xiaomi Home network via DHCP (not the target address)
+    status: available
     model: Lenovo ThinkCentre M715q Tiny
+    model_identifier: 10RAS00C00
     purchase_price: 265 PLN
     operating_mode: 24/7
-    planned_os: Debian
+    hostname: infra
+    software:
+      os: Ubuntu Server 24.04.4 LTS (minimized)  # final OS choice (owner, 2026-12-04)
+      kernel: 6.8.0-151-generic
+      bios: M11KT39A (2017-09-18)
     specs:
-      cpu: AMD PRO A10-9700E, 4 cores / 4 threads, 35 W CPU TDP
-      ram: 8 GB DDR4 (2x 4 GB)
-      storage: SK Hynix SC311 256 GB SATA SSD
-      ssd_health_seller: 88%
-      ssd_power_on_hours_seller: 55824
-      network: Gigabit Ethernet, Wi-Fi, Bluetooth
+      cpu: AMD PRO A10-9700E, 4 integer cores (Excavator), AMD-V, 800-3000 MHz
+      cpu_tdp: 35 W
+      ram: 8 GB DDR4 SO-DIMM (2x 4 GB, 2400 MT/s, single rank, non-ECC, dual channel)
+      storage: SK hynix SC311 SATA 256 GB SSD (firmware 70000P10)
+      ethernet: Realtek RTL8111/8168/8411 Gigabit Ethernet
+      wifi: Realtek RTL8822BE (not connected)
+      bluetooth: reported by seller
       extra_m2_slot: reported by seller
-    verification:  # seller data; verify hardware, SSD SMART, temperatures, power draw on delivery
-      model: unverified
-      specs: unverified
+      max_ram: unknown
+    verification:  # on-device observations 2026-12-04 (docs/infra-node.md)
+      model: verified
+      software: verified
+      cpu: verified
+      cpu_tdp: reported
+      ram: verified
+      storage: verified
+      ethernet: verified                   # adapter detected; operation at 100 Mbps only
+      gigabit_ethernet: unverified         # 100 Mbps downshift; retest with Cat 6A cables
+      wifi: verified                       # adapter detected; not used
+      bluetooth: unverified
+      extra_m2_slot: unverified
+      max_ram: unverified
+      power_on_after_power_loss: unverified  # BIOS set to Power On; practical test pending
       purchase_price: reported
     target:
       status: approved
@@ -153,6 +174,7 @@ devices:
         connected through hex ether4 (no dedicated recovery port); recovery access policy,
         procedure and validation unresolved (U1)
       primary_ip: 10.69.50.11  # proposed, not final
+      dns_name: infra.wroclaw-01.home.arpa  # target, not deployed
 
   compute_node:
     role: AI / compute node, on-demand, non-critical  # role finalized 2026-12-04; not deployed

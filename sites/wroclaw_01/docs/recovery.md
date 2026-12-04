@@ -9,8 +9,9 @@ Every use requires owner approval and must follow the change workflow in `/READM
   (`192.168.88.0/24`).
 - Losing Homelab Wi-Fi (e.g. a wireless or bridge change on `hap`) removes the normal path to
   both devices.
-- Lenovo mini PCs (`compute_node`, later `infra_node`) have Ethernet and can serve as a wired
-  maintenance station or Netinstall host.
+- Lenovo mini PCs (`infra_node`, `compute_node`) have Ethernet and can serve as a wired
+  maintenance station or Netinstall host. `infra_node` is provisioned but not yet connected
+  to `hex` `ether4`; its recovery access path is not prepared or validated (U1).
 
 ## Target management and recovery (approved, not implemented)
 
