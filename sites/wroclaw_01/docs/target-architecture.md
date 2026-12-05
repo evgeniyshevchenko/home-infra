@@ -172,8 +172,10 @@ Server role assignments are final (owner, 2026-12-04); hardware details: `../inv
 
 ## 7. Wireless architecture
 
-OpenWrt is required on both Xiaomi AX3600 devices. It is **not installed**, and the required
-device-specific functionality has **not** been verified.
+OpenWrt is required on both Xiaomi AX3600 devices. Status 2026-12-05: OpenWrt 25.12.6 is
+installed on `xiaomi_02` with its default configuration (not yet configured as an access
+point); `xiaomi_01` still runs stock firmware. The required device-specific functionality has
+**not** been verified (`xiaomi-openwrt-migration.md`).
 
 Both Xiaomi devices broadcast the same SSIDs with identical VLAN mappings and compatible
 security settings:
@@ -186,9 +188,14 @@ security settings:
 | Guest | 40 | Yes | Yes |
 | Management | 99 | No | Yes |
 
-Five logical SSIDs and six virtual access points per Xiaomi device across both radio bands
-(2.4 GHz: IoT, Guest; 5 GHz: Work, Home, Guest, Management). The Xiaomi devices do not
-broadcast the Lab SSID.
+Five logical SSIDs and six virtual access points per Xiaomi device across three radios in
+two bands (2.4 GHz: IoT on `radio0`, Guest on `radio2`; 5 GHz on `radio1`: Work, Home, Guest,
+Management; AD-25). The Xiaomi devices do not broadcast the Lab SSID.
+
+Radio allocation (AD-25, agreed 2026-12-05, **not deployed**): `radio0` dedicated IoT
+(2.4 GHz, HT20), `radio1` Work, Home, Guest and Management (5 GHz, HE80), `radio2` Guest
+(2.4 GHz, HE20); IoT uses WPA2-PSK AES/CCMP without WPA3 or 802.11r. Details:
+`xiaomi-openwrt-migration.md` §11.
 
 Requirements:
 
@@ -476,6 +483,9 @@ explicit owner approval, a backup, acceptance criteria, rollback and a recovery 
    Lab and Management validated; Work, Home, IoT, Guest and Compute client acceptance and
    parts of the recovery validation pending (`vlan-migration.md` §15).
 5. Install OpenWrt on `xiaomi_02` first, keeping `xiaomi_01` as the existing production router.
+   — **in progress** 2026-12-05 (I13): OpenWrt installed with default configuration; for its
+   validation `xiaomi_02` connects directly to `hex` `ether2` as an **interim** topology only
+   (the §6 target is unchanged).
 6. Configure and validate multi-SSID (incl. the Management SSID), VLAN trunking,
    gigabit connectivity and wireless operation on `xiaomi_02`.
 7. Install and configure OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`.
@@ -515,8 +525,8 @@ roadmap step that depends on it.
 | U4 | Exact firewall rule sets for each P exception; logging policy; Lab internet egress rule (WAN only, never other VLANs, upstream local networks or modem management) | 2 |
 | U5 | Input filtering on `hap` so that Lab clients reach only DHCP and diagnostic ICMP (no administrative services; rules match the incoming interface, not the destination address), and Lab/Management isolation on `hap` with and without uplink. Acceptance requires verifying that Lab clients cannot access management services on `hap` via IPv4, via IPv6 link-local connectivity, via MAC-based management protocols (MAC-Telnet, MAC-WinBox, neighbor discovery), or through unintended Layer 2 access to the Management VLAN. Status: input filtering implemented 2026-12-05; IPv4 and MAC-WinBox/neighbor negative tests done; IPv6 link-local and MAC Telnet runtime negative tests, Lab ICMP toward `hap`'s Management address and offline Management access open | 3 |
 | U6 | Lab DNS: DNS server advertised by `hap` DHCP (`hex` resolver in connected mode), client behavior in offline mode (no external DNS path), optional local name resolution; Lab DHCP reservations | 3 |
-| U7 | OpenWrt: release and hardware-variant support, virtual interface combinations (six virtual access points), bridge/tagging/port configuration incl. the inter-AP trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul; Management Wi-Fi on both Xiaomi devices (AD-18, AD-23): visible Management SSID (5 GHz), WPA2-AES baseline and WPA3 evaluation, WPS disabled, client admission and restriction of management services to authorized paths, same password as U3 (outside Git) | 5 |
-| U8 | Guest client isolation across radios and both access points (OpenWrt and/or `hex`) | 6 |
+| U7 | OpenWrt: release and hardware-variant support, virtual interface combinations (six virtual access points), bridge/tagging/port configuration incl. the inter-AP trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul; Management Wi-Fi on both Xiaomi devices (AD-18, AD-23): visible Management SSID (5 GHz), WPA2-AES baseline and WPA3 evaluation, WPS disabled, client admission and restriction of management services to authorized paths, same password as U3 (outside Git). Status 2026-12-05: OpenWrt 25.12.6 installed on `xiaomi_02` (default configuration); radio allocation agreed (AD-25); configuration and validation open | 5 |
+| U8 | Guest client isolation across radios and both access points (OpenWrt and/or `hex`); Guest on `radio1` and `radio2` (AD-25). Status: open | 6 |
 | U9 | DNS fail-open mechanism on RouterOS: selective forwarding or redirection, TCP/UDP, connection tracking, caching, IPv6 and encrypted-DNS bypass, event logging, final interval and thresholds | 10 |
 | U10 | `hex` WAN addressing behind the ZTE MC889 in bridge mode; preservation of the modem configuration | 8 |
 | U11 | DHCP reservation lists per zone (final primary IPs of `infra_node` and `compute_node` decided by AD-24, 2026-12-05) | 2, 10 |

@@ -13,6 +13,10 @@ Every use requires owner approval and must follow the change workflow in `/READM
   maintenance station or Netinstall host. `infra_node` is connected to `hex` `ether4`
   (access VLAN 50, static `10.69.50.11/24`) and has a local monitor and keyboard; its
   recovery readiness is **partial** (see below, U1).
+- **Temporary (2026-12-05, `xiaomi_02` migration):** the `hap` uplink to `hex` is
+  disconnected and `dhcp60-lab` is disabled, so the Management Wi-Fi on `hap` currently cannot
+  reach `hex` and Lab clients get no `hap` lease. Restore in the order given in
+  `xiaomi-openwrt-migration.md` §8 (pending).
 
 ## Target management and recovery (approved, partly implemented)
 
@@ -162,6 +166,40 @@ Verify before use, from the repository root:
 `shasum -a 256 sites/wroclaw_01/network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup`
 (or `shasum -a 256 network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup`
 from `sites/wroclaw_01`). Sizes of the `vlan-ready` files: `vlan-migration.md` §2.
+
+**`xiaomi_02` stock firmware backup** (2026-12-05, local only under
+`~/Downloads/xiaomi_02/`, never in Git; details: `xiaomi-openwrt-migration.md` §6): 16
+physical MTD partitions, three logical UBI volume exports and a direct UBI data backup,
+taken after the SSH unlock (not pristine). Both `SHA256SUMS` manifests verified locally
+(20/20 OK); `ubi1_0_data.bin` 25649152 bytes, SHA-256
+`aeaae41720f0e9b410cb9dce1012896cc4d6f97e3a3b53f6d971966f629fe162`. Restore tested: **no**.
+
+## `xiaomi_02` (OpenWrt) — recovery status: not recovery-ready
+
+State 2026-12-05 (I13): OpenWrt 25.12.6 with default configuration; original U-Boot retained;
+MTD layout changed from the stock firmware.
+
+- No restore of the stock backup has been tested; the backup is not a pristine factory image
+  and the UBI data backup was taken from a running filesystem.
+- TFTP recovery has not been tested; no original vendor recovery image has been prepared.
+- The original stock boot slot is **not** assumed recoverable after the sysupgrade.
+- No OpenWrt configuration backup or sanitized snapshot exists yet.
+- Current access is SSH to the OpenWrt default address `192.168.1.1` from a client on the
+  same temporary segment; key-based SSH is not yet configured.
+
+`xiaomi_02` must not be classified as recovery-ready until a recovery procedure (TFTP or
+vendor recovery and OpenWrt configuration restore) is documented and tested. Tracked in
+`../TODO.md` (roadmap step 6).
+
+Pending `hap` restoration after the temporary Lab isolation (order matters; not a tested
+procedure, see `xiaomi-openwrt-migration.md` §8):
+
+1. Disconnect `xiaomi_02` from `hap`, or verify that its DHCPv4, DHCPv6 and RA services are
+   disabled.
+2. Remove the temporary static addressing from the MacBook and restore DHCP.
+3. Re-enable `dhcp60-lab`.
+4. Reconnect `hap` `ether1` to `hex` `ether3`.
+5. Verify normal Lab and Management connectivity.
 
 ## Procedure A — RouterOS Safe Mode
 

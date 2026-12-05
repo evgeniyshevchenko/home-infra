@@ -9,6 +9,10 @@ existing Xiaomi home router (double NAT). Pending: the Xiaomi OpenWrt access poi
 direct ZTE WAN connection, the service-specific firewall exceptions, DNS filtering and the
 infrastructure services; several acceptance and recovery tests are open (`TODO.md`).
 
+**In progress (Milestone 8 checkpoint, 2026-12-05):** OpenWrt 25.12.6 installed on
+`xiaomi_02` with its default configuration; the Lab on `hap` is temporarily isolated from
+`hex` for the migration. See [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md).
+
 **Target:** the network architecture (VLANs, firewall policy, OpenWrt access points,
 autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemented**; see
 [docs/target-architecture.md](docs/target-architecture.md).
@@ -21,6 +25,7 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 | [docs/architecture.md](docs/architecture.md) | Current architecture, findings, hardening records, decisions, open questions |
 | [docs/target-architecture.md](docs/target-architecture.md) | Approved target network architecture and migration roadmap (partly implemented) |
 | [docs/vlan-migration.md](docs/vlan-migration.md) | VLAN segmentation and network migration record (Milestone 7, 2026-12-05) |
+| [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) | `xiaomi_02` OpenWrt migration checkpoint (Milestone 8, in progress) |
 | [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
 | [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures |
 | [docs/infra-node.md](docs/infra-node.md) | Infrastructure Node provisioning and hardware acceptance record |
@@ -41,3 +46,6 @@ baseline after I1–I11, `*-hardened-7.24.7.rsc` the baseline after I1–I8 and
 Text exports do not contain users, passwords or SSH keys (see `docs/architecture.md` §3.8).
 Raw exports and binary backups exist only locally in `network/<device>/` and are excluded
 from Git.
+
+No OpenWrt configuration snapshots exist yet (`xiaomi_02`, roadmap step 6); the
+`xiaomi_02` stock firmware dumps and OpenWrt images stay outside the repository.

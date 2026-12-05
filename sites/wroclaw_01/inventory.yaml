@@ -9,6 +9,8 @@
 # target:        approved target configuration (docs/target-architecture.md); partly
 #                implemented since 2026-12-05 (see the comments per device and
 #                docs/vlan-migration.md); values marked "proposed" are not final
+# temporary_state: temporary migration deviations (owner-reported), to be reverted; they do
+#                not replace the verified or target configuration
 #
 # No credentials, serial numbers, software IDs or MAC addresses in this file.
 
@@ -94,6 +96,9 @@ devices:
       routerboot: verified       # read-only diagnostics, 2026-12-03
       update_channel: verified   # export
     snapshots: network/hap/observed/
+    temporary_state:             # 2026-12-05, owner-reported, not exported (docs/xiaomi-openwrt-migration.md §8)
+      uplink: disconnected from hex ether3
+      dhcp60_lab: disabled
     target:
       status: approved
       role: Laboratory AP (Lab SSID 2.4/5 GHz, visible Management SSID 2.4 GHz, DHCP for VLAN 60 only)  # implemented 2026-12-05 (AD-23)
@@ -117,19 +122,46 @@ devices:
       management_ip: 10.69.99.3
 
   xiaomi_02:
-    role: Production wired access point (another floor)
+    role: >-
+      Under OpenWrt migration (2026-12-05, I13, docs/xiaomi-openwrt-migration.md): OpenWrt
+      installed with default configuration, not yet an access point; disconnected from the
+      home network and temporarily connected to the isolated Lab on hap; not recovery-ready
     status: available
-    model: Xiaomi AX3600
+    model: Xiaomi AX3600 / R3600
+    specs:
+      platform: Qualcomm IPQ807x, ARM64
+      flash: NAND, 2048-byte pages, 131072-byte eraseblocks
+      radios: >-
+        radio0 2.4 GHz (dual-band capable per PHY capabilities), radio1 5 GHz, radio2 2.4 GHz
     software:
-      firmware: stock
+      firmware: OpenWrt 25.12.6
+      revision: r33311-981c978eff
+      kernel: 6.12.112
+      openwrt_target: qualcommax/ipq807x
+      board: xiaomi,ax3600
+      package_manager: apk
+      rootfs: SquashFS, UBIFS overlay (174 MiB, 169.3 MiB available after installation)
+      hostname: xiaomi02
+      timezone: Europe/Warsaw    # requested; not verified
+      bootloader: original Xiaomi U-Boot 1.0.2 (as reported by the stock firmware), retained
+      original_firmware: Xiaomi stock 3.0.22 release, country code PL
     verification:
       model: reported
-      firmware: reported
+      specs: reported
+      firmware: reported         # owner checkpoint 2026-12-05; image checksums verified locally
+      timezone: unverified
+      root_password_change: unverified
+    temporary_state:             # 2026-12-05, to be reverted (docs/xiaomi-openwrt-migration.md §8)
+      lan_ip: 192.168.1.1/24     # OpenWrt default; LAN DHCPv4, DHCPv6 and RA still active
+      connected_to: hap ether2 via lan2 (Lab, hap uplink to hex disconnected)
+      ssh: dropbear port 22, password and root-password authentication on
     target:
       status: approved
       role: Managed Layer 2 AP on OpenWrt (trunk via xiaomi_01, inter-floor link; incl. Management SSID 5 GHz, visible per AD-23)
-      firmware: OpenWrt  # not installed; device support not verified
+      firmware: OpenWrt  # installed 2026-12-05; AP configuration and device functionality not verified
       management_ip: 10.69.99.4
+      interim_uplink: hex ether2, WAN port, tagged 10, 20, 30, 40, 99  # migration stage only; target unchanged (AD-16)
+      radio_allocation: agreed, not deployed (AD-25)
 
   infra_node:
     role: >-

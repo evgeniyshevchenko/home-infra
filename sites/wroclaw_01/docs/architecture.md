@@ -2,7 +2,7 @@
 
 Sources: owner-reported context, the sanitized pre-hardening baselines
 `network/{hex,hap}/observed/*-baseline-7.24.7.rsc` (exported 2026-12-03), owner-run read-only
-diagnostics (§3.4), changes I1–I12 (§3.6), the hardened baselines
+diagnostics (§3.4), changes I1–I13 (§3.6), the hardened baselines
 `network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8), the
 recovery-ready baselines `network/{hex,hap}/observed/*-recovery-ready-7.24.7.rsc` (exported
 2026-12-05, §3.9) and the VLAN-ready baselines
@@ -41,6 +41,16 @@ flowchart TD
 | `ether3` | tagged trunk 60, 99 | `hap` `ether1` (100 Mbps, Fast Ethernet) |
 | `ether4` | access VLAN 50 | `infra_node` |
 | `ether5` | access VLAN 70 | `compute_node` (provisioning not started) |
+
+### Temporary migration state (2026-12-05, owner-reported)
+
+During the `xiaomi_02` OpenWrt migration (I13, `xiaomi-openwrt-migration.md`) the Lab is
+temporarily isolated: the `hex` `ether3` ↔ `hap` `ether1` uplink is physically disconnected,
+`dhcp60-lab` is disabled on `hap`, and `xiaomi_02` (OpenWrt defaults, LAN `192.168.1.1/24`,
+its DHCP and RA still active) is connected to `hap` `ether2`. `xiaomi_02` is disconnected from
+the home network. These are temporary deviations, not captured in any export; the verified
+configuration of this section and §3.10 remains authoritative. The safe restoration order is
+in `xiaomi-openwrt-migration.md` §8 (pending).
 
 ### hex (verified unless noted)
 
@@ -147,8 +157,9 @@ Decisions: §4.
 
 Implemented (2026-12-05, I12): VLANs, DHCP, routing, internet policy and the default-deny
 firewall on `hex`; the Lab VLAN, autonomous Lab DHCP and the Management Wi-Fi on `hap`; the
-migration of `infra_node` to VLAN 50 (roadmap steps 2 and 3; step 4 partly). Not implemented:
-the Xiaomi OpenWrt access points, the direct ZTE WAN connection, the service-specific
+migration of `infra_node` to VLAN 50 (roadmap steps 2 and 3; step 4 partly). In progress:
+OpenWrt installed on `xiaomi_02` with its default configuration (I13, roadmap step 5). Not
+implemented: the Xiaomi OpenWrt access points (VLAN trunk, SSIDs, management), the direct ZTE WAN connection, the service-specific
 firewall exceptions, AdGuard Home with DNS fail-open, local DNS names, IPv6 and WireGuard
 (deferred).
 
@@ -165,8 +176,9 @@ design principle.
   the target (`target-architecture.md` §6).
 - `hap` has Fast Ethernet only (100 Mbps) and 16 MiB storage / 64 MiB RAM; it stays out of
   the production forwarding path.
-- The target requires OpenWrt on both Xiaomi devices; support for the required functionality
-  is not yet verified.
+- The target requires OpenWrt on both Xiaomi devices; OpenWrt 25.12.6 boots on `xiaomi_02`
+  (I13), but the required functionality (VLAN trunk, six virtual APs, roaming, Guest
+  isolation) is not yet verified.
 - Owner's MacBook has no Ethernet adapter; physical recovery relies on `infra_node` on
   `ether4` (AD-22).
 - Production household connectivity must not be disrupted by lab work.
@@ -599,6 +611,21 @@ The full record (topology, addressing, firewall rule order, the `hap` rule-order
 IPv6, management access, wireless, `infra_node` migration, recovery and acceptance tests,
 final observations) is [`vlan-migration.md`](vlan-migration.md).
 
+#### I13 — `xiaomi_02` OpenWrt installation (roadmap step 5, in progress)
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-05 |
+| Devices | `xiaomi_02`; temporarily `hap` (Lab isolation) |
+| Change | Stock firmware 3.0.22 SSH-unlocked (XMiR-Patcher smartcontroller method, no downgrade, no bootloader replacement); stock backup of all 16 physical MTD partitions and the logical UBI volumes; OpenWrt 25.12.6 (r33311-981c978eff) installed via initramfs on the inactive slot, then clean sysupgrade to SquashFS + UBIFS overlay; original bootloader retained. Temporary: `hap` uplink disconnected and `dhcp60-lab` disabled |
+| Method | XMiR-Patcher in a Docker container (AD-26); official images verified against the release manifest; physically isolated Lab on `hap` |
+| Verification | Owner-reported (`xiaomi-openwrt-migration.md` §3–§9); stock backup manifests (20/20) and both OpenWrt images verified locally by checksum. No OpenWrt configuration snapshot yet |
+| Rollback | None tested. Stock backup local only, not pristine; TFTP recovery and vendor recovery image not prepared; the stock boot slot is not assumed recoverable after the sysupgrade (`recovery.md`) |
+| Status | **In progress**: OpenWrt installed with default configuration; VLAN trunk, management IP, SSH hardening, wireless and validation pending (roadmap step 6). `xiaomi_02` is not recovery-ready |
+
+The checkpoint record (device, tooling, backup, images, temporary topology, agreed wireless
+design, pending work, risks) is [`xiaomi-openwrt-migration.md`](xiaomi-openwrt-migration.md).
+
 ### 3.7 Verification activities (no configuration changes)
 
 #### TCP service reachability from the admin MacBook (R1), 2026-12-03
@@ -743,18 +770,18 @@ Structural comparison with the recovery-ready baselines (§3.9):
 | AD-2 | Lab runs behind Xiaomi with NAT during bootstrap | implemented (temporary): the VLAN network still runs behind the production Xiaomi router with double NAT until the ZTE cutover (roadmap step 8) |
 | AD-3 | DHCP and DNS for the lab centralized on `hex`; `hap` is a bridged AP | superseded (2026-12-05, I12): `hex` provides DNS for all eight VLANs (the Lab DHCP advertises the `hex` resolver `10.69.60.1`) and DHCP for seven VLANs (10, 20, 30, 40, 50, 70, 99); `hap` provides DHCP exclusively for Lab VLAN 60 (AD-12) |
 | AD-4 | IPv6 forwarding disabled until an IPv6 policy exists | implemented (both devices; IPv6 input allows ICMPv6 only, forward drops all) |
-| AD-5 | Keep Xiaomi stock firmware until OpenWrt is justified | superseded by AD-10 (2026-12-03); stock firmware remains deployed until roadmap steps 6–8 |
+| AD-5 | Keep Xiaomi stock firmware until OpenWrt is justified | superseded by AD-10 (2026-12-03); stock firmware replaced by OpenWrt on `xiaomi_02` 2026-12-05 (I13); `xiaomi_01` remains on stock firmware until roadmap step 7 |
 | AD-6 | Raw exports local only; sanitized snapshots in `observed/` | approved |
 | AD-7 | `hex` as central router and firewall in the target design (`target-architecture.md` §3, §6) | implemented 2026-12-05 (I12) |
 | AD-8 | Multi-site addressing `10.SITE.VLAN.HOST`; `wroclaw_01` = site ID 69, `10.69.0.0/16` (`/docs/addressing.md`) | implemented on `hex` and `hap` 2026-12-05 (I12) |
 | AD-9 | Separate Compute VLAN 70 for the AI node | implemented as configuration 2026-12-05 (VLAN 70 on `hex` `ether5`); `compute_node` not provisioned |
-| AD-10 | OpenWrt on both Xiaomi AX3600 as managed Layer 2 APs with identical SSID-to-VLAN mapping (`target-architecture.md` §7) | approved |
+| AD-10 | OpenWrt on both Xiaomi AX3600 as managed Layer 2 APs with identical SSID-to-VLAN mapping (`target-architecture.md` §7) | approved; **in progress**: OpenWrt 25.12.6 installed on `xiaomi_02` 2026-12-05 with default configuration, not yet configured as an AP (I13); `xiaomi_01` pending |
 | AD-11 | VLAN plan, internet access policy and directional firewall matrix (§3–§5) | approved; Lab internet policy amended by AD-20 (2026-12-04); **partly implemented** 2026-12-05 (I12): VLAN plan, internet policy and default-deny inter-VLAN forwarding implemented; of the P exceptions only Management → `infra_node` TCP 22 and ICMP |
 | AD-12 | Autonomous Lab on `hap` with DHCP for VLAN 60 only, as an intentional exception to AD-3 (§8) | implemented 2026-12-05 (I12) |
 | AD-13 | Management VLAN 99, WireGuard on `hex` as primary access, emergency Management SSID on `hap`, mandatory physical recovery mechanism (§9) | superseded in part by AD-18 and AD-19 (2026-12-04); VLAN 99 and the mandatory physical recovery mechanism remain approved |
 | AD-14 | AdGuard Home on `infra_node` for Home and Guest with automatic DNS fail-open; other zones independent of AdGuard (§11) | approved |
 | AD-15 | Local DNS names `<hostname>.wroclaw-01.home.arpa` (§12) | approved |
-| AD-16 | `hex` port allocation and inter-Xiaomi trunk (VLANs 10, 20, 30, 40, 99) (§6) | implemented on `hex` 2026-12-05 (I12); `ether2` trunk configured but disconnected until the Xiaomi OpenWrt conversion |
+| AD-16 | `hex` port allocation and inter-Xiaomi trunk (VLANs 10, 20, 30, 40, 99) (§6) | implemented on `hex` 2026-12-05 (I12); `ether2` trunk configured but disconnected until the Xiaomi OpenWrt conversion. Target topology unchanged; **interim only** (2026-12-05): `xiaomi_02` WAN will connect directly to `ether2` for its validation while `xiaomi_01` remains the stock production router (`xiaomi-openwrt-migration.md` §10) |
 | AD-17 | Final server roles: `infra_node` (M715q) Infrastructure Node, 24/7, and local Recovery Workstation; `compute_node` (M710q) Compute Node, on-demand (§6, §9; 2026-12-04) | approved |
 | AD-18 | Hidden Management Wi-Fi on VLAN 99 as the primary administrative access path: both Xiaomi APs (5 GHz) and `hap` (2.4 GHz); independent random 32-character password (never in Git); WPA2-AES baseline, WPA3 evaluated; WPS disabled; SSH key authentication mandatory (§7, §9; 2026-12-04) | approved; **superseded in part** by AD-23 (2026-12-05): the Management SSID is broadcast, not hidden. Password, WPA2-AES baseline, WPA3 evaluation, WPS disabled and mandatory SSH keys remain; implemented on `hap` (I12), Xiaomi pending |
 | AD-19 | WireGuard deferred: removed from the initial scope (server, clients, tunnel addressing, firewall rules, key lifecycle, roadmap step); kept as a potential future solution for secure remote administration (§9; 2026-12-04) | deferred |
@@ -763,13 +790,17 @@ Structural comparison with the recovery-ready baselines (§3.9):
 | AD-22 | Physical recovery via `infra_node` (local monitor and keyboard) on `hex` `ether4`, no dedicated recovery port, no VLAN-wide admin access; SSH, authorized MAC-based management, Safe Mode, Netinstall and backup restore (§9; 2026-12-04) | approved; **partly implemented** 2026-12-05 (I12): `ether4` access VLAN 50, `hex` recovery exception for `INFRA-NODE` (TCP 22 and 8291); recovery from VLAN misconfiguration, MAC-based recovery from `infra_node` and Netinstall not validated (U1) |
 | AD-23 | Management SSID broadcast (visible) on all Management access points (`hap` now; both Xiaomi APs in the target). A hidden SSID is not a security boundary; security relies on WPA2-AES with an independent random 32-character password, VLAN isolation, firewall enforcement and SSH keys. Reason: hiding the SSID on `hap` caused loss of wireless connectivity and SSH, reverted by Safe Mode automatic rollback; owner accepted the visible SSID (§7, §9; 2026-12-05) | approved; implemented on `hap` (I12) |
 | AD-24 | Static server addresses: `infra_node` `10.69.50.11/24` (gateway and DNS `10.69.50.1`) and `compute_node` `10.69.70.11/24` (§10; 2026-12-05) | approved; `infra_node` implemented (I12); `compute_node` not provisioned |
+| AD-25 | Xiaomi AX3600 radio allocation: `radio0` dedicated IoT (2.4 GHz, Wi-Fi 4, 1x1, HT20; IoT SSID only), `radio1` primary (5 GHz, Wi-Fi 6, 4x4, HE80; Work, Home, Guest, Management), `radio2` Guest (2.4 GHz, Wi-Fi 6, 2x2, HE20; Guest only); six SSID instances for five logical SSIDs. IoT: WPA2-PSK AES/CCMP, no WPA3, no 802.11r, 20 MHz. Refines §7 and AD-10 (`xiaomi-openwrt-migration.md` §11; 2026-12-05) | agreed; **not deployed**. Channels, regulatory configuration, transmit power, roaming and cross-AP Guest isolation pending; `radio0` coverage, stability and coexistence with `radio2` pending validation |
+| AD-26 | Xiaomi firmware migration tooling: XMiR-Patcher run in an unprivileged Docker container (`linux/arm64`, `python:3.12-slim-bookworm`, bind-mounted working directory) as the preferred reproducible approach; no native macOS Python and no changes to global Python installations; tooling stays outside the repository (`xiaomi-openwrt-migration.md` §4; 2026-12-05) | approved; used for `xiaomi_02` (I13) |
 
 Status summary (2026-12-05): implemented — AD-7, AD-8, AD-12, AD-20 and, as configuration,
 AD-9 and AD-16; partly implemented — AD-11, AD-18 (on `hap`) and AD-22; approved and not
-implemented — AD-10, AD-14, AD-15 and AD-17 (roles assigned, services pending); AD-21 is
+implemented — AD-14, AD-15 and AD-17 (roles assigned, services pending); in progress —
+AD-10 (OpenWrt installed on `xiaomi_02`, I13); agreed, not deployed — AD-25; AD-26 approved
+and used; AD-21 is
 an approved design principle; AD-13 is
 **superseded in part** by AD-18 and AD-19, and AD-18 in part by AD-23; AD-19 (WireGuard) is
-**deferred**; AD-23 and AD-24 are new. Section references point to `target-architecture.md`.
+**deferred**; AD-25 and AD-26 are new (2026-12-05). Section references point to `target-architecture.md`.
 
 ## 5. Open questions
 
@@ -788,7 +819,8 @@ are listed individually in `target-architecture.md` §15 (U1–U15).
    History: the original design (AD-13, WireGuard on `hex` plus an emergency SSID on `hap`) is superseded in part;
    WireGuard is deferred (AD-19).
 5. Can Xiaomi stock firmware map SSIDs to VLANs? — **superseded**: OpenWrt is required
-   (AD-10); OpenWrt functionality is still to be validated (U7).
+   (AD-10); OpenWrt installed on `xiaomi_02` (I13), radio allocation agreed (AD-25); OpenWrt
+   functionality is still to be validated (U7).
 6. DNS redundancy without silently bypassing filtering — **resolved as policy** (AD-14,
    fail-open); RouterOS implementation open (U9).
 7. Firewall access matrix — **resolved as policy** (AD-11); default deny implemented (I12);
