@@ -5,20 +5,21 @@ Every use requires owner approval and must follow the change workflow in `/READM
 
 ## Constraints
 
-- The owner's MacBook has no Ethernet adapter; normal access is via Homelab Wi-Fi
-  (`192.168.88.0/24`).
-- Losing Homelab Wi-Fi (e.g. a wireless or bridge change on `hap`) removes the normal path to
-  both devices.
+- The owner's MacBook has no Ethernet adapter; normal access is via the Management Wi-Fi
+  (SSID `Management` on `hap`, VLAN 99, `10.69.99.0/24`, DHCP from `hex`) since 2026-12-05.
+- Losing the Management Wi-Fi (e.g. a wireless or bridge change on `hap`, or a failure of the
+  `hap` uplink or of `hex`) removes the normal path to both devices.
 - Lenovo mini PCs (`infra_node`, `compute_node`) have Ethernet and can serve as a wired
-  maintenance station or Netinstall host. Since 2026-12-05 `infra_node` is connected to
-  `hex` `ether4` on the flat bootstrap LAN (`192.168.88.254`, DHCP reservation) and has a
-  local monitor and keyboard; its recovery readiness is **partial** (see below, U1).
+  maintenance station or Netinstall host. `infra_node` is connected to `hex` `ether4`
+  (access VLAN 50, static `10.69.50.11/24`) and has a local monitor and keyboard; its
+  recovery readiness is **partial** (see below, U1).
 
-## Target management and recovery (approved, not implemented)
+## Target management and recovery (approved, partly implemented)
 
 In the target architecture (`target-architecture.md` §9), administrative access uses a
-hidden Management Wi-Fi on VLAN 99, broadcast by both Xiaomi access points (5 GHz) and `hap`
-(2.4 GHz). WireGuard is deferred. Each Management SSID reaches `hex` only through its access
+Management Wi-Fi on VLAN 99 (visible SSID, AD-23), broadcast by both Xiaomi access points
+(5 GHz) and `hap` (2.4 GHz); in place on `hap` since 2026-12-05, Xiaomi pending.
+WireGuard is deferred. Each Management SSID reaches `hex` only through its access
 point's uplink and trunk, so it is **not** an independent recovery path for `hex` (for
 example, `hap` with its uplink disconnected gives access to `hap` at most).
 
@@ -34,7 +35,11 @@ is no dedicated recovery port and no hardware purchase is planned. Intended mech
 Recovery access is granted to `infra_node` as an authorized source only, not to the whole
 Infrastructure VLAN, and its IP address alone is **not** sufficient authentication: recovery
 access also requires cryptographic authentication (SSH keys) or equivalent device
-credentials. The exact recovery authorization mechanism is open (U1).
+credentials. Implemented on `hex` (2026-12-05, I12): SSH and WinBox from `infra_node` only
+when the traffic arrives on `vlan50-infrastructure` from `10.69.50.11` (`INFRA-NODE`) and
+matches `available-from`; SSH keys remain required. `hap` accepts administration only from
+the Management VLAN, so direct recovery administration of `hap` from `infra_node` is
+currently **not** permitted; how `hap` is recovered from `infra_node` is open (U1).
 
 `ether4` is **not** inherently independent of bridge, VLAN or firewall configuration failures
 on `hex` and does not guarantee recovery from every configuration failure. Netinstall may
@@ -43,26 +48,41 @@ port of the target device (model-specific; see Procedure E); the exact device-sp
 procedure is part of U1.
 
 The exact recovery access policy, the procedure and its practical validation are unresolved
-(U1 stays open until practically validated); the mechanism is a **mandatory prerequisite**
-before VLAN filtering or restrictive management rules (incl. H6, H7) are enabled. The
-procedures below describe the current bootstrap network.
+(U1 stays open until practically validated). The VLAN migration was carried out on
+2026-12-05 with the partial readiness below, a staged temporary bootstrap VLAN and Safe Mode;
+the tests below do not validate recovery from arbitrary misconfiguration.
 
-## Recovery Workstation readiness (bootstrap, 2026-12-05) — partial
+## Recovery Workstation readiness (VLAN stage, 2026-12-05) — partial
 
-Completed preparation on the flat bootstrap network (change record: `architecture.md` §3.6
-I11). Evidence per item: **output** = confirmed through device or command output supplied by
-the owner; **owner** = owner-confirmed, output not supplied.
+Evidence per item: **output** = confirmed through device or command output supplied by the
+owner; **owner** = owner-confirmed, output not supplied.
+
+Bootstrap preparation (change record: `architecture.md` §3.6 I11):
 
 - Local monitor and keyboard access to `infra_node`; local login and `sudo` work (owner).
 - Dedicated Ed25519 recovery SSH key generated on `infra_node` (not copied from the MacBook),
   imported for `netadmin` on `hex` and `hap`; the MacBook administration key is kept. Each
   router lists two Ed25519 keys for `netadmin`, with matching key inventories (output).
   Temporary public key files were removed from both routers and the MacBook (owner).
-- SSH aliases `hex` and `hap` on `infra_node`, tested from a remote session and directly from
-  the physical console; alias `infra` on the MacBook tested (owner).
 - ICMP connectivity from `infra_node` to both routers and TCP 8291 (WinBox port) reachability
-  on both (output; port reachability only, not a WinBox login).
+  on both, on the bootstrap LAN (output; port reachability only, not a WinBox login).
 - Permissions of the recovery key and the SSH client configuration on `infra_node` (output).
+- Static-address recovery without DHCP (owner, 2026-12-05, bootstrap stage): temporary
+  `192.168.88.5/24` on `enp2s0f0` via a temporary `/etc/netplan/99-recovery-test.yaml`, DHCP
+  disabled, no default gateway or DNS; SSH from the local console to `hex` and `hap`
+  succeeded. The temporary file was removed, the original DHCP configuration restored and the
+  bootstrap address `192.168.88.254` reassigned successfully.
+
+After the VLAN migration (I12, details: `vlan-migration.md` §12):
+
+- Local `infra_node` console access (owner).
+- SSH from the local `infra_node` console to `hex` (`10.69.50.1`) with the recovery key
+  (owner).
+- TCP connectivity from `infra_node` to `hex` port 8291 (owner; reachability only, **not** a
+  WinBox login).
+- Management SSH and Management MAC-WinBox to both routers (owner).
+- Safe Mode explicit rollback test, and an actual automatic Safe Mode rollback after the
+  wireless connectivity loss caused by the hidden-SSID attempt (owner).
 
 Evidence limits:
 
@@ -71,18 +91,29 @@ Evidence limits:
 - Host keys of `hex` and `hap` are recorded in `infra_node`'s `known_hosts`. A comparison of
   their fingerprints with the fingerprints displayed on the devices was not reported, so
   out-of-band host-key verification is not established.
-- Successful SSH access on the flat bootstrap LAN does **not** prove that the recovery path
-  survives VLAN, bridge, DHCP or firewall configuration mistakes.
+- Recovery through `infra_node` depends on a functional `ether4`, VLAN 50, router CPU access
+  and the relevant IP and firewall configuration; there is no independent dedicated recovery
+  port. Successful SSH access does **not** prove that the recovery path survives VLAN, bridge,
+  DHCP or firewall configuration mistakes.
+- The static-address test without DHCP ran on the flat bootstrap LAN, where `infra_node`
+  shared one Layer 2 segment with both routers. It does **not** establish recovery from VLAN
+  or bridge configuration failures in the current architecture.
+- Offline Management access to `hap` without `hex` DHCP (e.g. with the `hap` uplink
+  disconnected) is **unverified**. A static Management client address is a potential
+  recovery option, not a tested procedure.
 
 Pending (U1 stays open):
 
-- Practical recovery after a VLAN configuration failure.
-- MAC-WinBox recovery from `infra_node`.
-- Recovery when IP connectivity or DHCP is unavailable.
-- Dedicated recovery access policy after VLAN segmentation (incl. the `infra_node` host
-  firewall, currently SSH from `192.168.88.0/24` only).
-- Backup strategy for the recovery key.
-- Restore test of a binary backup (Procedure D).
+- Practical recovery after a VLAN configuration failure (complete recovery from arbitrary
+  bridge or VLAN misconfiguration is unverified).
+- MAC-WinBox recovery from `infra_node` (not in `MGMT` today).
+- Recovery when IP connectivity is unavailable in the VLAN architecture (e.g. a VLAN 50 or
+  bridge failure on `hex`), incl. offline Management access to `hap`; DHCP-less static
+  addressing was tested only at the bootstrap stage.
+- Recovery administration of `hap` from `infra_node` (not permitted today; the old `hap`
+  alias on `infra_node` is not migrated).
+- Backup strategy for the recovery key; out-of-band host-key verification.
+- Netinstall (Procedure E) and a restore test of a binary backup (Procedure D).
 
 The tasks are tracked in `../TODO.md` (U1 and "Servers"); the restore test is tracked in the
 root `/TODO.md` ("Backups"). This list only summarizes the readiness state.
@@ -94,16 +125,26 @@ administration path; see the procedure after I11 in `architecture.md` §3.6. Nev
 ## Recovery points
 
 Before any disruptive change: export plus binary backup on the device, copied off the device
-(see `/docs/backup-and-recovery.md`). Current recovery points: the `*-recovery-ready-7.24.7`
-backups of both devices (2026-12-05, after I1–I11; stored locally). **Restore has not been
-tested.** AES-SHA256 encryption was explicitly requested by the owner when they were created;
-it has not been independently verified (backup contents are never inspected). The previous
-`*-hardened-7.24.7` backups (2026-12-03) predate I9–I11: restoring them would revert the `hap`
-uplink change (I9) and the `infra_node` lease (I10) and would also remove the recovery SSH key
-(I11), assuming the backup restores user SSH keys (not verified). The older backups
-(`*-baseline-7.24.7` and earlier) are pre-hardening: restoring them would revert I1–I8
-(see `architecture.md` §3.6). All earlier binary backups of this site were created with a
+(see `/docs/backup-and-recovery.md`). **No restore of any binary backup has been tested.**
+AES-SHA256 encryption was explicitly requested by the owner for the `hardened`,
+`recovery-ready` and `vlan-ready` backups; it has not been independently verified (backup
+contents are never inspected). All earlier binary backups of this site were created with a
 password (reported by the owner, 2026-12-03; not independently verified).
+
+Which architecture each backup restores:
+
+- **`*-vlan-ready-7.24.7` (current, 2026-12-05, after I12):** restores the current VLAN
+  architecture on that router.
+- **`*-recovery-ready-7.24.7` (previous, 2026-12-05, after I1–I11):** restores the previous
+  flat bootstrap architecture (`192.168.88.0/24`). Returning to the bootstrap architecture is
+  **not** a single-router restore: it requires coordinated recovery of both router
+  configurations, the `infra_node` Netplan (bootstrap copy `/root/50-cloud-init.yaml.bootstrap`)
+  and UFW rules, and the administrative addressing (SSH aliases, Wi-Fi).
+- **`*-hardened-7.24.7` (2026-12-03):** bootstrap architecture before I9–I11; restoring it
+  would also revert the `hap` uplink change (I9), the `infra_node` lease (I10) and probably the
+  recovery SSH key (I11; restoration of user SSH keys from a backup is not verified).
+- **`*-baseline-7.24.7` and earlier:** pre-hardening; restoring them would revert I1–I8 (see
+  `architecture.md` §3.6).
 
 Recovery point checksums (files in `network/<device>/`, local only). Checksums verify file
 integrity only, not encryption or recoverability.
@@ -112,13 +153,15 @@ integrity only, not encryption or recoverability.
 |---|---|---|---|---|---|---|---|
 | `hex-hardened-7.24.7.backup` | `hex` | 2026-12-03 | 7.24.7 | `c993218a9056a10cee2b33e2e9abaa25a6d8b6c6200bce1bf9b71eb0e39ed37e` | AES-SHA256 | no | no |
 | `hap-hardened-7.24.7.backup` | `hap` | 2026-12-03 | 7.24.7 | `979622d39cb8b476e4eac6b78e5d6e8f974c5fe27f672e93bdc623e3ace00923` | AES-SHA256 | no | no |
-| `hex-recovery-ready-7.24.7.backup` (current) | `hex` | 2026-12-05 | 7.24.7 | `9de4516496810ce72ccce0090a52fca8815c621afe42150ec0a44fabae28c67e` | AES-SHA256 | no | no |
-| `hap-recovery-ready-7.24.7.backup` (current) | `hap` | 2026-12-05 | 7.24.7 | `a2a351e8b679bd15e99b371cd61b79f920e00b00d3fb9ff36eff3a0c634dfb50` | AES-SHA256 | no | no |
+| `hex-recovery-ready-7.24.7.backup` (previous) | `hex` | 2026-12-05 | 7.24.7 | `9de4516496810ce72ccce0090a52fca8815c621afe42150ec0a44fabae28c67e` | AES-SHA256 | no | no |
+| `hap-recovery-ready-7.24.7.backup` (previous) | `hap` | 2026-12-05 | 7.24.7 | `a2a351e8b679bd15e99b371cd61b79f920e00b00d3fb9ff36eff3a0c634dfb50` | AES-SHA256 | no | no |
+| `hex-vlan-ready-7.24.7.backup` (current) | `hex` | 2026-12-05 | 7.24.7 | `56622e486e49c90797462e237108c14a7c409ac7c7dd4d934fd073a74f872d3b` | AES-SHA256 | no | no |
+| `hap-vlan-ready-7.24.7.backup` (current) | `hap` | 2026-12-05 | 7.24.7 | `92565d19b4b36f2b4e621d60df91f4d84598f9838a83993357b5a0ced32a3058` | AES-SHA256 | no | no |
 
 Verify before use, from the repository root:
-`shasum -a 256 sites/wroclaw_01/network/{hex,hap}/*-{hardened,recovery-ready}-7.24.7.backup`
-(or `shasum -a 256 network/{hex,hap}/*-{hardened,recovery-ready}-7.24.7.backup` from
-`sites/wroclaw_01`).
+`shasum -a 256 sites/wroclaw_01/network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup`
+(or `shasum -a 256 network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup`
+from `sites/wroclaw_01`). Sizes of the `vlan-ready` files: `vlan-migration.md` §2.
 
 ## Procedure A — RouterOS Safe Mode
 
@@ -141,10 +184,15 @@ Limits (verify against current MikroTik documentation for the RouterOS version i
 - Do not rely on Safe Mode as the only rollback: a backup and a recovery path (Procedures C–E)
   are still required. See lesson L1 in `bootstrap-history.md`.
 
+Tested on this site (2026-12-05, owner): an explicit Safe Mode rollback, and an actual
+automatic rollback after hiding the Management SSID cut the wireless session (the SSID became
+visible again and the MacBook reconnected; `vlan-migration.md` §9).
+
 ## Procedure B — Temporary WinBox access to hap via the home network
 
-Used once during the `hap` firmware update; all rules were removed afterwards and the removal
-was verified. Pattern (do not recreate without approval):
+**Historical (bootstrap network only).** Used once during the `hap` firmware update; all rules
+were removed afterwards and the removal was verified. It does not apply to the VLAN
+architecture as written. Pattern (do not recreate without approval):
 
 1. On `hex`, a temporary input rule allowing the maintenance source.
 2. On `hex`, a temporary destination NAT rule: TCP port `18291` on the WAN side → `hap`
@@ -161,12 +209,29 @@ source address specific.
 
 ## Procedure C — Wired access via a Lenovo mini PC
 
-Connect a Lenovo mini PC to a free LAN port of `hex` (or to `hap`), obtain a DHCP lease or set
-a static address in `192.168.88.0/24`, and use WinBox/SSH or MAC-WinBox. Useful when Wi-Fi is
-unavailable. Partially tested on this site (2026-12-05, bootstrap LAN): `infra_node` on `hex`
-`ether4` reached both devices by key-based SSH, including from its physical console, and
-reached TCP 8291 (WinBox port) on both. MAC-WinBox, a static-address fallback without DHCP
-and access after a configuration failure were **not** tested.
+**Historical record (bootstrap LAN, 2026-12-05, before the VLAN migration; kept as
+recorded):** Connect a Lenovo mini PC to a free LAN port of `hex` (or to `hap`), obtain a DHCP
+lease or set a static address in `192.168.88.0/24`, and use WinBox/SSH or MAC-WinBox. Useful
+when Wi-Fi is unavailable. Partially tested on this site (2026-12-05, bootstrap LAN):
+`infra_node` on `hex` `ether4` (address `192.168.88.254` from a static DHCP reservation, I10)
+reached both devices by key-based SSH, including from its physical console, and reached
+TCP 8291 (WinBox port) on both. MAC-WinBox and access after a configuration failure were
+**not** tested. A static-address fallback without DHCP was tested separately the same day
+(owner-confirmed: `192.168.88.5/24`, SSH to `hex` and `hap` from the local console; see
+"Recovery Workstation readiness"). This record applies to the flat bootstrap network only and
+is not evidence for the VLAN architecture.
+
+**Current procedure (VLAN architecture, since 2026-12-05):** `infra_node` on `hex` `ether4`
+(access VLAN 50, statically configured `10.69.50.11/24`) can reach `hex` at `10.69.50.1` by
+key-based SSH and WinBox (TCP 22 and 8291; recovery exception, I12). Useful when the
+Management Wi-Fi is unavailable but `hex` still forwards VLAN 50 to its CPU. Tested
+(2026-12-05, owner): SSH from the local console to `hex` with the recovery key and TCP 8291
+reachability.
+
+Untested in the VLAN architecture: a WinBox login from `infra_node`, MAC-WinBox (`infra_node`
+is not in `MGMT`), access to `hap` (not permitted from VLAN 50), a static Management client
+address without `hex` DHCP, a static-address fallback on another port, access after a
+configuration failure, and persistence of the recovery path after a router reboot.
 
 ## Procedure D — Restore from binary backup
 
@@ -182,7 +247,7 @@ Last resort when the device is unreachable or misconfigured:
    PC connected by Ethernet (the Netinstall boot port differs per model; check it).
 2. Install the same RouterOS version (7.24.7 long-term) and, for `hap`, the wireless package.
 3. Restore the binary backup (Procedure D) or rebuild using the observed baseline
-   (`*-hardened-7.24.7.rsc`) as reference material. Sanitized exports are **not** directly
+   (`*-vlan-ready-7.24.7.rsc`) as reference material. Sanitized exports are **not** directly
    deployable configuration scripts: they omit secrets, users and SSH keys and contain
    redaction placeholders. A rebuild requires re-entering secrets from the password manager,
    recreating `netadmin`, importing its SSH public key, disabling `admin`, and replacing
@@ -194,12 +259,21 @@ against MikroTik documentation before use.
 ## Post-recovery checks
 
 - Identity, RouterOS version, update channel.
-- Bootstrap isolation rule present; IPv6 settings (`forward=no`, RA and redirects disabled).
-- Management hardening present: only SSH and WinBox enabled; SSH key login as `netadmin`
-  works and SSH password authentication is disabled; `admin` disabled; bandwidth server and
-  automatic SMB/media sharing disabled; on `hap`, IPv4 forwarding disabled and no DHCP/NAT.
-- DHCP lease from `hex`, DNS resolution, internet and HTTPS from a Homelab client.
-- No ICMP from Homelab to `192.168.31.1`.
+- Bridge `vlan-filtering=yes`, port frame types and PVIDs, bridge VLAN table as in the current
+  `*-vlan-ready-7.24.7.rsc` snapshot.
+- Firewall chains present in the expected order (`vlan-migration.md` §5, §6); upstream block
+  for `192.168.31.0/24`; IPv6 settings (`forward=no`, RA and redirects disabled) and IPv6
+  input/forward rules.
+- Management hardening present: only SSH and WinBox enabled, with the expected
+  `available-from`; SSH key login as `netadmin` works and SSH password authentication is
+  disabled; `admin` disabled; MAC server `none`, MAC-WinBox and neighbor discovery on `MGMT`;
+  bandwidth server and automatic SMB/media sharing disabled; on `hap`, IPv4 forwarding
+  disabled and no NAT.
+- DHCP from `hex` on Management and from `hap` on the Lab; DNS resolution, internet and
+  HTTPS from a Management and a Lab client.
+- Lab clients cannot reach administrative services or `192.168.31.1`.
+- SSH from `infra_node` to `hex`.
 - NTP synchronized.
-- No temporary maintenance rules left.
-- Persistence after a normal reboot.
+- No temporary maintenance rules or bootstrap VLAN 1 entries left.
+- Persistence after a normal reboot (for the final VLAN configuration not yet tested; tracked
+  in `../TODO.md`).

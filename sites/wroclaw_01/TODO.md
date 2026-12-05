@@ -25,6 +25,9 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 - [x] `hap` uplink moved to `hex` `ether3` ↔ `hap` `ether1` (I9) and `infra_node` DHCP
   reservation on `hex` (I10), 2026-12-05; recovery-ready exports and backups collected,
   sanitized and checked (`docs/architecture.md` §3.9).
+- [x] Bootstrap network `192.168.88.0/24` removed on `hex` and `hap` after the VLAN migration
+  (DHCP server, network, pool, `infra_node` reservation, addresses, routes, temporary rules;
+  2026-12-05, I12).
 
 ## Read-only verification (owner, no changes)
 
@@ -60,9 +63,10 @@ Approval covers the design only; every item under "Unresolved implementation det
 - [x] Stock Xiaomi firmware multi-SSID question — superseded by the OpenWrt decision (AD-10).
 - [x] DNS redundancy and fallback strategy at policy level: AdGuard fail-open for Home and
   Guest (AD-14); implementation: U9.
-- [ ] Management access and recovery strategy — management path decided (hidden Management
-  Wi-Fi, AD-18; WireGuard deferred, AD-19); recovery approach decided (AD-22); exact recovery
-  access policy, procedure and validation open (U1).
+- [ ] Management access and recovery strategy — management path decided and implemented on
+  `hap` (Management Wi-Fi, AD-18, visible SSID AD-23; WireGuard deferred, AD-19); recovery
+  approach decided (AD-22) with the `hex` recovery exception implemented (I12); recovery
+  validation open (U1).
 - [ ] Upstream network isolation requirements in the firewall design (incl. modem management).
 
 ### Unresolved implementation details (`docs/target-architecture.md` §15)
@@ -73,29 +77,47 @@ Approval covers the design only; every item under "Unresolved implementation det
   Netinstall and backup restore) and practical validation; stays open until practically
   validated. Prerequisite: `infra_node` delivered, base OS installed and connected to `ether4`
   (met 2026-12-05). Bootstrap preparation done 2026-12-05 (local console, recovery SSH key
-  for `netadmin`, SSH and WinBox TCP reachability from `infra_node`; I11); readiness is
-  **partial** and does not cover VLAN, bridge, IP or DHCP failures (`docs/recovery.md`).
+  for `netadmin`, SSH and WinBox TCP reachability from `infra_node`, I11; static-address SSH
+  without DHCP, owner-confirmed). VLAN stage (2026-12-05, I12): `hex` recovery exception for `infra_node` (VLAN 50 ingress, `INFRA-NODE`,
+  `available-from`); SSH from the `infra_node` console to `hex`, TCP 8291 reachability (not a
+  WinBox login), Safe Mode explicit and automatic rollback tested. Readiness is **partial**:
+  recovery from arbitrary bridge/VLAN misconfiguration, MAC-WinBox from `infra_node`,
+  recovery of `hap` from `infra_node`, offline Management access without `hex` DHCP and
+  Netinstall are not validated (`docs/recovery.md`).
 - [ ] (deferred) U2 — WireGuard implementation for secure remote administration (AD-19):
   server and clients, tunnel addressing, firewall rules, key lifecycle. Not in the initial scope.
-- [ ] U3 — Management Wi-Fi on `hap` (AD-18): hidden Management SSID (2.4 GHz) alongside the
+- [ ] U3 — Management Wi-Fi on `hap` (AD-18, AD-23): Management SSID (2.4 GHz) alongside the
   Lab SSID (2.4/5 GHz); WPA2-AES baseline, WPA3 evaluation (legacy wireless package), WPS off,
   client admission, management services restricted to authorized paths; random 32-character
-  password generated and stored outside Git (shared with U7).
+  password generated and stored outside Git (shared with U7). Implemented 2026-12-05 (visible
+  SSID, WPA2-AES, WPS off, I12); open: WPA3 evaluation.
 - [ ] U4 — Exact firewall rules per P exception; logging policy; Lab internet egress rule
-  (WAN only; not other VLANs, upstream local networks or modem management).
-- [ ] U5 — Input filtering and Lab/Management isolation on `hap` (with and without uplink);
-  verify no Lab access to `hap` management via IPv4, IPv6 link-local, MAC-based protocols or
-  Layer 2 access to the Management VLAN.
+  (WAN only; not other VLANs, upstream local networks or modem management). Implemented
+  2026-12-05 (I12): Lab egress to WAN with the upstream block, Management → `infra_node`
+  TCP 22 and ICMP. Open: the other P exceptions (when services exist), logging policy, modem
+  management isolation.
+- [ ] U5 — Input filtering and Lab/Management isolation on `hap` (with and without uplink):
+  from the Lab, only DHCP and diagnostic ICMP (owner decision, 2026-12-05) and no
+  administrative services (the rules match the incoming interface, not the destination
+  address `10.69.60.2`); verify no Lab access to `hap` management via IPv4, IPv6
+  link-local, MAC-based protocols or Layer 2 access to the Management VLAN. Done 2026-12-05:
+  input filtering; IPv4 negative tests; WinBox Neighbors and MAC-WinBox negative tests. Open:
+  IPv6 link-local and MAC Telnet runtime negative tests; verify the Lab ICMP exposure of
+  `hap`'s Management address `10.69.99.2` (offline Management access to `hap` is tracked
+  under "Recovery Workstation").
 - [ ] U6 — Lab DNS: server advertised by `hap` DHCP (`hex` resolver in connected mode),
-  offline client behavior, optional local name resolution; Lab reservations.
+  offline client behavior, optional local name resolution; Lab reservations. Done
+  2026-12-05: `hap` DHCP advertises `10.69.60.1`; offline lease renewal tested. Open: Lab
+  reservations, optional local name resolution.
 - [ ] U7 — OpenWrt support and configuration on both Xiaomi devices (incl. six VAPs, inter-AP
   trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul) and their Management
-  Wi-Fi (AD-18): hidden SSID on 5 GHz, WPA2-AES baseline, WPA3 evaluation, WPS off, client
+  Wi-Fi (AD-18, AD-23): visible SSID on 5 GHz, WPA2-AES baseline, WPA3 evaluation, WPS off, client
   admission, management services restricted to authorized paths, password as in U3.
 - [ ] U8 — Guest client isolation across radios and both access points.
 - [ ] U9 — DNS fail-open mechanism on RouterOS (research and validation).
 - [ ] U10 — `hex` WAN addressing behind the ZTE MC889 in bridge mode.
-- [ ] U11 — DHCP reservation lists; final primary IPs of `infra_node` and `compute_node`.
+- [ ] U11 — DHCP reservation lists (final primary IPs of `infra_node` and `compute_node`
+  decided 2026-12-05, AD-24).
 - [ ] U12 — Docker address range on servers (`/docs/addressing.md` decision 6).
 - [ ] U13 — IPv6 architecture and security policy.
 - [ ] U14 — Acceptance criteria and rollback procedure per roadmap stage.
@@ -103,8 +125,9 @@ Approval covers the design only; every item under "Unresolved implementation det
 
 ## Hardening of the bootstrap network (live changes, need approval)
 
-Items from `docs/architecture.md` §3.5; H1–H5 and H8–H11 are completed (change
-records: §3.6, I1–I8). H6 and H7 are the only remaining hardening items.
+Items from `docs/architecture.md` §3.5; all are implemented (change records: §3.6, I1–I8 and,
+for H6 and H7, I12). Their remaining runtime negative tests are tracked under U5 and
+"Recovery Workstation".
 
 - [x] H2 — Automatic SMB and media sharing disabled on `hex` and `hap` (2026-12-03, owner-confirmed).
 - [x] H3 — Bandwidth-test server disabled on `hex` and `hap` (2026-12-03, owner-confirmed).
@@ -128,9 +151,12 @@ records: §3.6, I1–I8). H6 and H7 are the only remaining hardening items.
 - [x] H11 — SSH password authentication disabled and strong crypto enabled on `hex` and `hap`
   (2026-12-03, I7; configuration verified through `/ip ssh print`, authentication tests
   owner-confirmed).
-- [ ] H6 — Restrict management services by source address (field `available-from` in print
-  output; verify the writable parameter and syntax for RouterOS 7.24.7 first) and input firewall rules.
-- [ ] H7 — Narrow MAC server, MAC-WinBox and neighbor discovery (decide with recovery strategy).
+- [x] H6 — Restrict management services by source address and input firewall rules
+  (2026-12-05, I12: `available-from` on SSH and WinBox, VLAN input chains; configuration
+  verified in the `*-vlan-ready` exports).
+- [x] H7 — Narrow MAC server, MAC-WinBox and neighbor discovery (2026-12-05, I12: MAC server
+  `none`, MAC Ping off, MAC-WinBox and neighbor discovery on `MGMT`; configuration verified in
+  export, Management MAC-WinBox owner-confirmed).
 - [x] H8 — `hap` defconf cleanup: DHCP server/network/client, IP pool, masquerade and
   `router.lan` removed; FastTrack, IPv4 forwarding and ICMP redirects disabled (2026-12-03, I8,
   verified through device output).
@@ -147,11 +173,14 @@ change with owner approval, backup, acceptance criteria and rollback.
 
 - [x] Step 1 — Document the approved architecture in Git (documentation only; committed in
   `4681e54`).
-- [ ] Step 2 — VLANs, DHCP, routing and firewall on `hex`.
-- [ ] Step 3 — Lab VLAN, autonomous DHCP (VLAN 60 only) and hidden Management Wi-Fi on `hap`.
-- [ ] Step 4 — Validate VLAN isolation, management access and recovery procedures.
+- [x] Step 2 — VLANs, DHCP, routing and firewall on `hex` (2026-12-05, I12).
+- [x] Step 3 — Lab VLAN, autonomous DHCP (VLAN 60 only) and Management Wi-Fi (visible,
+  AD-23) on `hap` (2026-12-05, I12).
+- [ ] Step 4 — Validate VLAN isolation, management access and recovery procedures. Partly
+  done 2026-12-05: Lab (connected, negative and autonomous tests) and Management validated
+  (`docs/vlan-migration.md` §12, §13); remaining items below and under U1/U5.
 - [ ] Step 5 — OpenWrt on `xiaomi_02` (keep `xiaomi_01` as production router).
-- [ ] Step 6 — Multi-SSID (incl. hidden Management SSID), VLAN trunking, gigabit connectivity
+- [ ] Step 6 — Multi-SSID (incl. the Management SSID), VLAN trunking, gigabit connectivity
   and wireless validation on `xiaomi_02`.
 - [ ] Step 7 — OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`.
 - [ ] Step 8 — Migrate the ZTE MC889 WAN connectivity directly to `hex`.
@@ -160,7 +189,22 @@ change with owner approval, backup, acceptance criteria and rollback.
 - [ ] Desired-state configuration scripts with validation.
 - [ ] Automated network and isolation tests.
 - [ ] Update the SSH host aliases on the admin MacBook and on `infra_node` when management
-  addresses change during the VLAN migration.
+  addresses change during the VLAN migration. Done 2026-12-05: MacBook `hex`, `hap`, `infra`;
+  `infra_node` `hex`. Open: the old `hap` alias on `infra_node` (see Recovery Workstation).
+- [ ] Client-side VLAN acceptance for Work, Home, IoT and Guest (DHCP, DNS, internet policy,
+  inter-VLAN denial), when clients exist on these VLANs.
+- [ ] Acceptance of an additional Infrastructure DHCP client (VLAN 50 pool).
+- [ ] Deploy local DNS names (`*.wroclaw-01.home.arpa`, AD-15).
+- [ ] Network throughput and load testing (no performance has been measured).
+- [ ] Remove the bootstrap-era static DNS entry `router.lan` → `192.168.88.1` on `hex`
+  (open cleanup; no live change made in Milestone 7).
+- [ ] Review the necessary ICMP types and rate limiting for ICMP accepted on the `hex` input
+  chain from WAN (observed policy) before the direct ZTE WAN cutover.
+- [ ] Reboot persistence acceptance after the VLAN migration: normal reboot of `hex`, `hap`
+  and `infra_node`, then verify VLAN filtering, firewall, DHCP, Management Wi-Fi, `infra_node`
+  Netplan/UFW and recovery SSH (not yet tested).
+- [ ] Clean up stale SSH sessions referencing bootstrap addresses, if still present (seen in
+  the final diagnostics, 2026-12-05; not confirmed terminated).
 - [ ] Bitaxe pool connectivity in connected Lab mode (default-allow internet, after step 3).
 - [ ] Bitaxe test against a local Stratum server without internet access (offline Lab mode).
 - [ ] Sanitized snapshots and backups after each successful implementation stage.
@@ -210,10 +254,11 @@ was intentionally skipped (owner decision).
 - [x] Enable automatic security updates without automatic reboot (2026-12-05).
 - [ ] Define reboot and kernel-update handling (how pending reboots are noticed, when and by
   whom they are done).
-- [ ] Revise the `infra_node` UFW SSH rule and Netplan addressing for the VLAN migration
-  (Infrastructure VLAN 50, management access from approved paths); the current
-  `192.168.88.0/24` rule will not match the target and could lock out remote SSH (local
-  console remains).
+- [x] Revise the `infra_node` UFW SSH rule and Netplan addressing for the VLAN migration
+  (2026-12-05: static `10.69.50.11/24`; SSH from `10.69.99.0/24` only; bootstrap rule removed).
+- [ ] Resolve the UFW routed-policy discrepancy on `infra_node`: the final status reported
+  routed firewalling as disabled, the hardening record said "deny routed" (not equated with
+  IP forwarding; no regression claimed).
 - [ ] Monitor SSD SMART attributes over time (incl. Soft ECC Correction, high power-on hours;
   SMART monitoring active since 2026-12-05).
 - [ ] Review BIOS update options (separate maintenance task).
@@ -226,8 +271,16 @@ was intentionally skipped (owner decision).
   WinBox TCP reachability from `infra_node` on the bootstrap LAN (2026-12-05, I11).
 - [ ] Practical recovery test after a VLAN configuration failure.
 - [ ] MAC-WinBox recovery from `infra_node`.
-- [ ] Recovery when IP connectivity or DHCP is unavailable.
-- [ ] Dedicated recovery access policy after VLAN segmentation.
+- [ ] Recovery when IP connectivity is unavailable in the VLAN architecture (e.g. VLAN 50 or
+  bridge failure on `hex`). Bootstrap-stage static-address recovery without DHCP was tested
+  2026-12-05 (owner).
+- [x] Recovery access policy on `hex` after VLAN segmentation (2026-12-05, I12: VLAN 50 ingress,
+  source `INFRA-NODE`, `available-from`; SSH keys required).
+- [ ] Recovery administration of `hap` from `infra_node` (not permitted today; decide the
+  path and migrate the old `hap` alias on `infra_node`).
+- [ ] Offline Management access to `hap` without `hex` DHCP (unverified; a static Management
+  client address is a potential option, not a tested procedure).
+- [ ] Netinstall procedure for `hex` and `hap` from `infra_node` (untested last resort).
 - [ ] Backup strategy for the recovery SSH key.
 - [ ] Verify the `hex` and `hap` host-key fingerprints in `infra_node`'s `known_hosts` against
   the fingerprints shown on the devices (out of band).
@@ -246,6 +299,7 @@ evidence of degraded cooling.
 ### `compute_node`
 
 - [ ] Check the link speed on `hex` `ether5` (10 Mbps at the first observation, 2026-12-05).
+- [ ] Provision `compute_node` at `10.69.70.11/24` (AD-24) and run the VLAN 70 acceptance.
 
 ### Preventive hardware maintenance — `compute_node`
 

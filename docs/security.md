@@ -25,9 +25,9 @@ implemented; the current state of each site is documented in `sites/<site>/docs/
 | Guest | untrusted | internet only, client isolation |
 | Lab | untrusted | internet per site policy; no access to other zones except approved services; offline isolation by physical disconnection where applicable |
 
-Zone list, VLAN IDs and subnets are defined per site; for `wroclaw_01` they are approved but not
-implemented (`sites/wroclaw_01/docs/target-architecture.md`, incl. the directional policy
-matrix). Addressing convention: `addressing.md`.
+Zone list, VLAN IDs and subnets are defined per site; for `wroclaw_01` they are approved and
+partly implemented (`sites/wroclaw_01/docs/target-architecture.md`, incl. the directional
+policy matrix; implementation record: `sites/wroclaw_01/docs/vlan-migration.md`). Addressing convention: `addressing.md`.
 
 ## Management access
 

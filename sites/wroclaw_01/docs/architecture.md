@@ -2,51 +2,100 @@
 
 Sources: owner-reported context, the sanitized pre-hardening baselines
 `network/{hex,hap}/observed/*-baseline-7.24.7.rsc` (exported 2026-12-03), owner-run read-only
-diagnostics (§3.4), changes I1–I11 (§3.6), the hardened baselines
-`network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8) and the
+diagnostics (§3.4), changes I1–I12 (§3.6), the hardened baselines
+`network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8), the
 recovery-ready baselines `network/{hex,hap}/observed/*-recovery-ready-7.24.7.rsc` (exported
-2026-12-05, §3.9).
+2026-12-05, §3.9) and the VLAN-ready baselines
+`network/{hex,hap}/observed/*-vlan-ready-7.24.7.rsc` (exported 2026-12-05, §3.10).
 Labels: **verified** (seen in exports), **reported** (owner), **proposal** (not approved).
 
-Sections 1 and 3.1 describe the pre-hardening baselines, updated where noted; changes since
-then are recorded in §3.6, and the current observed baseline is in §3.9.
+Section 1 describes the current state (VLAN segmentation, 2026-12-05). Section 3.1 describes
+the pre-hardening baselines; changes since then are recorded in §3.6, and the current observed
+baseline is in §3.10. The detailed Milestone 7 record is [`vlan-migration.md`](vlan-migration.md).
 
-## 1. Current architecture (bootstrap)
+## 1. Current architecture (VLAN segmentation, 2026-12-05)
 
-Temporary. The existing Xiaomi network serves the household; the MikroTik lab runs behind it.
-It is still a **flat bootstrap network** (`192.168.88.0/24`), not the approved VLAN target
-(`target-architecture.md`).
-
-Physical topology as of 2026-12-05 (owner-reported; link speeds as observed by the owner).
-The 2026-12-04 temporary disconnection of the `hex` WAN uplink is resolved.
+The approved VLAN architecture (`target-architecture.md`) is implemented on `hex`, `hap` and
+`infra_node` (change record I12, §3.6; details: `vlan-migration.md`). The MikroTik lab still
+runs behind the production Xiaomi router (double NAT); the Xiaomi OpenWrt conversion, the
+direct ZTE WAN cutover and the Infrastructure services are pending. The temporary flat
+bootstrap network `192.168.88.0/24` has been removed.
 
 ```mermaid
 flowchart TD
     internet((Internet / 5G)) --- zte[ZTE MC889<br/>roof modem]
     zte --- x1[xiaomi_01<br/>home router<br/>192.168.31.0/24]
     x1 -.- x2[xiaomi_02<br/>wired AP]
-    x1 --- |"LAN → ether1, DHCP client<br/>1 Gbps full duplex"| hex[hex<br/>192.168.88.1/24<br/>DHCP, DNS, NAT]
-    hex --- |"ether3 &lt;-&gt; hap ether1<br/>100 Mbps full duplex"| hap[hap<br/>192.168.88.2/24<br/>bridged AP]
-    hex --- |"ether4<br/>speed not validated"| infra[infra_node<br/>192.168.88.254<br/>DHCP reservation]
-    hex --- |"ether5<br/>10 Mbps at first observation"| compute[compute_node<br/>not provisioned]
-    hap -.- clients[Homelab Wi-Fi clients<br/>192.168.88.10-254]
+    x1 --- |"LAN → ether1 (WAN, DHCP client)"| hex[hex<br/>router and firewall<br/>VLAN gateways .1]
+    hex --- |"ether3 trunk 60, 99<br/>&lt;-&gt; hap ether1"| hap[hap<br/>Lab AP, Lab DHCP<br/>10.69.60.2 / 10.69.99.2]
+    hex --- |"ether4 access VLAN 50"| infra[infra_node<br/>10.69.50.11]
+    hex --- |"ether5 access VLAN 70"| compute[compute_node<br/>not provisioned]
+    hex -.- |"ether2 trunk 10, 20, 30, 40, 99<br/>disconnected"| future[future Xiaomi trunk]
+    hap -.- clients[Lab Wi-Fi and ports: VLAN 60<br/>Management VAP: VLAN 99]
 ```
 
-| `hex` port | Connected to (2026-12-05) | Observed link |
+| `hex` port | Configuration (verified) | Connected to (reported) |
 |---|---|---|
-| `ether1` | `xiaomi_01` LAN (WAN, DHCP client) | 1 Gbps, full duplex |
-| `ether2` | unused; reserved for the future Xiaomi VLAN trunk (target) | — |
-| `ether3` | `hap` `ether1` | 100 Mbps, full duplex (expected: `hap` has Fast Ethernet) |
-| `ether4` | `infra_node` | validation deferred (long temporary cable) |
-| `ether5` | `compute_node` (provisioning not started) | 10 Mbps at the first observation; operational speed unverified |
-
-The port allocation matches the approved target allocation (`target-architecture.md` §6),
-but no VLAN configuration exists. On `hex`, only `ether2`–`ether5` are untagged members of the
-flat bootstrap bridge; `ether1` is a separate WAN interface (list `WAN`, DHCP client) and not a
-bridge member. On `hap`, all five Ethernet ports (incl. the uplink `ether1`), `wlan1` and
-`wlan2` belong to its bridge.
+| `ether1` | WAN (list `WAN`), DHCP client; not a bridge member | `xiaomi_01` LAN |
+| `ether2` | tagged trunk 10, 20, 30, 40, 99 | disconnected (future Xiaomi trunk) |
+| `ether3` | tagged trunk 60, 99 | `hap` `ether1` (100 Mbps, Fast Ethernet) |
+| `ether4` | access VLAN 50 | `infra_node` |
+| `ether5` | access VLAN 70 | `compute_node` (provisioning not started) |
 
 ### hex (verified unless noted)
+
+- Bridge with `vlan-filtering=yes`; bridge and trunk ports admit only tagged frames, access
+  ports untagged and priority-tagged frames. Eight VLAN interfaces with gateways `.1`.
+- DHCP for VLANs 10, 20, 30, 40, 50, 70 and 99; pools `.100–.199`; leases 1 h (Guest) or 1 d;
+  gateway and DNS = the VLAN gateway. Resolver with `allow-remote-requests=yes`.
+- IPv4 firewall: dispatch to `VLAN-INPUT`, `VLAN-ANTISPOOF` and `VLAN-FORWARD`; default deny
+  for input and forward; per-zone internet policy; only Management → `infra_node` TCP 22 and
+  ICMP between VLANs; `192.168.31.0/24` blocked for VLAN → WAN; masquerade to `WAN`;
+  FastTrack disabled.
+- SSH and WinBox only, `available-from` `10.69.99.0/24` and `10.69.50.11/32`; MAC server
+  `none`; MAC-WinBox and neighbor discovery on list `MGMT` only.
+- IPv6: `forward=no`, RA and redirects off; input allows ICMPv6 only, forward drops all.
+- NTP client (`0/1.pl.pool.ntp.org`), `Europe/Warsaw`, update channel long-term.
+- Remaining bootstrap artifact: static DNS entry `router.lan` → `192.168.88.1` (open cleanup).
+
+### hap (verified unless noted)
+
+- Layer 2 Lab access point with VLAN filtering: `ether1` trunk 60, 99 to `hex`;
+  `ether2`–`ether5`, `wlan1` and `wlan2` Lab access (PVID 60); virtual AP `wlan-mgmt` on
+  `wlan1` for Management (PVID 99).
+- `10.69.60.2/24` (Lab DHCP service, pool `.100–.199`, gateway and DNS `10.69.60.1`) and
+  `10.69.99.2/24` (Management); default route and DNS `10.69.99.1`.
+- Not a router: IPv4 and IPv6 forwarding disabled, forward chain drops all, no NAT.
+- Input: from the Lab, only DHCP and ICMP are accepted (rules match the incoming interface,
+  not a destination address); SSH and WinBox only from `MGMT`, `available-from`
+  `10.69.99.0/24`; established/related accepted before anti-spoofing (reason:
+  `vlan-migration.md` §6).
+- Wireless (legacy package): SSID `Lab` on both bands (`homelab-security`); SSID `Management`
+  visible (AD-23, `management-security`, WPS disabled); 2.4 GHz fixed at 2437 MHz, 5 GHz
+  automatic frequency.
+- MAC server, MAC-WinBox, neighbor discovery, IPv6 and NTP as on `hex`.
+
+### Network responsibilities today
+
+| Function | Household | Homelab |
+|---|---|---|
+| Internet uplink | ZTE MC889 | via xiaomi_01 |
+| Routing / NAT | xiaomi_01 | hex (double NAT) |
+| DHCP / DNS | xiaomi_01 | DNS: hex (all eight VLANs); DHCP: hex (seven VLANs), hap (Lab VLAN 60 only) |
+| Wi-Fi | xiaomi_01, xiaomi_02 | hap (Lab, Management) |
+
+### Bootstrap state (historical, until 2026-12-05)
+
+Until the migration, the lab was a flat bootstrap network `192.168.88.0/24`: `hex`
+`192.168.88.1/24` with DHCP, DNS and NAT, `hap` `192.168.88.2/24` as a bridged access point
+(SSID `Homelab`), a forward rule isolating `192.168.31.0/24`, and `infra_node` on `ether4` with
+a DHCP reservation (`192.168.88.254`, I10). Its observed configuration is recorded in §3.1,
+§3.8 and §3.9 and in the historical snapshots (`bootstrap-history.md`).
+
+The bootstrap-stage descriptions below are kept for reference; references to the bootstrap
+state of §1 in §3 and in older records point here.
+
+#### hex at the end of the bootstrap stage (verified unless noted)
 
 - `ether1` WAN (interface list `WAN`), DHCP client. `ether2`–`ether5` in `bridge` (list `LAN`).
 - `bridge` 192.168.88.1/24; DHCP server pool `.10–.254`, DNS and gateway `.1`.
@@ -68,7 +117,7 @@ bridge member. On `hap`, all five Ethernet ports (incl. the uplink `ether1`), `w
   (inside the dynamic pool range `.10–.254`; see §3.9). Isolation rule and disabled FastTrack
   unchanged.
 
-### hap (verified unless noted)
+#### hap at the end of the bootstrap stage (verified unless noted)
 
 - `ether2`–`ether5`, `wlan1`, `wlan2` in `bridge` (list `LAN`); `ether1` unused (list `WAN`).
   Since I9 (§3.6, verified in export): `ether1` is the uplink to `hex` `ether3` and a bridge
@@ -87,30 +136,27 @@ bridge member. On `hap`, all five Ethernet ports (incl. the uplink `ether1`), `w
 - IPv6 settings and NTP as on `hex`.
 - Services, users, RouterBOOT and disks: see §3.4 (read-only diagnostics).
 
-### Network responsibilities today
-
-| Function | Household | Homelab |
-|---|---|---|
-| Internet uplink | ZTE MC889 | via xiaomi_01 |
-| Routing / NAT | xiaomi_01 | hex (double NAT) |
-| DHCP / DNS | xiaomi_01 | hex |
-| Wi-Fi | xiaomi_01, xiaomi_02 | hap |
-
-## 2. Target architecture (approved, not implemented)
+## 2. Target architecture (approved, partly implemented)
 
 The target network was approved by the owner on 2026-12-03 and is defined in
 [`target-architecture.md`](target-architecture.md), the single authoritative source for
 addressing (`10.69.0.0/16`, site ID 69), VLANs and zones, internet and firewall policy,
 physical topology, wireless, the autonomous Lab, the management plane, DHCP, DNS, naming,
 corporate VPN requirements, the migration roadmap and unresolved implementation details.
-**None of it is implemented**; the deployed state is section 1 and §3.8. Decisions: §4
-(AD-7 to AD-16).
+Decisions: §4.
 
-In short: `hex` becomes the central router and firewall for eight VLANs (10 Work, 20 Home,
+Implemented (2026-12-05, I12): VLANs, DHCP, routing, internet policy and the default-deny
+firewall on `hex`; the Lab VLAN, autonomous Lab DHCP and the Management Wi-Fi on `hap`; the
+migration of `infra_node` to VLAN 50 (roadmap steps 2 and 3; step 4 partly). Not implemented:
+the Xiaomi OpenWrt access points, the direct ZTE WAN connection, the service-specific
+firewall exceptions, AdGuard Home with DNS fail-open, local DNS names, IPv6 and WireGuard
+(deferred).
+
+In short: `hex` is the central router and firewall for eight VLANs (10 Work, 20 Home,
 30 IoT, 40 Guest, 50 Infrastructure, 60 Lab, 70 Compute, 99 Management); the Xiaomi devices
-become OpenWrt Layer 2 access points; `hap` becomes an autonomous Lab access point with its
-own VLAN 60 DHCP and default-allow internet in connected mode; management moves to VLAN 99
-with a hidden Management Wi-Fi as the primary access path (WireGuard deferred); KISS is a
+become OpenWrt Layer 2 access points; `hap` is an autonomous Lab access point with its own
+VLAN 60 DHCP and default-allow internet in connected mode; management uses VLAN 99 with a
+visible Management Wi-Fi as the primary access path (AD-23; WireGuard deferred); KISS is a
 design principle.
 
 ### Constraints
@@ -121,8 +167,8 @@ design principle.
   the production forwarding path.
 - The target requires OpenWrt on both Xiaomi devices; support for the required functionality
   is not yet verified.
-- Owner's MacBook has no Ethernet adapter → a physical wired recovery mechanism must be
-  defined with existing equipment before lockout-prone changes.
+- Owner's MacBook has no Ethernet adapter; physical recovery relies on `infra_node` on
+  `ether4` (AD-22).
 - Production household connectivity must not be disrupted by lab work.
 - AI node must not become a dependency of DNS, DHCP or routing.
 
@@ -188,8 +234,8 @@ recorded.
 
 ### 3.5 Hardening proposals and status
 
-H1–H5 and H8–H11 are completed (see §3.6); H6 and H7 are the only remaining hardening items. All other items are proposals: not approved and not
-implemented. Each is a live change that needs owner approval and a plan with preconditions,
+H1–H11 are completed (see §3.6); H6 and H7 were implemented with the VLAN migration (I12,
+2026-12-05). Items not marked otherwise are proposals: not approved and not implemented. Each is a live change that needs owner approval and a plan with preconditions,
 validation, rollback and recovery (`/README.md` workflow, `docs/recovery.md`). Items that
 affect management access carry a risk of lockout.
 
@@ -200,8 +246,8 @@ affect management access carry a risk of lockout.
 | H3 | Disable the bandwidth-test server; enable it only temporarily for controlled performance tests. | V6, V8, R6 | low | **implemented** 2026-12-03 on `hex` and `hap` (I1) |
 | H4 | Disable unused services: FTP, Telnet, HTTP (www), API and API-SSL. | V2, R2 | low–medium | **implemented** 2026-12-03 on `hex` and `hap` (I3) |
 | H5 | Create a named administrator account with a strong password from the password manager, verify login over WinBox and SSH, then disable (not delete) the default `admin` account. | V3, R2 | medium | **implemented** 2026-12-03 on `hex` and `hap` (I5; verified through `/user print` device output) |
-| H6 | Restrict the remaining management services to the approved admin source with a service-level source-address limit (shown as the `available-from` field in `/ip service print`; the writable configuration parameter and exact syntax must be verified against RouterOS 7.24.7 before implementation) and enforce interface reachability with input firewall rules (a service source filter is not interface binding, see `/docs/security.md`). | V2, V7, R1, R2 | high | proposal |
-| H7 | Narrow MAC server, MAC-WinBox and neighbor discovery to a dedicated interface list (e.g. wired only). Trade-off: MAC-WinBox is part of recovery Procedure C; decide together with the management access strategy (open question 4). | V4, C2 | high | proposal |
+| H6 | Restrict the remaining management services to the approved admin source with a service-level source-address limit (shown as the `available-from` field in `/ip service print`; the writable configuration parameter and exact syntax must be verified against RouterOS 7.24.7 before implementation) and enforce interface reachability with input firewall rules (a service source filter is not interface binding, see `/docs/security.md`). | V2, V7, R1, R2 | high | **implemented** 2026-12-05 on `hex` and `hap` (I12): `available-from` limits for SSH and WinBox plus input firewall rules (verified in export); runtime negative tests partly done, remaining tests open (`vlan-migration.md` §8, §13) |
+| H7 | Narrow MAC server, MAC-WinBox and neighbor discovery to a dedicated interface list (e.g. wired only). Trade-off: MAC-WinBox is part of recovery Procedure C; decide together with the management access strategy (open question 4). | V4, C2 | high | **implemented** 2026-12-05 on `hex` and `hap` (I12): MAC server `none`, MAC Ping disabled, MAC-WinBox and neighbor discovery on list `MGMT` only (verified in export); Management MAC-WinBox owner-confirmed; MAC Telnet runtime negative test and MAC-WinBox from `infra_node` open |
 | H8 | Clean up unused defconf objects on `hap`, including the enabled IPv4 FastTrack rule. | C4, C7 | low | **implemented** 2026-12-03 on `hap`; IPv4 forwarding and redirects also disabled (I8; verified through device output) |
 | H9 | Investigate the reverse-proxy service (purpose, listener on port 443, exposure) and decide whether to keep, restrict or disable it. | V2, I3 | low | **completed** 2026-12-03 on `hex` and `hap`: no rules configured, service disabled, verified (I4) |
 | H10 | Configure SSH key-based authentication for `netadmin` (private key stays on the admin host, never in Git). | R2 | medium | **implemented** 2026-12-03 on `hex` and `hap` (I6; key inventory verified through device output, key-only login owner-confirmed) — completed |
@@ -209,9 +255,9 @@ affect management access carry a risk of lockout.
 
 Done: new exports and backups collected, exports sanitized (§3.8), hardening batch committed,
 target addressing and VLAN architecture approved (§2, `target-architecture.md`). Next: the
-migration roadmap (`target-architecture.md` §14). H6 and H7 remain pending: they will be
-implemented during the management-plane migration (roadmap steps 2–5), and only after the
-physical recovery mechanism is in place and verified.
+migration roadmap (`target-architecture.md` §14). H6 and H7 were implemented during the
+management-plane migration (I12, 2026-12-05). Configuration acceptance is complete; their
+remaining runtime negative tests stay open (`../TODO.md`).
 
 ### 3.6 Implemented changes
 
@@ -537,6 +583,22 @@ executed):
 5. If the private key was compromised or lost, also remove it from the client device and
    record the revocation as a new change record.
 
+#### I12 — VLAN segmentation and network migration (roadmap steps 2 and 3)
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-05 |
+| Devices | `hex`, `hap`, `infra_node` |
+| Change | Migration from the flat bootstrap network `192.168.88.0/24` to the approved VLAN architecture: VLAN filtering on both bridges; eight VLAN interfaces, DHCP and the IPv4 firewall (`VLAN-INPUT`, `VLAN-ANTISPOOF`, `VLAN-FORWARD`, default deny) on `hex`; Lab VLAN 60 with autonomous DHCP and the Management virtual AP on `hap`; `infra_node` static `10.69.50.11/24` on access VLAN 50; IP service source restrictions and MAC/neighbor restrictions (H6, H7); bootstrap network removed |
+| Method | Staged via a temporary untagged bootstrap VLAN 1 that kept access until the last step; RouterOS Safe Mode; `infra_node` Netplan applied from its local console (owner) |
+| Verification | Configuration verified in the `*-vlan-ready-7.24.7` exports (§3.10); runtime acceptance tests owner-reported (`vlan-migration.md` §12–§14) |
+| Rollback | No simple rollback. The `*-vlan-ready-7.24.7` backups restore the current VLAN architecture; the `*-recovery-ready-7.24.7` backups restore the previous bootstrap architecture, which also requires coordinated changes to the `infra_node` Netplan, UFW rules and administrative addressing (`recovery.md`). No backup restore has been tested |
+| Status | **Implemented**, with the verification limits in `vlan-migration.md` §15 |
+
+The full record (topology, addressing, firewall rule order, the `hap` rule-order decision,
+IPv6, management access, wireless, `infra_node` migration, recovery and acceptance tests,
+final observations) is [`vlan-migration.md`](vlan-migration.md).
+
 ### 3.7 Verification activities (no configuration changes)
 
 #### TCP service reachability from the admin MacBook (R1), 2026-12-03
@@ -607,7 +669,7 @@ Export limits: RouterOS exports omit default values, users, passwords, SSH keys 
 state, so they cannot replace device output for those items, and they are not sufficient on
 their own to recover credentials, users or SSH keys.
 
-### 3.9 Recovery-ready baseline (2026-12-05)
+### 3.9 Recovery-ready baseline (2026-12-05) — superseded by §3.10
 
 New exports and binary backups were collected by the owner after I9–I11:
 
@@ -616,7 +678,8 @@ New exports and binary backups were collected by the owner after I9–I11:
 | `hex` | `network/hex/observed/hex-recovery-ready-7.24.7.rsc` | `hex-recovery-ready-7.24.7.rsc` (raw), `hex-recovery-ready-7.24.7.backup` |
 | `hap` | `network/hap/observed/hap-recovery-ready-7.24.7.rsc` | `hap-recovery-ready-7.24.7.rsc` (raw), `hap-recovery-ready-7.24.7.backup` |
 
-These snapshots are the **current observed baseline**. The backups were created with
+These snapshots were the observed baseline until the VLAN migration (now superseded by
+§3.10). The backups were created with
 AES-SHA256 encryption requested by the owner; encryption effectiveness and recoverability have
 **not** been verified, and no restore has been tested (checksums: `recovery.md`).
 
@@ -647,42 +710,70 @@ This is a **limited** check that the bootstrap isolation rule still applies to `
 it is not a comprehensive isolation validation (other protocols, IPv6 and other segments
 were not tested).
 
+### 3.10 VLAN-ready baseline (2026-12-05)
+
+New exports and binary backups were collected by the owner after I12:
+
+| Device | Sanitized snapshot (tracked) | Local only (ignored) |
+|---|---|---|
+| `hex` | `network/hex/observed/hex-vlan-ready-7.24.7.rsc` | `hex-vlan-ready-7.24.7.rsc` (raw), `hex-vlan-ready-7.24.7.backup` |
+| `hap` | `network/hap/observed/hap-vlan-ready-7.24.7.rsc` | `hap-vlan-ready-7.24.7.rsc` (raw), `hap-vlan-ready-7.24.7.backup` |
+
+These snapshots are the **current observed baseline**. The backups were created with
+AES-SHA256 encryption requested by the owner; encryption has **not** been inspected and no
+restore has been tested (checksums and sizes: `vlan-migration.md` §2 and `recovery.md`).
+
+Structural comparison with the recovery-ready baselines (§3.9):
+
+| Area | Change (verified in export) |
+|---|---|
+| Bridges | `vlan-filtering=yes`; frame types per port; PVIDs 50/70 (`hex`) and 60/99 (`hap`); bridge VLAN tables for 10–99 |
+| Addressing | `192.168.88.0/24` addresses, DHCP server, pool, network, the `infra_node` lease and the `hap` bootstrap default route removed; VLAN gateways on `hex`; `10.69.60.2`/`10.69.99.2` on `hap`; `hap` default route via `10.69.99.1` |
+| DHCP | seven servers on `hex` (not VLAN 60), one on `hap` (VLAN 60) |
+| Firewall | bootstrap isolation rule replaced by the VLAN chains, default deny and the upstream block (`UPSTREAM-NETWORKS`); new address lists; the previously active defconf IPv4 and IPv6 filter rules are now disabled and replaced by explicit rules (IPv6: input allows ICMPv6 only, forward drops all) |
+| Management | `available-from` on SSH and WinBox (previously unrestricted); MAC server and MAC-WinBox previously on `LAN`, now MAC server `none` and MAC-WinBox on `MGMT`; neighbor discovery `LAN` → `MGMT`; MAC Ping disabled |
+| Wireless (`hap`) | SSID `Homelab` → `Lab`; `management-security` profile and `wlan-mgmt` virtual AP; `wlan1` fixed at 2437 MHz, its explicit `20/40mhz-XX` channel width no longer exported (default) |
+| Unchanged | identity, NTP, time zone, update channel, SSH policy, disabled services, masquerade, `router.lan` static DNS entry on `hex` |
+
 ## 4. Architectural decisions
 
 | ID | Decision | Status |
 |---|---|---|
 | AD-1 | `hex` and `hap` used as identifiers everywhere | approved |
-| AD-2 | Lab runs behind Xiaomi with NAT during bootstrap | implemented (temporary) |
-| AD-3 | DHCP and DNS for the lab centralized on `hex`; `hap` is a bridged AP | implemented (bootstrap; in the target, AD-12 is a scoped exception) |
-| AD-4 | IPv6 forwarding disabled until an IPv6 policy exists | implemented |
+| AD-2 | Lab runs behind Xiaomi with NAT during bootstrap | implemented (temporary): the VLAN network still runs behind the production Xiaomi router with double NAT until the ZTE cutover (roadmap step 8) |
+| AD-3 | DHCP and DNS for the lab centralized on `hex`; `hap` is a bridged AP | superseded (2026-12-05, I12): `hex` provides DNS for all eight VLANs (the Lab DHCP advertises the `hex` resolver `10.69.60.1`) and DHCP for seven VLANs (10, 20, 30, 40, 50, 70, 99); `hap` provides DHCP exclusively for Lab VLAN 60 (AD-12) |
+| AD-4 | IPv6 forwarding disabled until an IPv6 policy exists | implemented (both devices; IPv6 input allows ICMPv6 only, forward drops all) |
 | AD-5 | Keep Xiaomi stock firmware until OpenWrt is justified | superseded by AD-10 (2026-12-03); stock firmware remains deployed until roadmap steps 6–8 |
 | AD-6 | Raw exports local only; sanitized snapshots in `observed/` | approved |
-| AD-7 | `hex` as central router and firewall in the target design (`target-architecture.md` §3, §6) | approved |
-| AD-8 | Multi-site addressing `10.SITE.VLAN.HOST`; `wroclaw_01` = site ID 69, `10.69.0.0/16` (`/docs/addressing.md`) | approved |
-| AD-9 | Separate Compute VLAN 70 for the AI node | approved |
+| AD-7 | `hex` as central router and firewall in the target design (`target-architecture.md` §3, §6) | implemented 2026-12-05 (I12) |
+| AD-8 | Multi-site addressing `10.SITE.VLAN.HOST`; `wroclaw_01` = site ID 69, `10.69.0.0/16` (`/docs/addressing.md`) | implemented on `hex` and `hap` 2026-12-05 (I12) |
+| AD-9 | Separate Compute VLAN 70 for the AI node | implemented as configuration 2026-12-05 (VLAN 70 on `hex` `ether5`); `compute_node` not provisioned |
 | AD-10 | OpenWrt on both Xiaomi AX3600 as managed Layer 2 APs with identical SSID-to-VLAN mapping (`target-architecture.md` §7) | approved |
-| AD-11 | VLAN plan, internet access policy and directional firewall matrix (§3–§5) | approved; Lab internet policy amended by AD-20 (2026-12-04) |
-| AD-12 | Autonomous Lab on `hap` with DHCP for VLAN 60 only, as an intentional exception to AD-3 (§8) | approved |
+| AD-11 | VLAN plan, internet access policy and directional firewall matrix (§3–§5) | approved; Lab internet policy amended by AD-20 (2026-12-04); **partly implemented** 2026-12-05 (I12): VLAN plan, internet policy and default-deny inter-VLAN forwarding implemented; of the P exceptions only Management → `infra_node` TCP 22 and ICMP |
+| AD-12 | Autonomous Lab on `hap` with DHCP for VLAN 60 only, as an intentional exception to AD-3 (§8) | implemented 2026-12-05 (I12) |
 | AD-13 | Management VLAN 99, WireGuard on `hex` as primary access, emergency Management SSID on `hap`, mandatory physical recovery mechanism (§9) | superseded in part by AD-18 and AD-19 (2026-12-04); VLAN 99 and the mandatory physical recovery mechanism remain approved |
 | AD-14 | AdGuard Home on `infra_node` for Home and Guest with automatic DNS fail-open; other zones independent of AdGuard (§11) | approved |
 | AD-15 | Local DNS names `<hostname>.wroclaw-01.home.arpa` (§12) | approved |
-| AD-16 | `hex` port allocation and inter-Xiaomi trunk (VLANs 10, 20, 30, 40, 99) (§6) | approved |
+| AD-16 | `hex` port allocation and inter-Xiaomi trunk (VLANs 10, 20, 30, 40, 99) (§6) | implemented on `hex` 2026-12-05 (I12); `ether2` trunk configured but disconnected until the Xiaomi OpenWrt conversion |
 | AD-17 | Final server roles: `infra_node` (M715q) Infrastructure Node, 24/7, and local Recovery Workstation; `compute_node` (M710q) Compute Node, on-demand (§6, §9; 2026-12-04) | approved |
-| AD-18 | Hidden Management Wi-Fi on VLAN 99 as the primary administrative access path: both Xiaomi APs (5 GHz) and `hap` (2.4 GHz); independent random 32-character password (never in Git); WPA2-AES baseline, WPA3 evaluated; WPS disabled; SSH key authentication mandatory (§7, §9; 2026-12-04) | approved |
+| AD-18 | Hidden Management Wi-Fi on VLAN 99 as the primary administrative access path: both Xiaomi APs (5 GHz) and `hap` (2.4 GHz); independent random 32-character password (never in Git); WPA2-AES baseline, WPA3 evaluated; WPS disabled; SSH key authentication mandatory (§7, §9; 2026-12-04) | approved; **superseded in part** by AD-23 (2026-12-05): the Management SSID is broadcast, not hidden. Password, WPA2-AES baseline, WPA3 evaluation, WPS disabled and mandatory SSH keys remain; implemented on `hap` (I12), Xiaomi pending |
 | AD-19 | WireGuard deferred: removed from the initial scope (server, clients, tunnel addressing, firewall rules, key lifecycle, roadmap step); kept as a potential future solution for secure remote administration (§9; 2026-12-04) | deferred |
-| AD-20 | Lab internet default-allow in connected mode (WAN egress only); no per-device or time-limited exceptions; standard DNS on `hex`; offline sandbox by physical disconnection (§4, §8; 2026-12-04) | approved |
+| AD-20 | Lab internet default-allow in connected mode (WAN egress only); no per-device or time-limited exceptions; standard DNS on `hex`; offline sandbox by physical disconnection (§4, §8; 2026-12-04) | implemented 2026-12-05 (I12, connected mode and physical-disconnection test) |
 | AD-21 | KISS design principle: additions address demonstrated requirements; never weakens established isolation or security requirements (§1; 2026-12-04) | approved |
-| AD-22 | Physical recovery via `infra_node` (local monitor and keyboard) on `hex` `ether4`, no dedicated recovery port, no VLAN-wide admin access; SSH, authorized MAC-based management, Safe Mode, Netinstall and backup restore (§9; 2026-12-04) | approved |
+| AD-22 | Physical recovery via `infra_node` (local monitor and keyboard) on `hex` `ether4`, no dedicated recovery port, no VLAN-wide admin access; SSH, authorized MAC-based management, Safe Mode, Netinstall and backup restore (§9; 2026-12-04) | approved; **partly implemented** 2026-12-05 (I12): `ether4` access VLAN 50, `hex` recovery exception for `INFRA-NODE` (TCP 22 and 8291); recovery from VLAN misconfiguration, MAC-based recovery from `infra_node` and Netinstall not validated (U1) |
+| AD-23 | Management SSID broadcast (visible) on all Management access points (`hap` now; both Xiaomi APs in the target). A hidden SSID is not a security boundary; security relies on WPA2-AES with an independent random 32-character password, VLAN isolation, firewall enforcement and SSH keys. Reason: hiding the SSID on `hap` caused loss of wireless connectivity and SSH, reverted by Safe Mode automatic rollback; owner accepted the visible SSID (§7, §9; 2026-12-05) | approved; implemented on `hap` (I12) |
+| AD-24 | Static server addresses: `infra_node` `10.69.50.11/24` (gateway and DNS `10.69.50.1`) and `compute_node` `10.69.70.11/24` (§10; 2026-12-05) | approved; `infra_node` implemented (I12); `compute_node` not provisioned |
 
-Status of AD-7 to AD-22, none of which is implemented: AD-7 to AD-12 and AD-14 to AD-18 and
-AD-20 to AD-22 are **approved**; AD-11 is approved and amended by AD-20; AD-13 is **superseded
-in part** by AD-18 and AD-19 (its VLAN 99 and mandatory physical recovery requirements remain
-approved); AD-19 (WireGuard) is **deferred**. Section references point to
-`target-architecture.md`.
+Status summary (2026-12-05): implemented — AD-7, AD-8, AD-12, AD-20 and, as configuration,
+AD-9 and AD-16; partly implemented — AD-11, AD-18 (on `hap`) and AD-22; approved and not
+implemented — AD-10, AD-14, AD-15 and AD-17 (roles assigned, services pending); AD-21 is
+an approved design principle; AD-13 is
+**superseded in part** by AD-18 and AD-19, and AD-18 in part by AD-23; AD-19 (WireGuard) is
+**deferred**; AD-23 and AD-24 are new. Section references point to `target-architecture.md`.
 
 ## 5. Open questions
 
-Status after the target architecture approval (2026-12-03). Remaining implementation details
+Status after the target architecture approval (2026-12-03), updated 2026-12-05. Remaining implementation details
 are listed individually in `target-architecture.md` §15 (U1–U15).
 
 1. Addressing scheme, network site ID, Home VLAN subnet — **resolved** (AD-8; Home
@@ -690,16 +781,19 @@ are listed individually in `target-architecture.md` §15 (U1–U15).
 2. Compute VLAN for `compute_node` — **resolved** (AD-9, VLAN 70).
 3. Physical port allocation on `hex` without a switch — **resolved** (AD-16).
 4. Management access path and an independent recovery path — **partly resolved**. Current
-   approved architecture: hidden Management Wi-Fi on VLAN 99 as the primary management path
-   (AD-18); physical recovery via `infra_node` on `ether4` (AD-17, AD-22); recovery access
-   policy, authorization mechanism, procedure and validation open (U1). History: the original
-   design (AD-13, WireGuard on `hex` plus an emergency SSID on `hap`) is superseded in part;
+   approved architecture: Management Wi-Fi on VLAN 99 as the primary management path
+   (AD-18; visible SSID since AD-23, implemented on `hap`); physical recovery via `infra_node`
+   on `ether4` (AD-17, AD-22; `hex` recovery exception implemented, I12); practical validation
+   of recovery from VLAN misconfiguration, MAC-based recovery and Netinstall open (U1).
+   History: the original design (AD-13, WireGuard on `hex` plus an emergency SSID on `hap`) is superseded in part;
    WireGuard is deferred (AD-19).
 5. Can Xiaomi stock firmware map SSIDs to VLANs? — **superseded**: OpenWrt is required
    (AD-10); OpenWrt functionality is still to be validated (U7).
 6. DNS redundancy without silently bypassing filtering — **resolved as policy** (AD-14,
    fail-open); RouterOS implementation open (U9).
-7. Firewall access matrix — **resolved as policy** (AD-11); exact rules open (U4).
-8. IPv6 policy before enabling forwarding — open (U13).
+7. Firewall access matrix — **resolved as policy** (AD-11); default deny implemented (I12);
+   exact rules for the remaining P exceptions open (U4).
+8. IPv6 policy before enabling forwarding — open (U13); interim IPv6 firewall implemented on
+   both devices (I12, `vlan-migration.md` §7).
 9. Roaming (802.11k/v/r) requirements for production Wi-Fi — roaming without subnet change
    required; 802.11k/v/r to be evaluated during implementation (U7).

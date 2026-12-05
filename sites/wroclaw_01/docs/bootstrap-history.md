@@ -15,7 +15,8 @@ the same base names exist only locally.
 | `hap-pre-upgrade.rsc` | 7.21.3 | before update | IPv6 settings, default route and DNS via `hex`, NTP, time zone, long-term channel, IPv6 FastTrack disabled; export notes that IPv6 RA setting needs a reboot |
 | `hap-baseline-7.24.7.rsc` | 7.24.7 | pre-hardening baseline | after update and reboot; content equal to pre-upgrade apart from version-related formatting |
 | `hap-hardened-7.24.7.rsc` | 7.24.7 | hardened baseline | after hardening I1–I8 (2026-12-03): defconf DHCP, pool, NAT and `router.lan` removed; FastTrack disabled; `ip-forward=no`, `send-redirects=no`; services, SSH policy, bandwidth server and disk sharing as on `hex` (see `architecture.md` §3.8) |
-| `hap-recovery-ready-7.24.7.rsc` | 7.24.7 | **current baseline** | after I9 (2026-12-05): `ether1` added to `bridge` (comment `Uplink to hex`) and removed from the `WAN` list; uplink now `hex ether3 ↔ hap ether1` (see `architecture.md` §3.9) |
+| `hap-recovery-ready-7.24.7.rsc` | 7.24.7 | recovery-ready baseline | after I9 (2026-12-05): `ether1` added to `bridge` (comment `Uplink to hex`) and removed from the `WAN` list; uplink now `hex ether3 ↔ hap ether1` (see `architecture.md` §3.9) |
+| `hap-vlan-ready-7.24.7.rsc` | 7.24.7 | **current baseline** | after I12 (2026-12-05): VLAN filtering; trunk `ether1` (60, 99), Lab access ports and radios (PVID 60), Management virtual AP `wlan-mgmt` (PVID 99); Lab DHCP (`10.69.60.2`), Management `10.69.99.2`; SSID `Homelab` → `Lab`, visible `Management`; VLAN input firewall; `available-from`, MAC and neighbor restrictions; bootstrap addressing removed (see `architecture.md` §3.10, `vlan-migration.md`) |
 
 ## hex
 
@@ -26,7 +27,8 @@ the same base names exist only locally.
 | `hex-baseline.rsc` | 7.24.7 | after update | isolation rule and IPv6 settings present |
 | `hex-baseline-7.24.7.rsc` | 7.24.7 | pre-hardening baseline | identical to `hex-baseline.rsc` apart from export time |
 | `hex-hardened-7.24.7.rsc` | 7.24.7 | hardened baseline | after hardening I1–I7 (2026-12-03): FTP, Telnet, HTTP, API, API-SSL and reverse-proxy disabled; SSH `password-authentication=no`, `strong-crypto=yes`; bandwidth server and automatic SMB/media sharing disabled (see `architecture.md` §3.8) |
-| `hex-recovery-ready-7.24.7.rsc` | 7.24.7 | **current baseline** | after I10 (2026-12-05): static DHCP lease `192.168.88.254` for `infra_node` (client identifier and MAC redacted); I11 recovery SSH key not visible in exports (see `architecture.md` §3.9) |
+| `hex-recovery-ready-7.24.7.rsc` | 7.24.7 | recovery-ready baseline | after I10 (2026-12-05): static DHCP lease `192.168.88.254` for `infra_node` (client identifier and MAC redacted); I11 recovery SSH key not visible in exports (see `architecture.md` §3.9) |
+| `hex-vlan-ready-7.24.7.rsc` | 7.24.7 | **current baseline** | after I12 (2026-12-05): VLAN filtering; eight VLAN interfaces (VLANs 10, 20, 30, 40, 50, 60, 70, 99) with gateways `.1`; seven DHCP servers (VLANs 10, 20, 30, 40, 50, 70, 99; none for Lab VLAN 60, served by `hap`); VLAN firewall chains with default deny and upstream block; `available-from`, MAC and neighbor restrictions; bootstrap addressing, DHCP, lease and isolation rule removed; `router.lan` static DNS entry still present (see `architecture.md` §3.10, `vlan-migration.md`) |
 
 ## Operational lessons
 

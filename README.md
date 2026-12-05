@@ -7,9 +7,10 @@ engineering practices: managed networking, VLAN segmentation, default-deny firew
 centralized DNS filtering, monitoring, documented recovery, and isolated environments for
 experiments.
 
-> **Status:** bootstrap. The current network is a temporary setup behind the existing home
-> router. VLANs, default-deny policies and management isolation are **not implemented yet**;
-> the target architecture is approved, not deployed.
+> **Status:** VLAN segmentation partly implemented (`wroclaw_01`, 2026-12-05). VLANs,
+> default-deny firewall policies and management isolation run on the MikroTik devices, still
+> behind the existing home router; the Xiaomi access points, the direct WAN connection and the
+> infrastructure services are not deployed yet, and several acceptance tests are open.
 > Nothing in this repository should be read as a description of a hardened environment unless
 > it explicitly says so.
 
@@ -33,7 +34,7 @@ site never affects another.
 
 | Site | Location | Status |
 |---|---|---|
-| [`wroclaw_01`](sites/wroclaw_01/README.md) | Wroclaw, Poland | bootstrap |
+| [`wroclaw_01`](sites/wroclaw_01/README.md) | Wroclaw, Poland | VLAN segmentation (partial) |
 
 ## Repository layout
 

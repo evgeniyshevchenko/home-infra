@@ -1,8 +1,9 @@
 # wroclaw_01 — Infrastructure Node (`infra_node`): provisioning and hardware acceptance
 
 Record of the provisioning and hardware acceptance of the Lenovo ThinkCentre M715q
-(`infra_node`) on 2026-12-04 (§1–§9) and of its baseline hardening and bootstrap network
-connection on 2026-12-05 (§10, §11). Target role and network placement: `target-architecture.md`
+(`infra_node`) on 2026-12-04 (§1–§9), of its baseline hardening and bootstrap network
+connection on 2026-12-05 (§10, §11), and of its migration to Infrastructure VLAN 50 on
+2026-12-05 (§12). Target role and network placement: `target-architecture.md`
 (§6, §9, §10); inventory summary: `../inventory.yaml`; open tasks: `../TODO.md` ("Servers").
 
 Categories used below:
@@ -95,7 +96,7 @@ longer planned for this node).
 | Item | Value |
 |---|---|
 | Distribution | Ubuntu Server 24.04.4 LTS, minimized installation; upgraded to 24.04.5 LTS on 2026-12-05 (§10) |
-| Kernel | 6.8.0-151-generic at acceptance; the version after the 2026-12-05 upgrade was not recorded |
+| Kernel | 6.8.0-151-generic (at acceptance, and reported again after the VLAN migration, 2026-12-05) |
 | Hostname | `infra` (inventory identifier `infra_node`) |
 | Administrative user | `evg` |
 | Boot mode | UEFI |
@@ -114,11 +115,13 @@ first access (value not recorded). At installation, password authentication was 
 enabled; since 2026-12-05 SSH accepts public keys only (§10).
 
 **Target DNS name:** `infra.wroclaw-01.home.arpa` (target configuration,
-`target-architecture.md` §12; not a deployed DNS record).
+`target-architecture.md` §12; not a deployed DNS record). Primary address `10.69.50.11`
+(AD-24; implemented 2026-12-05, §12).
 
 ## 5. Temporary connectivity at acceptance (observed, 2026-12-04)
 
-Superseded on 2026-12-05 by the bootstrap connection in §11.
+Superseded on 2026-12-05 by the bootstrap connection in §11 and then by the VLAN 50
+connection in §12.
 
 
 - Interface `enp2s0f0`, connected directly to the existing Xiaomi production (Home) network.
@@ -283,6 +286,7 @@ A normal reboot completed successfully after all load tests.
 | Keep the Lenovo M715q as `infra_node` | approved |
 | Ubuntu Server 24.04 LTS as the final OS; Debian no longer planned | approved |
 | Target FQDN `infra.wroclaw-01.home.arpa` (hostname `infra`) | approved, not deployed |
+| Static address `10.69.50.11/24` on Infrastructure VLAN 50 (AD-24, 2026-12-05) | approved, implemented |
 | No disk encryption (unattended boot) | approved |
 | Secure Boot stays disabled; compatibility investigation | deferred |
 | BIOS update | deferred (separate maintenance review) |
@@ -296,13 +300,15 @@ A normal reboot completed successfully after all load tests.
 
 Open tasks are tracked in `../TODO.md` ("Servers" and U1): Gigabit Ethernet and throughput
 tests (deferred), reboot and kernel-update handling, BIOS review, SMART monitoring over time,
-power consumption measurement, the host firewall and SSH aliases for the VLAN migration, and
-the remaining recovery items (`recovery.md`).
+power consumption measurement, the UFW routed-policy discrepancy (§12), and the remaining
+recovery items (`recovery.md`).
 
 ## 10. Baseline hardening (2026-12-05)
 
 Changes made by the owner on `infra_node` (owner-reported; command output not supplied unless
-stated). This is the host baseline for the bootstrap network, not the target configuration.
+stated). This was the host baseline for the bootstrap network. The UFW SSH rule and the
+Netplan addressing below were replaced during the VLAN migration (§12); the other items still
+apply.
 
 **Operating system and maintenance**
 
@@ -329,7 +335,7 @@ stated). This is the host baseline for the bootstrap network, not the target con
 - Client alias `infra` on the admin MacBook, tested. Key contents, file paths and fingerprints
   are not recorded.
 
-**Host firewall (UFW)**
+**Host firewall (UFW)** — bootstrap state, superseded by §12
 
 - Enabled; default policy: deny incoming, allow outgoing, deny routed (forwarding).
 - Only allowance: SSH, TCP 22, from `192.168.88.0/24` (the bootstrap LAN, which includes all
@@ -339,7 +345,7 @@ stated). This is the host baseline for the bootstrap network, not the target con
   must be revised together with the target addressing (`../TODO.md`). The local console stays
   available if SSH is blocked.
 
-**Network configuration**
+**Network configuration** — bootstrap state, superseded by §12
 
 Netplan (as supplied by the owner):
 
@@ -364,16 +370,34 @@ Verified after reboot (owner-reported): the Netplan settings apply; IPv6 stays e
 loopback and link-local communication only; no IPv6 ULA address and no default IPv6 route
 were observed; IPv4 and IPv6 forwarding are disabled.
 
-## 11. Bootstrap network connection (2026-12-05)
+## 11. Bootstrap network connection (2026-12-05) — superseded by §12
 
 - Connected to `hex` `ether4` on the flat bootstrap LAN (no VLANs). Link speed not validated
   (§7.8).
-- Address `192.168.88.254/24` from a static DHCP reservation on `hex` (`architecture.md` §3.6
+- Address `192.168.88.254/24` (until the VLAN migration) from a static DHCP reservation on `hex` (`architecture.md` §3.6
   I10); default gateway and DNS `192.168.88.1`.
-- Target placement unchanged: Infrastructure VLAN 50, `10.69.50.11` (proposed, not final;
-  U11); FQDN `infra.wroclaw-01.home.arpa` (target, not deployed).
 - Connectivity results (SSH from the MacBook, HTTPS to `archive.ubuntu.com`, ICMP to `hex`,
   `hap` and the Xiaomi gateway): `architecture.md` §3.9. The blocked ICMP to `192.168.31.1` is
   a limited isolation check, not a comprehensive one.
 - Recovery Workstation preparation (local console, recovery SSH key, aliases `hex` and
   `hap`): `recovery.md`, readiness **partial** (U1 open).
+
+## 12. VLAN 50 connection (2026-12-05)
+
+Migrated with the VLAN segmentation (`architecture.md` §3.6 I12; full record including the
+Netplan file and the migration procedure: `vlan-migration.md` §10). Owner-reported.
+
+- `hex` `ether4`, untagged access VLAN 50; static `10.69.50.11/24`, gateway and DNS
+  `10.69.50.1`, `dhcp4: false`, `accept-ra: false` (`/etc/netplan/50-cloud-init.yaml`; the
+  bootstrap version is kept locally as `/root/50-cloud-init.yaml.bootstrap`).
+- UFW: active; default deny incoming, allow outgoing; SSH only from `10.69.99.0/24`; the
+  bootstrap SSH allowance was removed. The final status reported routed firewalling as
+  **disabled**, whereas §10 recorded "deny routed". This discrepancy is open (`../TODO.md`);
+  it is not equated with enabled IP forwarding, and no security regression is claimed.
+- Final observations: IPv4 static configuration confirmed; only link-local IPv6 on Ethernet;
+  Wi-Fi interface down; DNS through `10.69.50.1`; clock synchronized; no failed systemd
+  units; point-in-time resources in `vlan-migration.md` §14.
+- SSH: from the Management VLAN to `infra_node` (TCP 22 and ICMP are the only inter-VLAN
+  permissions toward it); from `infra_node` to `hex` (`10.69.50.1`) as recovery path. The old
+  `hap` alias on `infra_node` is not migrated, and `hap` cannot be administered from VLAN 50.
+- Link speed on `ether4` still not validated (§7.8).

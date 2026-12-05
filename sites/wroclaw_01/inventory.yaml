@@ -6,15 +6,16 @@
 #                reported   - stated by the owner or seller, not independently verified
 #                unverified - must be checked
 # role:          current deployed role
-# target:        approved target configuration, NOT implemented
-#                (docs/target-architecture.md); values marked "proposed" are not final
+# target:        approved target configuration (docs/target-architecture.md); partly
+#                implemented since 2026-12-05 (see the comments per device and
+#                docs/vlan-migration.md); values marked "proposed" are not final
 #
 # No credentials, serial numbers, software IDs or MAC addresses in this file.
 
 site:
   id: wroclaw_01
   network_site_id: 69  # approved 2026-12-03, see /docs/addressing.md
-  site_network: 10.69.0.0/16  # approved target, not implemented
+  site_network: 10.69.0.0/16  # approved; implemented on hex and hap 2026-12-05 (I12)
   dns_site_label: wroclaw-01   # <hostname>.wroclaw-01.home.arpa, approved target
   location: Wroclaw, Poland
   description: Multi-floor house, ~180 m2, basement and workshop, Ethernet between floors.
@@ -36,7 +37,9 @@ devices:
       role: WAN connectivity in bridge mode to hex ether1
 
   hex:
-    role: "Central router (bootstrap stage: behind xiaomi_01 via NAT)"
+    role: >-
+      Central router and firewall for VLANs 10-99 (VLAN filtering, DHCP except Lab, default-deny
+      firewall; 2026-12-05, I12); still behind xiaomi_01 via NAT (double NAT) until the ZTE cutover
     status: available
     model: MikroTik hEX refresh E50UG
     specs:
@@ -60,11 +63,14 @@ devices:
     target:
       status: approved
       role: Central router and firewall (inter-VLAN routing, WAN, NAT, DHCP except Lab)
-      management_ip: 10.69.99.1
+      management_ip: 10.69.99.1  # implemented 2026-12-05; direct ZTE WAN not yet
       dns_name: hex.wroclaw-01.home.arpa
 
   hap:
-    role: Laboratory wireless access point (Layer 2 bridged AP, IPv4/IPv6 forwarding disabled; uplink ether1 to hex ether3, bridge member since 2026-12-05)
+    role: >-
+      Laboratory wireless access point with VLAN filtering (Lab VLAN 60 with autonomous DHCP,
+      Management virtual AP on VLAN 99; IPv4/IPv6 forwarding disabled; trunk ether1 to hex
+      ether3; 2026-12-05, I12)
     status: available
     model: MikroTik hAP ac lite TC RB952Ui-5ac2nD-TC
     specs:
@@ -90,7 +96,7 @@ devices:
     snapshots: network/hap/observed/
     target:
       status: approved
-      role: Laboratory AP (Lab SSID 2.4/5 GHz, hidden Management SSID 2.4 GHz, DHCP for VLAN 60 only)
+      role: Laboratory AP (Lab SSID 2.4/5 GHz, visible Management SSID 2.4 GHz, DHCP for VLAN 60 only)  # implemented 2026-12-05 (AD-23)
       management_ip: 10.69.99.2
       lab_dhcp_server_ip: 10.69.60.2
       dns_name: hap.wroclaw-01.home.arpa
@@ -106,7 +112,7 @@ devices:
       firmware: reported
     target:
       status: approved
-      role: Managed Layer 2 AP on OpenWrt (trunk to hex ether2; incl. hidden Management SSID 5 GHz)
+      role: Managed Layer 2 AP on OpenWrt (trunk to hex ether2; incl. Management SSID 5 GHz, visible per AD-23)
       firmware: OpenWrt  # not installed; device support not verified
       management_ip: 10.69.99.3
 
@@ -121,7 +127,7 @@ devices:
       firmware: reported
     target:
       status: approved
-      role: Managed Layer 2 AP on OpenWrt (trunk via xiaomi_01, inter-floor link; incl. hidden Management SSID 5 GHz)
+      role: Managed Layer 2 AP on OpenWrt (trunk via xiaomi_01, inter-floor link; incl. Management SSID 5 GHz, visible per AD-23)
       firmware: OpenWrt  # not installed; device support not verified
       management_ip: 10.69.99.4
 
@@ -129,8 +135,8 @@ devices:
     role: >-
       Infrastructure node, provisioned with Ubuntu Server; hardware accepted with observations
       (2026-12-04) and baseline-hardened (2026-12-05, docs/infra-node.md); no infrastructure
-      applications deployed; on the flat bootstrap LAN via hex ether4, 192.168.88.254 (DHCP
-      reservation, not the target address); Recovery Workstation readiness partial (U1)
+      applications deployed; on Infrastructure VLAN 50 via hex ether4, static 10.69.50.11/24
+      (2026-12-05, I12); Recovery Workstation readiness partial (U1)
     status: available
     model: Lenovo ThinkCentre M715q Tiny
     model_identifier: 10RAS00C00
@@ -139,7 +145,7 @@ devices:
     hostname: infra
     software:
       os: Ubuntu Server 24.04.5 LTS (minimized)  # final OS choice (owner, 2026-12-04); upgraded 2026-12-05
-      kernel: 6.8.0-151-generic  # at acceptance (2026-12-04); not recorded after the upgrade
+      kernel: 6.8.0-151-generic  # reported 2026-12-05 after the upgrade (same as at acceptance)
       bios: M11KT39A (2017-09-18)
     specs:
       cpu: AMD PRO A10-9700E, 4 integer cores (Excavator), AMD-V, 800-3000 MHz
@@ -172,9 +178,9 @@ devices:
         Infrastructure Node on VLAN 50 (hex ether4): infrastructure services, monitoring,
         centralized logging, AdGuard Home; local Recovery Workstation for network
         infrastructure administration with a directly connected monitor and keyboard,
-        connected through hex ether4 (no dedicated recovery port); recovery access policy,
-        procedure and validation unresolved (U1)
-      primary_ip: 10.69.50.11  # proposed, not final
+        connected through hex ether4 (no dedicated recovery port); hex recovery exception
+        implemented, recovery validation partial (U1)
+      primary_ip: 10.69.50.11  # approved (AD-24); implemented 2026-12-05
       dns_name: infra.wroclaw-01.home.arpa  # target, not deployed
 
   compute_node:
@@ -188,7 +194,7 @@ devices:
       cpu: Intel Core i5-7400T, 4 cores / 4 threads, 35 W CPU TDP
       ram: 16 GB
       storage: 256 GB NVMe SSD
-    connection: hex ether5 (2026-12-05); provisioning not started
+    connection: hex ether5 (2026-12-05; access VLAN 70 since the VLAN migration); provisioning not started
     verification:
       model: reported
       specs: reported
@@ -199,7 +205,7 @@ devices:
       role: >-
         Compute Node on VLAN 70 (hex ether5), non-critical: local AI workloads,
         experimental services and compute-intensive tasks
-      primary_ip: 10.69.70.11  # proposed, not final
+      primary_ip: 10.69.70.11  # approved (AD-24); not provisioned
 
 planned_hardware:  # not purchased; do not assume availability
   - managed Ethernet switch (deferred until required)
