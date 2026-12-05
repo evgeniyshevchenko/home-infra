@@ -27,13 +27,14 @@ autonomous Lab, hidden Management Wi-Fi, DNS) is approved but **not implemented*
 
 ## Configuration snapshots
 
-Authoritative current baselines (observed state after hardening I1–I8, not deployment
+Authoritative current baselines (observed state after I1–I11, 2026-12-05, not deployment
 scripts):
 
-- `network/hex/observed/hex-hardened-7.24.7.rsc`
-- `network/hap/observed/hap-hardened-7.24.7.rsc`
+- `network/hex/observed/hex-recovery-ready-7.24.7.rsc`
+- `network/hap/observed/hap-recovery-ready-7.24.7.rsc`
 
-All other snapshots are historical; `*-baseline-7.24.7.rsc` is the pre-hardening baseline.
+All other snapshots are historical; `*-hardened-7.24.7.rsc` is the previous baseline (after
+I1–I8) and `*-baseline-7.24.7.rsc` the pre-hardening baseline.
 Text exports do not contain users, passwords or SSH keys (see `docs/architecture.md` §3.8).
 Raw exports and binary backups exist only locally in `network/<device>/` and are excluded
 from Git.

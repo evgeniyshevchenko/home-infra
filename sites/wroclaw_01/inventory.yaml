@@ -64,7 +64,7 @@ devices:
       dns_name: hex.wroclaw-01.home.arpa
 
   hap:
-    role: Laboratory wireless access point (Layer 2 bridged AP, IPv4/IPv6 forwarding disabled)
+    role: Laboratory wireless access point (Layer 2 bridged AP, IPv4/IPv6 forwarding disabled; uplink ether1 to hex ether3, bridge member since 2026-12-05)
     status: available
     model: MikroTik hAP ac lite TC RB952Ui-5ac2nD-TC
     specs:
@@ -128,8 +128,9 @@ devices:
   infra_node:
     role: >-
       Infrastructure node, provisioned with Ubuntu Server; hardware accepted with observations
-      (2026-12-04, docs/infra-node.md); no infrastructure applications deployed; temporarily
-      on the Xiaomi Home network via DHCP (not the target address)
+      (2026-12-04) and baseline-hardened (2026-12-05, docs/infra-node.md); no infrastructure
+      applications deployed; on the flat bootstrap LAN via hex ether4, 192.168.88.254 (DHCP
+      reservation, not the target address); Recovery Workstation readiness partial (U1)
     status: available
     model: Lenovo ThinkCentre M715q Tiny
     model_identifier: 10RAS00C00
@@ -137,8 +138,8 @@ devices:
     operating_mode: 24/7
     hostname: infra
     software:
-      os: Ubuntu Server 24.04.4 LTS (minimized)  # final OS choice (owner, 2026-12-04)
-      kernel: 6.8.0-151-generic
+      os: Ubuntu Server 24.04.5 LTS (minimized)  # final OS choice (owner, 2026-12-04); upgraded 2026-12-05
+      kernel: 6.8.0-151-generic  # at acceptance (2026-12-04); not recorded after the upgrade
       bios: M11KT39A (2017-09-18)
     specs:
       cpu: AMD PRO A10-9700E, 4 integer cores (Excavator), AMD-V, 800-3000 MHz
@@ -158,12 +159,12 @@ devices:
       ram: verified
       storage: verified
       ethernet: verified                   # adapter detected; operation at 100 Mbps only
-      gigabit_ethernet: unverified         # 100 Mbps downshift; retest with Cat 6A cables
+      gigabit_ethernet: unverified         # deferred until final placement with short patch cables
       wifi: verified                       # adapter detected; not used
       bluetooth: unverified
       extra_m2_slot: unverified
       max_ram: unverified
-      power_on_after_power_loss: unverified  # BIOS set to Power On; practical test pending
+      power_on_after_power_loss: verified  # owner test 2026-12-05 (graceful shutdown, power removed)
       purchase_price: reported
     target:
       status: approved
@@ -187,10 +188,12 @@ devices:
       cpu: Intel Core i5-7400T, 4 cores / 4 threads, 35 W CPU TDP
       ram: 16 GB
       storage: 256 GB NVMe SSD
+    connection: hex ether5 (2026-12-05); provisioning not started
     verification:
       model: reported
       specs: reported
       purchase_price: reported
+      link_speed: unverified  # 10 Mbps at the first observation (2026-12-05); operational speed not checked
     target:
       status: approved
       role: >-

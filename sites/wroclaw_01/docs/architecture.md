@@ -2,30 +2,49 @@
 
 Sources: owner-reported context, the sanitized pre-hardening baselines
 `network/{hex,hap}/observed/*-baseline-7.24.7.rsc` (exported 2026-12-03), owner-run read-only
-diagnostics (§3.4), changes I1–I8 (§3.6) and the hardened baselines
-`network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8).
+diagnostics (§3.4), changes I1–I11 (§3.6), the hardened baselines
+`network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8) and the
+recovery-ready baselines `network/{hex,hap}/observed/*-recovery-ready-7.24.7.rsc` (exported
+2026-12-05, §3.9).
 Labels: **verified** (seen in exports), **reported** (owner), **proposal** (not approved).
 
-Sections 1 and 3.1 describe the pre-hardening baselines; changes since then are recorded in
-§3.6, and the current observed baseline is in §3.8.
+Sections 1 and 3.1 describe the pre-hardening baselines, updated where noted; changes since
+then are recorded in §3.6, and the current observed baseline is in §3.9.
 
 ## 1. Current architecture (bootstrap)
 
 Temporary. The existing Xiaomi network serves the household; the MikroTik lab runs behind it.
+It is still a **flat bootstrap network** (`192.168.88.0/24`), not the approved VLAN target
+(`target-architecture.md`).
 
-> **Temporary condition (2026-12-04, owner-reported):** the `hex` WAN uplink (`ether1` to
-> `xiaomi_01`) is disconnected because of a shortage of patch cables; Homelab has no internet
-> access until it is reconnected. The diagram shows the normal bootstrap topology.
+Physical topology as of 2026-12-05 (owner-reported; link speeds as observed by the owner).
+The 2026-12-04 temporary disconnection of the `hex` WAN uplink is resolved.
 
 ```mermaid
 flowchart TD
     internet((Internet / 5G)) --- zte[ZTE MC889<br/>roof modem]
     zte --- x1[xiaomi_01<br/>home router<br/>192.168.31.0/24]
     x1 -.- x2[xiaomi_02<br/>wired AP]
-    x1 --- |"ether1, DHCP client<br/>(e.g. 192.168.31.49, dynamic)"| hex[hex<br/>192.168.88.1/24<br/>DHCP, DNS, NAT]
-    hex --- |"ether2 &lt;-&gt; ether2<br/>100 Mbps full duplex"| hap[hap<br/>192.168.88.2/24<br/>bridged AP]
+    x1 --- |"LAN → ether1, DHCP client<br/>1 Gbps full duplex"| hex[hex<br/>192.168.88.1/24<br/>DHCP, DNS, NAT]
+    hex --- |"ether3 &lt;-&gt; hap ether1<br/>100 Mbps full duplex"| hap[hap<br/>192.168.88.2/24<br/>bridged AP]
+    hex --- |"ether4<br/>speed not validated"| infra[infra_node<br/>192.168.88.254<br/>DHCP reservation]
+    hex --- |"ether5<br/>10 Mbps at first observation"| compute[compute_node<br/>not provisioned]
     hap -.- clients[Homelab Wi-Fi clients<br/>192.168.88.10-254]
 ```
+
+| `hex` port | Connected to (2026-12-05) | Observed link |
+|---|---|---|
+| `ether1` | `xiaomi_01` LAN (WAN, DHCP client) | 1 Gbps, full duplex |
+| `ether2` | unused; reserved for the future Xiaomi VLAN trunk (target) | — |
+| `ether3` | `hap` `ether1` | 100 Mbps, full duplex (expected: `hap` has Fast Ethernet) |
+| `ether4` | `infra_node` | validation deferred (long temporary cable) |
+| `ether5` | `compute_node` (provisioning not started) | 10 Mbps at the first observation; operational speed unverified |
+
+The port allocation matches the approved target allocation (`target-architecture.md` §6),
+but no VLAN configuration exists. On `hex`, only `ether2`–`ether5` are untagged members of the
+flat bootstrap bridge; `ether1` is a separate WAN interface (list `WAN`, DHCP client) and not a
+bridge member. On `hap`, all five Ethernet ports (incl. the uplink `ether1`), `wlan1` and
+`wlan2` belong to its bridge.
 
 ### hex (verified unless noted)
 
@@ -45,10 +64,16 @@ flowchart TD
   `192.168.88.0/24` (`bridge`). Consistent with the bootstrap architecture.
 - Not visible in exports: NTP sync status (reported as synchronized). Services, users,
   RouterBOOT and disks: see §3.4.
+- Since I10 (§3.6, verified in export): static DHCP lease `192.168.88.254` for `infra_node`
+  (inside the dynamic pool range `.10–.254`; see §3.9). Isolation rule and disabled FastTrack
+  unchanged.
 
 ### hap (verified unless noted)
 
 - `ether2`–`ether5`, `wlan1`, `wlan2` in `bridge` (list `LAN`); `ether1` unused (list `WAN`).
+  Since I9 (§3.6, verified in export): `ether1` is the uplink to `hex` `ether3` and a bridge
+  member (comment `Uplink to hex`); it is no longer in the `WAN` list, which is now empty.
+  All five Ethernet ports, `wlan1` and `wlan2` are in `bridge`. VLAN filtering is not enabled.
 - `bridge` 192.168.88.2/24, default route and DNS server `192.168.88.1`.
 - Baseline export: DHCP server and DHCP client disabled; masquerade disabled; remote DNS
   requests not enabled.
@@ -311,10 +336,10 @@ Rollback (restores the previous service state):
 | Initial verification (failed) | Key-only checks `ssh -o PreferredAuthentications=publickey -o BatchMode=yes hex` (and `hap`) returned `Permission denied (publickey,password).` on both devices; `/user ssh-keys print` returned an empty list on both. |
 | Root cause | The key pair and client aliases existed on the MacBook, but the public key had not been imported into RouterOS. The earlier successful `ssh hex` / `ssh hap` sessions used password authentication. |
 | Remediation | The public key file `home_infra_wroclaw_01.pub` was uploaded to both routers with WinBox and imported for `netadmin`: `/user ssh-keys import public-key-file=home_infra_wroclaw_01.pub user=netadmin`. The temporary uploaded file was scheduled for removal after verification with `/file remove [find where name="home_infra_wroclaw_01.pub"]`; removal later verified: `/file print where name~"home_infra_wroclaw_01"` returned empty results on both devices. |
-| Verification | Key-only checks repeated after the import and succeeded on both devices (owner-confirmed). `/user ssh-keys print` device output (supplied later) shows on each device exactly one public key: user `netadmin`, type Ed25519, 256 bits, comment `home-infra-wroclaw-01`; the fingerprints match between the devices. **Key inventory verified through device output.** Key contents and fingerprints are not recorded. |
+| Verification | Key-only checks repeated after the import and succeeded on both devices (owner-confirmed). `/user ssh-keys print` device output (supplied later) shows on each device exactly one public key (at the time; two keys since I11): user `netadmin`, type Ed25519, 256 bits, comment `home-infra-wroclaw-01`; the fingerprints match between the devices. **Key inventory verified through device output.** Key contents and fingerprints are not recorded. |
 | Not verified | SSH authentication logs have not been supplied. Passphrase protection of the key and macOS Keychain integration have not been independently verified. At the time, the RouterOS SSH password-authentication setting had not been captured (the server offered `password` during the failed checks). Follow-up: `/ip ssh print` before I7 showed `password-authentication: yes-if-no-key`, so password login was already blocked for `netadmin` once its key was imported; I7 then disabled SSH password authentication entirely. |
 | Unchanged | No change to SSH password-authentication settings at the time (changed later by I7). No source-address, MAC-level or VLAN changes. |
-| Rollback | From an authenticated WinBox session: `/user ssh-keys remove [find where user=netadmin]`. This removes **all** public keys of `netadmin`; whether SSH password login then works depends on the configured SSH authentication policy. |
+| Rollback | From an authenticated WinBox session: `/user ssh-keys remove [find where user=netadmin]`. This removes **all** public keys of `netadmin`; whether SSH password login then works depends on the configured SSH authentication policy. **Superseded since I11:** `netadmin` now has two keys (administration and recovery), so this command would remove both SSH administration paths. Do not use it; revoke keys individually as described in I11. |
 | Status | Completed. Key inventory and removal of the temporary key file verified through device output; key-only authentication confirmed by the owner (see also I7). |
 
 Client configuration reference (owner's MacBook, not managed by this repository; update
@@ -419,6 +444,99 @@ rule, IPv4 forwarding and ICMP redirects. After such a restore, SSH key login wi
 have to be reapplied. New `*-hardened-7.24.7` exports and backups were collected after I8
 (§3.8). Existing observed snapshots are not modified.
 
+#### I9 — `hap` uplink moved to `ether1` (bridge member)
+
+| | |
+|---|---|
+| Date | 2026-12-05 |
+| Devices | `hap`; physical recabling of the `hex`–`hap` link |
+| Approval | Owner decision; executed manually by the owner using Safe Mode. |
+| Change | `ether1` added to the existing `bridge`; `ether1` removed from the `WAN` interface list. Physical link moved to `hex` `ether3` ↔ `hap` `ether1` (previously `ether2` ↔ `ether2`). Commands below. |
+| Export evidence | `hap-recovery-ready-7.24.7.rsc`: `/interface bridge port add bridge=bridge comment="Uplink to hex" interface=ether1`; no `ether1` entry in `/interface list member` (the `WAN` list exists but has no members). All five Ethernet ports, `wlan1` and `wlan2` are bridge members. **Verified in export.** |
+| Configuration verification | Device output supplied by the owner confirmed `ether1` as a member of `bridge` and no longer a member of the `WAN` interface list. **Verified through device output** (and in export). |
+| Connectivity verification | Wi-Fi and SSH connectivity to `hap` after reconnection (owner-confirmed). Link `hex` → `hap`: 100 Mbps full duplex (owner-observed; expected Fast Ethernet limitation). |
+| Unchanged | VLAN filtering disabled; no DHCP server or client, NAT or IPv4 forwarding on `hap` (I8); management IP, gateway, DNS, wireless, services and SSH policy. |
+| Target note | In the target, `hap` `ether1` becomes the tagged trunk for VLANs 60 and 99 (`target-architecture.md` §6, roadmap step 3). **Not implemented.** |
+| Rollback | Not executed. Reverse change from a Safe Mode session: remove `ether1` from the bridge and re-add it to the `WAN` list, and move the uplink cable back to a remaining bridge port. |
+| Status | Completed; configuration verified through device output and in export, connectivity owner-confirmed. |
+
+Commands (on `hap`, executed in Safe Mode):
+
+```routeros
+/interface bridge port add bridge=bridge interface=ether1 comment="Uplink to hex"
+/interface list member remove [find where list=WAN and interface=ether1]
+```
+
+#### I10 — Static DHCP reservation for `infra_node` on `hex`
+
+| | |
+|---|---|
+| Date | 2026-12-05 |
+| Devices | `hex` |
+| Approval | Owner decision; executed manually by the owner. |
+| Change | The existing dynamic DHCP lease of `infra_node` (address `192.168.88.254`, DHCP server `defconf`) was converted into a static lease. Command below; the `host-name` selector matched the lease at execution time only and is not part of the exported static lease. |
+| Export evidence | `hex-recovery-ready-7.24.7.rsc`: `/ip dhcp-server lease add address=192.168.88.254 client-id=<REDACTED> mac-address=<REDACTED-MAC> server=defconf`. **Verified in export.** The client identifier and MAC address are redacted by the sanitizer and are not recorded in the repository. |
+| Verification | Device output supplied by the owner confirmed a static lease for `192.168.88.254` in state `bound`. **Verified through device output** (and in export). `infra_node` uses gateway and DNS `192.168.88.1` (owner-reported). |
+| Observation | `192.168.88.254` lies inside the dynamic pool `default-dhcp` (`.10–.254`). This is bootstrap-only; the target allocation (`/docs/addressing.md`) separates reservations (`.50–.99`) from the dynamic pool. |
+| Unchanged | Bootstrap isolation rule (`bridge → ether1` to `192.168.31.0/24` dropped); IPv4 and IPv6 FastTrack disabled; DHCP pool, network and DNS settings. |
+| Rollback | Not executed. Remove the static lease; `infra_node` then obtains a dynamic lease. |
+| Status | Completed; verified through device output and in export. |
+
+Command (on `hex`):
+
+```routeros
+/ip dhcp-server lease make-static [find where host-name="infra"]
+```
+
+#### I11 — Recovery SSH key for `netadmin` (U1 preparation)
+
+| | |
+|---|---|
+| Date | 2026-12-05 |
+| Devices | `hex`, `hap` |
+| Approval | Owner decision; executed manually by the owner. |
+| Key | Dedicated Ed25519 recovery key pair, generated on `infra_node`; the private key stays on `infra_node` and was not copied from the MacBook. Its public key was imported for the existing `netadmin` account on both devices. The MacBook administration key (I6) was kept. Key contents, file paths and fingerprints are not recorded. |
+| Cleanup | Temporary public key files removed from both routers and from the MacBook. |
+| Verification (device and command output) | Device output supplied by the owner shows two Ed25519 keys for `netadmin` on each router, with matching key inventories on `hex` and `hap`. Command output confirmed the permissions of the recovery key and the SSH client configuration on `infra_node`, ICMP connectivity from `infra_node` to both routers and TCP 8291 (WinBox port) reachability on both. **Verified through device and command output.** Key contents and fingerprints are not recorded. |
+| Verification (owner-confirmed) | SSH aliases `hex` and `hap` on `infra_node` work, both from a remote session and directly from the `infra_node` physical console; removal of the temporary public key files. |
+| Not independently verified | Passphrase protection of the recovery private key (owner-reported). Host keys were recorded in `infra_node`'s `known_hosts`; whether their fingerprints were compared with the fingerprints shown on the devices was not reported, so out-of-band host-key verification is not established. |
+| Scope | Bootstrap LAN only. No change to SSH policy (I7), services, WinBox, MAC server or firewall. It does **not** prove recovery after VLAN, bridge, DHCP or IP failures (U1 stays open). |
+| Rollback | Not executed. Revoke the recovery key individually (below). |
+| Status | Completed for the bootstrap network; key inventory verified through device output. |
+
+**Revoking one `netadmin` key without losing the other path** (documented only; not
+executed):
+
+1. Work on one device at a time. Before revoking, confirm that the key that stays works
+   key-only from its own client (the MacBook for the administration key, `infra_node` for the
+   recovery key), and keep a separate authenticated WinBox session open as a fallback. Select
+   the intended identity explicitly so that no other key from the SSH agent or configuration
+   is offered:
+
+   ```sh
+   ssh -o IdentitiesOnly=yes -i <private-key-file> -o PreferredAuthentications=publickey \
+       -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no netadmin@<device-ip>
+   ```
+
+   The keys are passphrase-protected: either enter the passphrase interactively, or load
+   exactly that key into the SSH agent first (`ssh-add <private-key-file>`, check with
+   `ssh-add -l`) and only then add `-o BatchMode=yes`. `BatchMode=yes` without the key loaded
+   in the agent fails even for a valid key, which is not evidence of revocation. `ssh -v`
+   shows which key was accepted.
+2. List the keys: `/user ssh-keys print detail`. Identify the key to revoke by the attributes
+   shown (e.g. comment or key information); do not rely on the order of entries.
+3. Remove only that entry: `/user ssh-keys remove <number>`, using the number from the print in
+   the same session (valid only at that moment, as in I8). A `[find where ...]` selector may be
+   used instead only after the attribute name and value have been checked on RouterOS 7.24.7.
+   **Never** use `remove [find where user=netadmin]`: it removes both keys.
+4. Verify: `/user ssh-keys print` shows exactly one key; a login with the revoked key fails
+   and a login with the remaining key succeeds, each tested with the explicit identity
+   selection of step 1 (`IdentitiesOnly=yes`, `-i`), so that a failure is not caused by a
+   missing agent passphrase and a success is not caused by the other key. Then repeat on the
+   other device.
+5. If the private key was compromised or lost, also remove it from the client device and
+   record the revocation as a new change record.
+
 ### 3.7 Verification activities (no configuration changes)
 
 #### TCP service reachability from the admin MacBook (R1), 2026-12-03
@@ -464,8 +582,8 @@ New exports and binary backups were collected by the owner after I1–I8:
 | `hex` | `network/hex/observed/hex-hardened-7.24.7.rsc` | `hex-hardened-7.24.7.rsc` (raw), `hex-hardened-7.24.7.backup` |
 | `hap` | `network/hap/observed/hap-hardened-7.24.7.rsc` | `hap-hardened-7.24.7.rsc` (raw), `hap-hardened-7.24.7.backup` |
 
-These snapshots are the current observed baseline; `*-baseline-7.24.7.rsc` is the
-pre-hardening baseline. The backups were created with encryption requested by the owner;
+These snapshots were the observed baseline until 2026-12-05 (superseded by §3.9);
+`*-baseline-7.24.7.rsc` is the pre-hardening baseline. The backups were created with encryption requested by the owner;
 encryption and recoverability have **not** been verified, and no restore has been tested.
 
 Export comparison with the pre-hardening baselines (sanitized files). Every difference matches
@@ -488,6 +606,46 @@ I1–I8; no unexpected differences were found.
 Export limits: RouterOS exports omit default values, users, passwords, SSH keys and runtime
 state, so they cannot replace device output for those items, and they are not sufficient on
 their own to recover credentials, users or SSH keys.
+
+### 3.9 Recovery-ready baseline (2026-12-05)
+
+New exports and binary backups were collected by the owner after I9–I11:
+
+| Device | Sanitized snapshot (tracked) | Local only (ignored) |
+|---|---|---|
+| `hex` | `network/hex/observed/hex-recovery-ready-7.24.7.rsc` | `hex-recovery-ready-7.24.7.rsc` (raw), `hex-recovery-ready-7.24.7.backup` |
+| `hap` | `network/hap/observed/hap-recovery-ready-7.24.7.rsc` | `hap-recovery-ready-7.24.7.rsc` (raw), `hap-recovery-ready-7.24.7.backup` |
+
+These snapshots are the **current observed baseline**. The backups were created with
+AES-SHA256 encryption requested by the owner; encryption effectiveness and recoverability have
+**not** been verified, and no restore has been tested (checksums: `recovery.md`).
+
+Export comparison with the hardened baselines (§3.8, sanitized files). Every difference
+matches I9 or I10; no unexpected differences were found.
+
+| Device | Differences | Change |
+|---|---|---|
+| `hex` | export timestamp; new `/ip dhcp-server lease` entry for `192.168.88.254` (client identifier and MAC redacted) | I10 |
+| `hap` | export timestamp; `ether1` added to `bridge` (comment `Uplink to hex`); `ether1` removed from the `WAN` list | I9 |
+
+Everything else is identical, including the bootstrap isolation rule, disabled FastTrack
+rules, services, SSH policy, NTP, IPv6 settings and wireless. I11 (SSH keys) is not visible in
+text exports.
+
+Connectivity from `infra_node` (owner-supplied results, 2026-12-05; the ICMP results to `hex`
+and `hap` were confirmed through command output, the other results are owner-reported):
+
+| Test | Result |
+|---|---|
+| SSH from the admin MacBook (Homelab) to `infra_node` | succeeded |
+| HTTPS from `infra_node` to `archive.ubuntu.com` | HTTP 200 |
+| ICMP `infra_node` → `hex` | 0% loss, mean RTT 0.337 ms |
+| ICMP `infra_node` → `hap` | 0% loss, mean RTT 0.598 ms |
+| ICMP `infra_node` → Xiaomi gateway `192.168.31.1` | blocked; the bootstrap isolation rule counted 3 dropped packets (252 bytes) |
+
+This is a **limited** check that the bootstrap isolation rule still applies to `infra_node`;
+it is not a comprehensive isolation validation (other protocols, IPv6 and other segments
+were not tested).
 
 ## 4. Architectural decisions
 

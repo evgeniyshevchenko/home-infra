@@ -10,8 +10,9 @@ Every use requires owner approval and must follow the change workflow in `/READM
 - Losing Homelab Wi-Fi (e.g. a wireless or bridge change on `hap`) removes the normal path to
   both devices.
 - Lenovo mini PCs (`infra_node`, `compute_node`) have Ethernet and can serve as a wired
-  maintenance station or Netinstall host. `infra_node` is provisioned but not yet connected
-  to `hex` `ether4`; its recovery access path is not prepared or validated (U1).
+  maintenance station or Netinstall host. Since 2026-12-05 `infra_node` is connected to
+  `hex` `ether4` on the flat bootstrap LAN (`192.168.88.254`, DHCP reservation) and has a
+  local monitor and keyboard; its recovery readiness is **partial** (see below, U1).
 
 ## Target management and recovery (approved, not implemented)
 
@@ -46,28 +47,78 @@ The exact recovery access policy, the procedure and its practical validation are
 before VLAN filtering or restrictive management rules (incl. H6, H7) are enabled. The
 procedures below describe the current bootstrap network.
 
+## Recovery Workstation readiness (bootstrap, 2026-12-05) — partial
+
+Completed preparation on the flat bootstrap network (change record: `architecture.md` §3.6
+I11). Evidence per item: **output** = confirmed through device or command output supplied by
+the owner; **owner** = owner-confirmed, output not supplied.
+
+- Local monitor and keyboard access to `infra_node`; local login and `sudo` work (owner).
+- Dedicated Ed25519 recovery SSH key generated on `infra_node` (not copied from the MacBook),
+  imported for `netadmin` on `hex` and `hap`; the MacBook administration key is kept. Each
+  router lists two Ed25519 keys for `netadmin`, with matching key inventories (output).
+  Temporary public key files were removed from both routers and the MacBook (owner).
+- SSH aliases `hex` and `hap` on `infra_node`, tested from a remote session and directly from
+  the physical console; alias `infra` on the MacBook tested (owner).
+- ICMP connectivity from `infra_node` to both routers and TCP 8291 (WinBox port) reachability
+  on both (output; port reachability only, not a WinBox login).
+- Permissions of the recovery key and the SSH client configuration on `infra_node` (output).
+
+Evidence limits:
+
+- Passphrase protection of the recovery private key is owner-reported, not independently
+  verified.
+- Host keys of `hex` and `hap` are recorded in `infra_node`'s `known_hosts`. A comparison of
+  their fingerprints with the fingerprints displayed on the devices was not reported, so
+  out-of-band host-key verification is not established.
+- Successful SSH access on the flat bootstrap LAN does **not** prove that the recovery path
+  survives VLAN, bridge, DHCP or firewall configuration mistakes.
+
+Pending (U1 stays open):
+
+- Practical recovery after a VLAN configuration failure.
+- MAC-WinBox recovery from `infra_node`.
+- Recovery when IP connectivity or DHCP is unavailable.
+- Dedicated recovery access policy after VLAN segmentation (incl. the `infra_node` host
+  firewall, currently SSH from `192.168.88.0/24` only).
+- Backup strategy for the recovery key.
+- Restore test of a binary backup (Procedure D).
+
+The tasks are tracked in `../TODO.md` (U1 and "Servers"); the restore test is tracked in the
+root `/TODO.md` ("Backups"). This list only summarizes the readiness state.
+
+Key revocation: each `netadmin` key can be revoked individually without removing the other
+administration path; see the procedure after I11 in `architecture.md` §3.6. Never use
+`/user ssh-keys remove [find where user=netadmin]`.
+
 ## Recovery points
 
 Before any disruptive change: export plus binary backup on the device, copied off the device
-(see `/docs/backup-and-recovery.md`). Current recovery points: the `*-hardened-7.24.7` backups
-of both devices (2026-12-03, after hardening I1–I8; stored locally). **Restore has not been
-tested.** Encryption with a password was requested by the owner when they were created; it has
-not been independently verified (backup contents are never inspected). The older backups
+(see `/docs/backup-and-recovery.md`). Current recovery points: the `*-recovery-ready-7.24.7`
+backups of both devices (2026-12-05, after I1–I11; stored locally). **Restore has not been
+tested.** AES-SHA256 encryption was explicitly requested by the owner when they were created;
+it has not been independently verified (backup contents are never inspected). The previous
+`*-hardened-7.24.7` backups (2026-12-03) predate I9–I11: restoring them would revert the `hap`
+uplink change (I9) and the `infra_node` lease (I10) and would also remove the recovery SSH key
+(I11), assuming the backup restores user SSH keys (not verified). The older backups
 (`*-baseline-7.24.7` and earlier) are pre-hardening: restoring them would revert I1–I8
 (see `architecture.md` §3.6). All earlier binary backups of this site were created with a
 password (reported by the owner, 2026-12-03; not independently verified).
 
-Current recovery point checksums (files in `network/<device>/`, local only). Checksums verify
-file integrity only, not encryption or recoverability.
+Recovery point checksums (files in `network/<device>/`, local only). Checksums verify file
+integrity only, not encryption or recoverability.
 
 | File | Device | Collected | RouterOS | SHA-256 | Encryption requested | Encryption verified | Restore tested |
 |---|---|---|---|---|---|---|---|
 | `hex-hardened-7.24.7.backup` | `hex` | 2026-12-03 | 7.24.7 | `c993218a9056a10cee2b33e2e9abaa25a6d8b6c6200bce1bf9b71eb0e39ed37e` | AES-SHA256 | no | no |
 | `hap-hardened-7.24.7.backup` | `hap` | 2026-12-03 | 7.24.7 | `979622d39cb8b476e4eac6b78e5d6e8f974c5fe27f672e93bdc623e3ace00923` | AES-SHA256 | no | no |
+| `hex-recovery-ready-7.24.7.backup` (current) | `hex` | 2026-12-05 | 7.24.7 | `9de4516496810ce72ccce0090a52fca8815c621afe42150ec0a44fabae28c67e` | AES-SHA256 | no | no |
+| `hap-recovery-ready-7.24.7.backup` (current) | `hap` | 2026-12-05 | 7.24.7 | `a2a351e8b679bd15e99b371cd61b79f920e00b00d3fb9ff36eff3a0c634dfb50` | AES-SHA256 | no | no |
 
 Verify before use, from the repository root:
-`shasum -a 256 sites/wroclaw_01/network/{hex,hap}/*-hardened-7.24.7.backup`
-(or `shasum -a 256 network/{hex,hap}/*-hardened-7.24.7.backup` from `sites/wroclaw_01`).
+`shasum -a 256 sites/wroclaw_01/network/{hex,hap}/*-{hardened,recovery-ready}-7.24.7.backup`
+(or `shasum -a 256 network/{hex,hap}/*-{hardened,recovery-ready}-7.24.7.backup` from
+`sites/wroclaw_01`).
 
 ## Procedure A — RouterOS Safe Mode
 
@@ -112,7 +163,10 @@ source address specific.
 
 Connect a Lenovo mini PC to a free LAN port of `hex` (or to `hap`), obtain a DHCP lease or set
 a static address in `192.168.88.0/24`, and use WinBox/SSH or MAC-WinBox. Useful when Wi-Fi is
-unavailable. Not yet tested on this site.
+unavailable. Partially tested on this site (2026-12-05, bootstrap LAN): `infra_node` on `hex`
+`ether4` reached both devices by key-based SSH, including from its physical console, and
+reached TCP 8291 (WinBox port) on both. MAC-WinBox, a static-address fallback without DHCP
+and access after a configuration failure were **not** tested.
 
 ## Procedure D — Restore from binary backup
 

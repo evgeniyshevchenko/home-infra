@@ -14,7 +14,8 @@ the same base names exist only locally.
 | `hap-bootstrap.rsc` | 7.21.3 | bridged AP | IP `192.168.88.2/24`, DHCP server/client and masquerade disabled, SSID `Homelab` with WPA2-PSK profile, identity `hap` |
 | `hap-pre-upgrade.rsc` | 7.21.3 | before update | IPv6 settings, default route and DNS via `hex`, NTP, time zone, long-term channel, IPv6 FastTrack disabled; export notes that IPv6 RA setting needs a reboot |
 | `hap-baseline-7.24.7.rsc` | 7.24.7 | pre-hardening baseline | after update and reboot; content equal to pre-upgrade apart from version-related formatting |
-| `hap-hardened-7.24.7.rsc` | 7.24.7 | **current baseline** | after hardening I1–I8 (2026-12-03): defconf DHCP, pool, NAT and `router.lan` removed; FastTrack disabled; `ip-forward=no`, `send-redirects=no`; services, SSH policy, bandwidth server and disk sharing as on `hex` (see `architecture.md` §3.8) |
+| `hap-hardened-7.24.7.rsc` | 7.24.7 | hardened baseline | after hardening I1–I8 (2026-12-03): defconf DHCP, pool, NAT and `router.lan` removed; FastTrack disabled; `ip-forward=no`, `send-redirects=no`; services, SSH policy, bandwidth server and disk sharing as on `hex` (see `architecture.md` §3.8) |
+| `hap-recovery-ready-7.24.7.rsc` | 7.24.7 | **current baseline** | after I9 (2026-12-05): `ether1` added to `bridge` (comment `Uplink to hex`) and removed from the `WAN` list; uplink now `hex ether3 ↔ hap ether1` (see `architecture.md` §3.9) |
 
 ## hex
 
@@ -24,7 +25,8 @@ the same base names exist only locally.
 | `hex-pre-upgrade.rsc` | 7.21.5 | before update | FastTrack (IPv4/IPv6) disabled, NTP, time zone, long-term channel; **no isolation rule and no IPv6 settings** |
 | `hex-baseline.rsc` | 7.24.7 | after update | isolation rule and IPv6 settings present |
 | `hex-baseline-7.24.7.rsc` | 7.24.7 | pre-hardening baseline | identical to `hex-baseline.rsc` apart from export time |
-| `hex-hardened-7.24.7.rsc` | 7.24.7 | **current baseline** | after hardening I1–I7 (2026-12-03): FTP, Telnet, HTTP, API, API-SSL and reverse-proxy disabled; SSH `password-authentication=no`, `strong-crypto=yes`; bandwidth server and automatic SMB/media sharing disabled (see `architecture.md` §3.8) |
+| `hex-hardened-7.24.7.rsc` | 7.24.7 | hardened baseline | after hardening I1–I7 (2026-12-03): FTP, Telnet, HTTP, API, API-SSL and reverse-proxy disabled; SSH `password-authentication=no`, `strong-crypto=yes`; bandwidth server and automatic SMB/media sharing disabled (see `architecture.md` §3.8) |
+| `hex-recovery-ready-7.24.7.rsc` | 7.24.7 | **current baseline** | after I10 (2026-12-05): static DHCP lease `192.168.88.254` for `infra_node` (client identifier and MAC redacted); I11 recovery SSH key not visible in exports (see `architecture.md` §3.9) |
 
 ## Operational lessons
 
@@ -53,5 +55,5 @@ access must account for return traffic and be removed afterwards. See `recovery.
 
 ### L3 — Expected link speed
 
-`hex ether2 ↔ hap ether2` negotiates 100 Mbps full duplex because `hap` has Fast Ethernet
-ports. This is expected, not a fault.
+`hex ether2 ↔ hap ether2` (since 2026-12-05: `hex ether3 ↔ hap ether1`) negotiates 100 Mbps
+full duplex because `hap` has Fast Ethernet ports. This is expected, not a fault.

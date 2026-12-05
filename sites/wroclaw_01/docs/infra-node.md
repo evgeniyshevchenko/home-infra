@@ -1,7 +1,8 @@
 # wroclaw_01 — Infrastructure Node (`infra_node`): provisioning and hardware acceptance
 
 Record of the provisioning and hardware acceptance of the Lenovo ThinkCentre M715q
-(`infra_node`) on 2026-12-04. Target role and network placement: `target-architecture.md`
+(`infra_node`) on 2026-12-04 (§1–§9) and of its baseline hardening and bootstrap network
+connection on 2026-12-05 (§10, §11). Target role and network placement: `target-architecture.md`
 (§6, §9, §10); inventory summary: `../inventory.yaml`; open tasks: `../TODO.md` ("Servers").
 
 Categories used below:
@@ -26,7 +27,8 @@ OBSERVATIONS AND FOLLOW-UP ITEMS.**
 - Full offline RAM testing: intentionally skipped (owner decision).
 - Thermal paste replacement and cooling maintenance: deferred (owner decision, §8).
 - SSD replacement: not currently planned.
-- Pending: Gigabit Ethernet operation, automatic power-on after power restoration.
+- Pending: Gigabit Ethernet operation (validation deferred until final placement, §7.8).
+- Automatic power-on after power restoration: pending at acceptance; verified 2026-12-05 (§3).
 - Deferred: BIOS maintenance and Secure Boot compatibility investigation.
 
 The tests were targeted acceptance tests. The hardware is **not** exhaustively validated.
@@ -45,8 +47,8 @@ The tests were targeted acceptance tests. The hardware is **not** exhaustively v
 | Physical inspection | Interior and cooling system relatively clean |
 
 Not independently verified: Bluetooth, the additional M.2 slot (both seller-reported),
-maximum supported RAM capacity, Gigabit Ethernet operation (§7.8) and automatic power-on
-after power restoration (§3).
+maximum supported RAM capacity and Gigabit Ethernet operation (§7.8). Automatic power-on
+after power restoration was verified on 2026-12-05 (§3).
 
 ## 3. BIOS and firmware
 
@@ -65,12 +67,17 @@ Installed BIOS: M11KT39A, dated 2017-09-18.
 - CSM disabled.
 - SATA mode AHCI.
 - UMA framebuffer 256 MB.
-- Power After Power Loss: Power On. **Practical verification pending.**
+- Power After Power Loss: Power On. Practically verified on 2026-12-05 (owner-reported): after
+  a graceful shutdown and removal of external power, the node powered on when power was
+  restored.
+- Since 2026-12-05: Onboard Audio Controller and Internal Speaker enabled.
 
 **Observations:** several ACPI, IOMMU, CPU power-management, graphics and audio
 initialization warnings appear in the kernel log. They are firmware/driver initialization
 warnings, not confirmed hardware failures. No new kernel warnings appeared during the CPU and
-memory stress tests (§7.9).
+memory stress tests (§7.9). Update 2026-12-05 (owner-reported): after enabling the onboard
+audio controller, the previously observed AMD ACP initialization error no longer appears; the
+status of the other warnings was not re-assessed.
 
 **Owner decisions:**
 
@@ -87,8 +94,8 @@ longer planned for this node).
 
 | Item | Value |
 |---|---|
-| Distribution | Ubuntu Server 24.04.4 LTS, minimized installation |
-| Kernel | 6.8.0-151-generic |
+| Distribution | Ubuntu Server 24.04.4 LTS, minimized installation; upgraded to 24.04.5 LTS on 2026-12-05 (§10) |
+| Kernel | 6.8.0-151-generic at acceptance; the version after the 2026-12-05 upgrade was not recorded |
 | Hostname | `infra` (inventory identifier `infra_node`) |
 | Administrative user | `evg` |
 | Boot mode | UEFI |
@@ -103,13 +110,16 @@ power restoration). Accepted consequence: data on the SSD is readable by anyone 
 access to the disk.
 
 **SSH:** OpenSSH Server is installed. The SSH host key fingerprint was manually verified on
-first access (value not recorded). Password authentication is **temporarily** enabled; key
-authentication is pending (`../TODO.md`).
+first access (value not recorded). At installation, password authentication was temporarily
+enabled; since 2026-12-05 SSH accepts public keys only (§10).
 
 **Target DNS name:** `infra.wroclaw-01.home.arpa` (target configuration,
 `target-architecture.md` §12; not a deployed DNS record).
 
-## 5. Temporary connectivity (observed)
+## 5. Temporary connectivity at acceptance (observed, 2026-12-04)
+
+Superseded on 2026-12-05 by the bootstrap connection in §11.
+
 
 - Interface `enp2s0f0`, connected directly to the existing Xiaomi production (Home) network.
 - DHCP address `192.168.31.15/24`. **Temporary**; it is not the target address and must not
@@ -129,7 +139,7 @@ startup of the `iperf3` daemon was declined.
 
 The base Ubuntu system services and OpenSSH Server are present. No infrastructure
 applications (containers, monitoring, logging, DNS or AdGuard Home) are deployed; those
-follow in roadmap step 10. A review of installed and enabled services is pending.
+follow in roadmap step 10. Installed and enabled services were reviewed on 2026-12-05 (§10).
 
 ## 7. Hardware acceptance tests (2026-12-04)
 
@@ -247,6 +257,10 @@ operating hours, periodic SMART monitoring and data backups remain important.
 - A faulty cable or connector is suspected, not confirmed. Retest with the ordered Cat 6A
   patch cables before concluding that the adapter is fully functional.
 - Network throughput testing (`iperf3`) has **not** been performed.
+- Update 2026-12-05: `infra_node` now connects to `hex` `ether4`, still over a long temporary
+  cable. Gigabit validation is **deferred** until final physical placement with new short
+  patch cables (owner decision). The cable is not confirmed defective, and Gigabit operation
+  and throughput remain unvalidated.
 
 ### 7.9 Kernel stability — PASSED within the observed period
 
@@ -275,10 +289,91 @@ A normal reboot completed successfully after all load tests.
 | Full offline RAM test | intentionally skipped |
 | Thermal paste replacement and cooling maintenance — only when justified by temperature measurements, increased noise or other evidence of degraded cooling | deferred |
 | SSD replacement | not planned; monitor SMART |
+| Gigabit Ethernet validation until final placement with short patch cables (2026-12-05) | deferred |
+| Automatic security updates without automatic reboot (2026-12-05) | approved, implemented |
 
 ## 9. Follow-up
 
-Open tasks are tracked in `../TODO.md` ("Servers"): Gigabit Ethernet and throughput tests,
-power-on verification, SSH key authentication, service review, time synchronization, OS
-update policy, BIOS review, SMART monitoring, power consumption measurement, and the
-connection to `hex` `ether4` with the recovery access path (U1).
+Open tasks are tracked in `../TODO.md` ("Servers" and U1): Gigabit Ethernet and throughput
+tests (deferred), reboot and kernel-update handling, BIOS review, SMART monitoring over time,
+power consumption measurement, the host firewall and SSH aliases for the VLAN migration, and
+the remaining recovery items (`recovery.md`).
+
+## 10. Baseline hardening (2026-12-05)
+
+Changes made by the owner on `infra_node` (owner-reported; command output not supplied unless
+stated). This is the host baseline for the bootstrap network, not the target configuration.
+
+**Operating system and maintenance**
+
+- Upgraded to Ubuntu Server 24.04.5 LTS; system packages upgraded; reboot completed
+  successfully.
+- Automatic security updates enabled; automatic reboot disabled
+  (`/etc/apt/apt.conf.d/99-home-infra`). Kernel and library updates therefore need a manual
+  reboot; how pending reboots are noticed and scheduled is open (`../TODO.md`).
+- Timezone `Europe/Warsaw`; NTP synchronization verified.
+- SMART monitoring active; weekly `fstrim` timer active.
+- Installed: `iputils-ping`, `vim`, `ufw`.
+- No failed systemd units after reboot.
+
+**Services**
+
+- Disabled (packages retained): multipath, iSCSI, LVM monitoring, `wpa_supplicant`.
+- AppArmor retained.
+
+**SSH**
+
+- Public-key authentication configured and tested.
+- Password authentication, keyboard-interactive authentication and root login disabled, in
+  `/etc/ssh/sshd_config.d/00-home-infra-hardening.conf`.
+- Client alias `infra` on the admin MacBook, tested. Key contents, file paths and fingerprints
+  are not recorded.
+
+**Host firewall (UFW)**
+
+- Enabled; default policy: deny incoming, allow outgoing, deny routed (forwarding).
+- Only allowance: SSH, TCP 22, from `192.168.88.0/24` (the bootstrap LAN, which includes all
+  Homelab Wi-Fi clients). The earlier temporary allowance from `192.168.31.0/24` was removed.
+- IPv4 and IPv6 policies verified.
+- After the VLAN migration this source range no longer matches the management path; the rule
+  must be revised together with the target addressing (`../TODO.md`). The local console stays
+  available if SSH is blocked.
+
+**Network configuration**
+
+Netplan (as supplied by the owner):
+
+```yaml
+network:
+  version: 2
+  ethernets:
+    enp2s0f0:
+      dhcp4: true
+      accept-ra: false
+```
+
+Cloud-init network management disabled with
+`/etc/cloud/cloud.cfg.d/99-disable-network-config.cfg`:
+
+```yaml
+network:
+  config: disabled
+```
+
+Verified after reboot (owner-reported): the Netplan settings apply; IPv6 stays enabled for
+loopback and link-local communication only; no IPv6 ULA address and no default IPv6 route
+were observed; IPv4 and IPv6 forwarding are disabled.
+
+## 11. Bootstrap network connection (2026-12-05)
+
+- Connected to `hex` `ether4` on the flat bootstrap LAN (no VLANs). Link speed not validated
+  (§7.8).
+- Address `192.168.88.254/24` from a static DHCP reservation on `hex` (`architecture.md` §3.6
+  I10); default gateway and DNS `192.168.88.1`.
+- Target placement unchanged: Infrastructure VLAN 50, `10.69.50.11` (proposed, not final;
+  U11); FQDN `infra.wroclaw-01.home.arpa` (target, not deployed).
+- Connectivity results (SSH from the MacBook, HTTPS to `archive.ubuntu.com`, ICMP to `hex`,
+  `hap` and the Xiaomi gateway): `architecture.md` §3.9. The blocked ICMP to `192.168.31.1` is
+  a limited isolation check, not a comprehensive one.
+- Recovery Workstation preparation (local console, recovery SSH key, aliases `hex` and
+  `hap`): `recovery.md`, readiness **partial** (U1 open).

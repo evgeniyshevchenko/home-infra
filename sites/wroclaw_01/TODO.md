@@ -20,8 +20,11 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 
 ### Temporary conditions
 
-- [ ] (blocked: Cat 6A patch cables) Reconnect the `hex` WAN uplink to `xiaomi_01`
-  (temporarily disconnected since 2026-12-04, patch-cable shortage).
+- [x] Reconnect the `hex` WAN uplink to `xiaomi_01` (disconnected 2026-12-04; reconnected,
+  Xiaomi LAN → `hex` `ether1`, 1 Gbps full duplex, 2026-12-05).
+- [x] `hap` uplink moved to `hex` `ether3` ↔ `hap` `ether1` (I9) and `infra_node` DHCP
+  reservation on `hex` (I10), 2026-12-05; recovery-ready exports and backups collected,
+  sanitized and checked (`docs/architecture.md` §3.9).
 
 ## Read-only verification (owner, no changes)
 
@@ -68,7 +71,10 @@ Approval covers the design only; every item under "Unresolved implementation det
   exact recovery access policy and authorization mechanism (IP address alone is not
   sufficient), recovery procedure (SSH, authorized MAC-based management, Safe Mode,
   Netinstall and backup restore) and practical validation; stays open until practically
-  validated. Prerequisite: `infra_node` delivered, base OS installed and connected to `ether4`.
+  validated. Prerequisite: `infra_node` delivered, base OS installed and connected to `ether4`
+  (met 2026-12-05). Bootstrap preparation done 2026-12-05 (local console, recovery SSH key
+  for `netadmin`, SSH and WinBox TCP reachability from `infra_node`; I11); readiness is
+  **partial** and does not cover VLAN, bridge, IP or DHCP failures (`docs/recovery.md`).
 - [ ] (deferred) U2 — WireGuard implementation for secure remote administration (AD-19):
   server and clients, tunnel addressing, firewall rules, key lifecycle. Not in the initial scope.
 - [ ] U3 — Management Wi-Fi on `hap` (AD-18): hidden Management SSID (2.4 GHz) alongside the
@@ -153,8 +159,8 @@ change with owner approval, backup, acceptance criteria and rollback.
 - [ ] Step 10 — Infrastructure Node services and AdGuard Home with automatic DNS fail-open.
 - [ ] Desired-state configuration scripts with validation.
 - [ ] Automated network and isolation tests.
-- [ ] Update the SSH host aliases on the admin MacBook when management addresses change
-  during the VLAN migration.
+- [ ] Update the SSH host aliases on the admin MacBook and on `infra_node` when management
+  addresses change during the VLAN migration.
 - [ ] Bitaxe pool connectivity in connected Lab mode (default-allow internet, after step 3).
 - [ ] Bitaxe test against a local Stratum server without internet access (offline Lab mode).
 - [ ] Sanitized snapshots and backups after each successful implementation stage.
@@ -162,9 +168,9 @@ change with owner approval, backup, acceptance criteria and rollback.
 ## Servers
 
 - [x] Install the base OS on `infra_node`: Ubuntu Server 24.04.4 LTS, final OS choice
-  (2026-12-04, `docs/infra-node.md`).
-- [ ] (blocked: Cat 6A patch cables) Connect `infra_node` to `hex` `ether4` (Recovery
-  Workstation prerequisite, before roadmap step 2; U1).
+  (2026-12-04, `docs/infra-node.md`); upgraded to 24.04.5 LTS (2026-12-05).
+- [x] Connect `infra_node` to `hex` `ether4` (2026-12-05; flat bootstrap LAN,
+  `192.168.88.254` DHCP reservation; Recovery Workstation prerequisite, U1).
 - [ ] Docker Compose and infrastructure services on `infra_node` (VLAN 50, roadmap step 10).
 - [ ] Deploy services incrementally: AdGuard Home, Prometheus, Grafana, Uptime Kuma, Loki/syslog, Mosquitto.
 - [ ] Monitoring and centralized logging.
@@ -183,24 +189,48 @@ was intentionally skipped (owner decision).
 - [x] CPU stress test (`stress-ng`, 30 min).
 - [x] Measure idle and load temperatures.
 - [x] Kernel log comparison before/after load tests; reboot after load tests.
-- [ ] (blocked: Cat 6A patch cables) Verify Gigabit Ethernet (currently 100 Mbps downshift on
-  a Cat 5e cable).
-- [ ] Network throughput test (`iperf3`) after the Gigabit retest.
-- [ ] Verify automatic power-on after power restoration (BIOS set to Power On).
+- [ ] (deferred) Verify Gigabit Ethernet after final physical placement with new short patch
+  cables (100 Mbps downshift observed on the long temporary cable, 2026-12-04).
+- [ ] (deferred) Network throughput test (`iperf3`) after the Gigabit retest.
+- [x] Verify automatic power-on after power restoration (2026-12-05; graceful shutdown,
+  external power removed).
 - [ ] Measure actual idle and load power consumption with an external meter (`fam15h_power`
   readings are unreliable).
 
 ### Provisioning and operations — `infra_node`
 
-- [ ] Configure dedicated SSH public-key authentication.
-- [ ] Verify key-only access, then disable SSH password authentication.
-- [ ] Review installed and enabled services.
-- [ ] Configure the timezone and verify time synchronization.
-- [ ] Define the OS update and security maintenance policy.
-- [ ] Monitor SSD SMART attributes over time (incl. Soft ECC Correction, high power-on hours).
+- [x] Configure dedicated SSH public-key authentication (2026-12-05).
+- [x] Verify key-only access, then disable SSH password and keyboard-interactive
+  authentication and root login (2026-12-05).
+- [x] Review installed and enabled services; disable unused multipath, iSCSI, LVM monitoring
+  and `wpa_supplicant` (2026-12-05).
+- [x] Configure the timezone and verify time synchronization (2026-12-05).
+- [x] Host firewall (UFW): deny incoming, allow outgoing, deny routed; SSH from
+  `192.168.88.0/24` only (2026-12-05).
+- [x] Enable automatic security updates without automatic reboot (2026-12-05).
+- [ ] Define reboot and kernel-update handling (how pending reboots are noticed, when and by
+  whom they are done).
+- [ ] Revise the `infra_node` UFW SSH rule and Netplan addressing for the VLAN migration
+  (Infrastructure VLAN 50, management access from approved paths); the current
+  `192.168.88.0/24` rule will not match the target and could lock out remote SSH (local
+  console remains).
+- [ ] Monitor SSD SMART attributes over time (incl. Soft ECC Correction, high power-on hours;
+  SMART monitoring active since 2026-12-05).
 - [ ] Review BIOS update options (separate maintenance task).
 - [ ] (deferred) Secure Boot compatibility investigation (Secure Boot disabled after MOK
   errors).
+
+### Recovery Workstation — `infra_node` (U1, `docs/recovery.md`)
+
+- [x] Local console, recovery SSH key for `netadmin` on `hex` and `hap`, SSH aliases and
+  WinBox TCP reachability from `infra_node` on the bootstrap LAN (2026-12-05, I11).
+- [ ] Practical recovery test after a VLAN configuration failure.
+- [ ] MAC-WinBox recovery from `infra_node`.
+- [ ] Recovery when IP connectivity or DHCP is unavailable.
+- [ ] Dedicated recovery access policy after VLAN segmentation.
+- [ ] Backup strategy for the recovery SSH key.
+- [ ] Verify the `hex` and `hap` host-key fingerprints in `infra_node`'s `known_hosts` against
+  the fingerprints shown on the devices (out of band).
 
 ### Preventive hardware maintenance — `infra_node`
 
@@ -212,6 +242,10 @@ evidence of degraded cooling.
 - [ ] (deferred) Replace CPU thermal paste (owner's existing Endorfy Pactum 4; no PTM7950
   purchase).
 - [ ] (deferred) Inspect existing thermal pads; replace only if necessary.
+
+### `compute_node`
+
+- [ ] Check the link speed on `hex` `ether5` (10 Mbps at the first observation, 2026-12-05).
 
 ### Preventive hardware maintenance — `compute_node`
 
