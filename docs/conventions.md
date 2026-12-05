@@ -68,6 +68,10 @@ are. Output is deterministic, idempotent and keeps original line endings.
 
 - `# serial number = ...` and `# software id = ...` header values;
 - MAC addresses (`AA:BB:CC:DD:EE:FF`) and factory SSIDs (`MikroTik-XXXXXX`);
+- values of identifier properties: `client-id` (DHCP leases and clients; e.g. an RFC 4361
+  IAID/DUID, which the MAC pattern does not match), replaced with `<REDACTED>`. Same value
+  parsing and fail-closed rules as for credentials; findings are reported as
+  `identifier assignment (client-id)` or `ambiguous identifier value (client-id)`;
 - values of credential properties: `password`, `passphrase`, `secret`, `key`, `psk`, `token`,
   `api-key`, `private-key`, `pre-shared-key`, `preshared-key`, `auth-key`,
   `authentication-key`, `management-protection-key`, `static-sta-private-key`,
@@ -79,7 +83,8 @@ are. Output is deterministic, idempotent and keeps original line endings.
   directly after `=` and inside the value. The whole value is replaced; continuations before
   the value are kept. Empty values and existing placeholders are left as they are.
 
-**Fail closed** (reported as `ambiguous credential value` or `unterminated quoted string`;
+**Fail closed** (reported as `ambiguous credential value`, `ambiguous identifier value` or
+`unterminated quoted string`;
 never partially redacted): unterminated quotes or quotes spanning raw line breaks, `"` inside
 a bare value, escaped whitespace (`\` followed by a space or tab), a trailing `\` or
 continuation at the end of the file or value, and a value directly followed by another token.
@@ -113,6 +118,9 @@ line number and finding type, never values.
   not part of the value.
 - Only the listed property names are treated as credentials; unknown or future RouterOS
   secret properties with other names are not recognized.
+- Only `client-id` is treated as an identifier property. Other host identifiers (e.g. a
+  DHCPv6 `duid`, host names in leases) are not recognized; extend the list in a reviewed change
+  with a test when such a property appears in an export.
 - Secrets in free text that do not have a `name=value` / `name: value` shape (e.g. a bare
   passphrase in a comment or an interface name) cannot be detected.
 - Certificates, keys or credentials stored in files on the device are out of scope; exports

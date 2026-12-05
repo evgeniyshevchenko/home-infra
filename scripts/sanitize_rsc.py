@@ -82,6 +82,11 @@ CREDENTIAL_NAMES = frozenset(
         "static-key-3",
     }
 )
+# RouterOS properties whose values are stable host identifiers rather than
+# credentials (e.g. a DHCP lease "client-id" holding an RFC 4361 IAID/DUID,
+# which MAC_RE does not match). Values are replaced with REDACTED.
+IDENTIFIER_NAMES = frozenset({"client-id"})
+
 CREDENTIAL_SUFFIXES = (
     "-password",
     "-passphrase",
@@ -141,6 +146,7 @@ class _Credential:
     start: int
     end: int
     harmless: bool
+    identifier: bool = False
 
 
 class UnsafePathError(ValueError):
@@ -150,6 +156,10 @@ class UnsafePathError(ValueError):
 def is_credential_name(name: str) -> bool:
     lowered = name.lower()
     return lowered in CREDENTIAL_NAMES or lowered.endswith(CREDENTIAL_SUFFIXES)
+
+
+def is_identifier_name(name: str) -> bool:
+    return name.lower() in IDENTIFIER_NAMES
 
 
 def _line_of(text: str, pos: int) -> int:
@@ -242,17 +252,21 @@ def _scan(text: str) -> tuple[list[_Credential], list[Finding]]:
         else:
             name = match.group("assign")
             pos = match.end()
-            if is_credential_name(name):
+            identifier = is_identifier_name(name)
+            if identifier or is_credential_name(name):
                 span = _parse_credential_value(text, pos)
                 if span is None:
+                    label = "identifier" if identifier else "credential"
                     problems.append(
-                        Finding(_line_of(text, start), f"ambiguous credential value ({name})")
+                        Finding(_line_of(text, start), f"ambiguous {label} value ({name})")
                     )
                     pos = _line_end(text, pos)
                     continue
                 value = text[span[0] : span[1]]
                 credentials.append(
-                    _Credential(name, start, span[0], span[1], _is_harmless_value(value))
+                    _Credential(
+                        name, start, span[0], span[1], _is_harmless_value(value), identifier
+                    )
                 )
                 pos = span[1]
             elif name.lower() == "comment":
@@ -267,7 +281,8 @@ def _scan(text: str) -> tuple[list[_Credential], list[Finding]]:
 
 
 def _credential_finding(text: str, cred: _Credential) -> Finding:
-    return Finding(_line_of(text, cred.assign_pos), f"credential assignment ({cred.name})")
+    label = "identifier" if cred.identifier else "credential"
+    return Finding(_line_of(text, cred.assign_pos), f"{label} assignment ({cred.name})")
 
 
 def find_sensitive(text: str) -> list[Finding]:
@@ -297,13 +312,15 @@ def sanitize_text(text: str) -> tuple[str, list[Finding]]:
     idempotent: sanitizing already sanitized text returns it unchanged.
     """
     credentials = [c for c in _scan(text)[0] if not c.harmless]
-    findings = [_credential_finding(text, c) for c in credentials]
+    # Only credential redactions are reported (they need manual review);
+    # identifier redactions are routine, like MAC addresses.
+    findings = [_credential_finding(text, c) for c in credentials if not c.identifier]
 
     pieces: list[str] = []
     last = 0
     for cred in credentials:
         pieces.append(text[last : cred.start])
-        pieces.append(REDACTED_SECRET)
+        pieces.append(REDACTED if cred.identifier else REDACTED_SECRET)
         last = cred.end
     pieces.append(text[last:])
     text = "".join(pieces)

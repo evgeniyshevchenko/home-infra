@@ -402,6 +402,97 @@ class CredentialParsingTests(unittest.TestCase):
                 )
 
 
+# Synthetic RFC 4361 style client identifier (IAID + DUID): variable-length,
+# not zero-padded, so MAC_RE does not match it.
+FAKE_CLIENT_ID = "ff:12:34:56:78:0:2:0:0:1:23:9a:bc:de:f0:12:34:56:78"
+FAKE_CLIENT_ID_PARTS = ("12:34:56:78:0:2", "9a:bc:de:f0")
+WRAPPED_LEASE = (
+    "/ip dhcp-server lease\n"
+    "add address=192.0.2.254 client-id=\\\n"
+    f"    {FAKE_CLIENT_ID} mac-address=\\\n"
+    f"    {FAKE_MAC} server=defconf\n"
+)
+
+
+class IdentifierTests(unittest.TestCase):
+    def assertNoClientId(self, text: str) -> None:
+        self.assertNotIn(FAKE_CLIENT_ID, text)
+        for part in FAKE_CLIENT_ID_PARTS:
+            self.assertNotIn(part, text)
+
+    def test_client_id_not_matched_as_mac(self):
+        self.assertIsNone(sanitize_rsc.MAC_RE.search(FAKE_CLIENT_ID))
+
+    def test_wrapped_lease_client_id_redacted(self):
+        out, findings = sanitize_rsc.sanitize_text(WRAPPED_LEASE)
+        self.assertEqual(
+            out,
+            "/ip dhcp-server lease\n"
+            "add address=192.0.2.254 client-id=\\\n"
+            "    <REDACTED> mac-address=\\\n"
+            "    <REDACTED-MAC> server=defconf\n",
+        )
+        self.assertNoClientId(out)
+        # Identifier redaction is routine and not reported as a credential.
+        self.assertEqual(findings, [])
+        self.assertEqual(sanitize_rsc.find_sensitive(out), [])
+        self.assertEqual(_sanitize(out), out)
+
+    def test_quoted_and_dhcp_client_values_redacted(self):
+        cases = {
+            "quoted": f'add address=192.0.2.10 client-id="{FAKE_CLIENT_ID}" server=x\n',
+            "dhcp client": f"/ip dhcp-client\nadd client-id={FAKE_CLIENT_ID} interface=ether1\n",
+        }
+        for label, text in cases.items():
+            with self.subTest(label):
+                self.assertIn("identifier assignment (client-id)", _kinds(text))
+                out = _sanitize(text)
+                self.assertNoClientId(out)
+                self.assertIn("<REDACTED>", out)
+                self.assertEqual(sanitize_rsc.find_sensitive(out), [])
+
+    def test_unredacted_client_id_fails_check(self):
+        self.assertEqual(
+            _kinds(WRAPPED_LEASE), ["identifier assignment (client-id)", "mac address"]
+        )
+
+    def test_empty_and_placeholder_values_not_reported(self):
+        for value in ('""', "<REDACTED>"):
+            with self.subTest(value):
+                self.assertEqual(_kinds(f"add client-id={value} server=x\n"), [])
+
+    def test_ambiguous_client_id_fails_closed(self):
+        text = f'add client-id={FAKE_CLIENT_ID}"x server=x\n'
+        self.assertIn("ambiguous identifier value (client-id)", _kinds(text))
+        out = _sanitize(text)
+        self.assertNotIn("<REDACTED>", out)
+        self.assertTrue(sanitize_rsc.find_sensitive(out))
+
+    def test_cli_never_prints_client_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = Path(tmp) / "hex" / "hex-lease.rsc"
+            raw.parent.mkdir()
+            # Both raw inputs must fail --check; sanitization succeeds for the
+            # well-formed lease and fails closed for the ambiguous value.
+            for label, text, sanitize_code in (
+                ("wrapped lease", WRAPPED_LEASE, 0),
+                ("ambiguous value", f'add client-id={FAKE_CLIENT_ID}"x server=x\n', 1),
+            ):
+                raw.write_text(text)
+                for mode, args, expected in (
+                    ("check", ["--check", str(raw)], 1),
+                    ("sanitize", [str(raw)], sanitize_code),
+                ):
+                    with self.subTest(case=label, mode=mode):
+                        out, err = io.StringIO(), io.StringIO()
+                        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                            code = sanitize_rsc.main(args)
+                        self.assertEqual(code, expected)
+                        self.assertNoClientId(out.getvalue() + err.getvalue())
+            written = (raw.parent / "observed" / "hex-lease.rsc").read_text()
+            self.assertNoClientId(written)
+
+
 class FreeTextTests(unittest.TestCase):
     def test_suspicious_content_reported(self):
         for label, text in SUSPICIOUS.items():
