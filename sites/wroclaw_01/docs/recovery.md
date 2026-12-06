@@ -593,3 +593,27 @@ documented.
 - No temporary maintenance rules or bootstrap VLAN 1 entries left.
 - Persistence after a normal reboot (for the final VLAN configuration not yet tested; tracked
   in `../TODO.md`).
+
+## Troubleshooting — GitHub SSH from the Management VLAN
+
+Documentation-only follow-up to M8c (2026-12-06); background and test results in
+[`architecture.md`](architecture.md) §3.7.
+
+- **Symptom:** `git push` or `ssh git@github.com` times out on `Zeon-Management` (VLAN 99),
+  while web access works.
+- **Cause:** the intended Management Internet policy (TCP 80/443, UDP 123, ICMP only);
+  outbound TCP 22 is not permitted. Expected behaviour, not a defect.
+- **Normal action:** switch to `Zeon-Work` for development and Git operations.
+- **Exceptional one-time use from Management**, for a repository with a standard `github.com`
+  SSH remote:
+
+  ```bash
+  git -c core.sshCommand="ssh -o HostName=ssh.github.com -p 443" push origin main
+  ```
+
+  Status: SSH authentication over TCP 443 was tested (`ssh -T -p 443 git@ssh.github.com`);
+  this push command itself is **not tested**.
+- Do **not** add a firewall exception, change the global SSH configuration or change the Git
+  remotes (owner decision).
+- Git and OpenSSH do not fall back from TCP 22 to TCP 443 automatically. SSH over TCP 443 is
+  not HTTPS; the firewall filters by protocol and port only.

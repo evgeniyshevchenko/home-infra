@@ -64,7 +64,9 @@ temporary `hap` Recovery Gateway was tested on 2026-12-06 and fully reverted (AD
 - DHCP for VLANs 10, 20, 30, 40, 50, 70 and 99; pools `.100–.199`; leases 1 h (Guest) or 1 d;
   gateway and DNS = the VLAN gateway. Resolver with `allow-remote-requests=yes`.
 - IPv4 firewall: dispatch to `VLAN-INPUT`, `VLAN-ANTISPOOF` and `VLAN-FORWARD`; default deny
-  for input and forward; per-zone internet policy; only Management → `infra_node` TCP 22 and
+  for input and forward; per-zone internet policy (Management, Infrastructure and Compute:
+  TCP 80/443, UDP 123 and ICMP only; outbound TCP 22 to the Internet is intentionally not
+  permitted, §3.7); only Management → `infra_node` TCP 22 and
   ICMP between VLANs; `192.168.31.0/24` blocked for VLAN → WAN; masquerade to `WAN`;
   FastTrack disabled.
 - SSH and WinBox only, `available-from` `10.69.99.0/24` and `10.69.50.11/32`; MAC server
@@ -683,6 +685,45 @@ timeouts, no unexpectedly open port. This is consistent with I1, I3 and I4.
 Scope limitation: only the administrative MacBook on Homelab was tested. Other clients, other
 network segments (e.g. the upstream `192.168.31.0/24` side of `hex`), unlisted TCP ports,
 UDP services and MAC-level access were not tested.
+
+#### Outbound SSH from Management to GitHub (2026-12-06, owner-reported)
+
+Documentation-only follow-up to the M8c checkpoint; no configuration change. During the M8c
+commit and push, GitHub SSH over TCP 22 timed out from `Zeon-Management` (VLAN 99). Tests from
+the MacBook on `Zeon-Management` (client `10.69.99.101`):
+
+| Test | Result |
+|---|---|
+| GitHub DNS resolution | PASS |
+| GitHub ICMP | PASS (3/3) |
+| `github.com` TCP 22 | **TIMEOUT** |
+| `github.com` TCP 443 | PASS |
+| `ssh.github.com` TCP 443 | PASS |
+| SSH authentication over TCP 443 (`ssh -T -p 443 git@ssh.github.com`) | PASS (existing key accepted) |
+
+Cause: the intended Management Internet policy. The owner's inspection of the live `hex`
+`VLAN-FORWARD` chain confirmed that Management may reach the Internet only via TCP 80/443,
+UDP 123 (NTP) and ICMP, and that all other traffic is denied unless explicitly permitted;
+the same rules, followed by `FORWARD: default deny`, are present in the sanitized
+`hex-vlan-ready-7.24.7.rsc` (verified). The internal Management → `infra_node` SSH exception
+is unaffected. Outbound TCP 22 to the Internet is intentionally not permitted: this is
+expected behaviour, not a defect.
+
+Owner decision (2026-12-06): the firewall policy is preserved; no outbound SSH exception is
+added; the global MacBook SSH configuration and the Git remotes are not changed. Regular
+development and Git operations use `Zeon-Work`; the Management VLAN remains dedicated to
+infrastructure administration. No architecture decision changes and no open issue results.
+
+Notes:
+
+- Tested: SSH authentication to GitHub over TCP 443. **Not tested:** the one-time Git push
+  command for exceptional use from Management (`recovery.md`, "Troubleshooting — GitHub SSH
+  from the Management VLAN").
+- Git and OpenSSH do not fall back from TCP 22 to TCP 443 automatically.
+- SSH over TCP 443 is not HTTPS. The firewall filters by transport protocol and destination
+  port, not by application-layer protocol; permitting TCP 443 is not HTTPS enforcement.
+- The same outbound port restriction applies to Infrastructure and Compute according to their
+  current firewall rules; GitHub connectivity from those VLANs was not tested.
 
 ### 3.8 Hardened baseline (2026-12-03)
 
