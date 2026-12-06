@@ -44,7 +44,7 @@ site never affects another.
 ├── CLAUDE.md            # rules for Claude Code
 ├── TODO.md              # repository-wide and cross-site tasks
 ├── docs/                # cross-site conventions, security, backups, addressing
-├── scripts/             # helper tools (Python, standard library only)
+├── scripts/             # helper tools (Python, standard library only), incl. openwrt_ap/
 ├── tests/               # unit tests for scripts/
 └── sites/<site>/        # one directory per physical location
     ├── README.md        # site overview and navigation
@@ -56,8 +56,9 @@ site never affects another.
         └── desired/     # reviewed configuration source and scripts (tracked; applied manually)
 ```
 
-`network/<device>/desired/` exists only where reviewed content exists (first entry: `hex`,
-2026-12-06). Directories such as `common/`, `servers/` and `services/` will be added when the
+`network/<device>/desired/` exists only where reviewed content exists (`hex`, 2026-12-06;
+`xiaomi_01` `ap.toml`, 2026-12-06). The OpenWrt AP site profile is
+`sites/<site>/network/openwrt-ap.toml`. Directories such as `common/`, `servers/` and `services/` will be added when the
 corresponding work starts.
 
 ## Documentation
@@ -66,6 +67,8 @@ corresponding work starts.
 - [docs/security.md](docs/security.md) — security principles, secrets, change safety.
 - [docs/backup-and-recovery.md](docs/backup-and-recovery.md) — backup types and recovery policy.
 - [docs/addressing.md](docs/addressing.md) — multi-site IP addressing and naming convention (approved).
+- [docs/openwrt-ap-provisioning.md](docs/openwrt-ap-provisioning.md) — OpenWrt AP provisioning
+  tool (AD-34; I1 offline foundation only).
 - Site documentation: start at `sites/<site>/README.md`.
 
 ## Workflow
@@ -96,6 +99,10 @@ python3 -m unittest discover -s tests -v
 
 # Sanitized RouterOS snapshots: must exit 0
 python3 scripts/sanitize_rsc.py --check sites/*/network/*/observed/*.rsc
+
+# OpenWrt AP desired state: exit 7 while owner decision O3 is unresolved, 0 once resolved
+# (-B: no bytecode caches, so the run writes no files at all)
+python3 -B -m scripts.openwrt_ap --site wroclaw_01 --device xiaomi_01 check
 
 # Git hygiene: backups, raw exports, .DS_Store and __pycache__ must be ignored (!!),
 # observed/*.rsc must be eligible; `git add -n` is a dry run and stages nothing

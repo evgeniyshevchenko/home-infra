@@ -1,0 +1,92 @@
+# OFFLINE DESIRED-STATE PREVIEW -- not a live-device diff, not an approved deployment script
+# site=wroclaw_01 device=xiaomi_01 stage=S3 phase=wireless transition=S2->S3 view=phase-delta
+# desired_sha256=811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740 tool_version=0.1.0-i1
+# overlays: recovery_lan, recovery_zone, recovery_ssh, radios_off
+# groups: PREREQUISITE (mandatory) / changes (one future transaction) / VERIFY / CONFIRM_MARKER; line order is presentation, not an executable sequence
+# status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
+UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
+PREREQUISITE              P-DEFAULT-IFACES: default wifi-iface section names default_radio0..2 are observed before deletion (deleted only if present) [MANDATORY; establish in I2; NOT VERIFIED]
+DELETE_SECTION            wireless.default_radio0 (deleted only if present)
+DELETE_SECTION            wireless.default_radio1 (deleted only if present)
+DELETE_SECTION            wireless.default_radio2 (deleted only if present)
+SET                       wireless.radio0.channel = '1'
+SET                       wireless.radio0.htmode = 'HT20'
+SET                       wireless.radio0.country = 'PL'
+SET                       wireless.radio0.disabled = '1'
+SET                       wireless.radio1.channel = '36'
+SET                       wireless.radio1.htmode = 'HE80'
+SET                       wireless.radio1.country = 'PL'
+SET                       wireless.radio1.disabled = '1'
+SET                       wireless.radio2.channel = '11'
+SET                       wireless.radio2.htmode = 'HE20'
+SET                       wireless.radio2.country = 'PL'
+SET                       wireless.radio2.disabled = '1'
+SECTION                   wireless.ap_guest24 type=wifi-iface
+SET                       wireless.ap_guest24.device = 'radio2'
+SET                       wireless.ap_guest24.mode = 'ap'
+SET                       wireless.ap_guest24.network = 'guest'
+SET                       wireless.ap_guest24.ssid = 'Zeon-Guest'
+SET                       wireless.ap_guest24.encryption = 'psk2+ccmp'
+SET                       wireless.ap_guest24.key = <secret:zeon-guest>
+SET                       wireless.ap_guest24.hidden = '0'
+SET                       wireless.ap_guest24.wps_pushbutton = '0'
+SET                       wireless.ap_guest24.ieee80211r = '0'
+SET                       wireless.ap_guest24.isolate = '1'
+SET                       wireless.ap_guest24.bridge_isolate = '1'
+SECTION                   wireless.ap_guest5 type=wifi-iface
+SET                       wireless.ap_guest5.device = 'radio1'
+SET                       wireless.ap_guest5.mode = 'ap'
+SET                       wireless.ap_guest5.network = 'guest'
+SET                       wireless.ap_guest5.ssid = 'Zeon-Guest'
+SET                       wireless.ap_guest5.encryption = 'psk2+ccmp'
+SET                       wireless.ap_guest5.key = <secret:zeon-guest>
+SET                       wireless.ap_guest5.hidden = '0'
+SET                       wireless.ap_guest5.wps_pushbutton = '0'
+SET                       wireless.ap_guest5.ieee80211r = '0'
+SET                       wireless.ap_guest5.isolate = '1'
+SET                       wireless.ap_guest5.bridge_isolate = '1'
+SECTION                   wireless.ap_home type=wifi-iface
+SET                       wireless.ap_home.device = 'radio1'
+SET                       wireless.ap_home.mode = 'ap'
+SET                       wireless.ap_home.network = 'home'
+SET                       wireless.ap_home.ssid = 'Zeon-Home'
+SET                       wireless.ap_home.encryption = 'psk2+ccmp'
+SET                       wireless.ap_home.key = <secret:zeon-home>
+SET                       wireless.ap_home.hidden = '0'
+SET                       wireless.ap_home.wps_pushbutton = '0'
+SET                       wireless.ap_home.ieee80211r = '0'
+SECTION                   wireless.ap_iot type=wifi-iface
+SET                       wireless.ap_iot.device = 'radio0'
+SET                       wireless.ap_iot.mode = 'ap'
+SET                       wireless.ap_iot.network = 'iot'
+SET                       wireless.ap_iot.ssid = 'Zeon-IoT'
+SET                       wireless.ap_iot.encryption = 'psk2+ccmp'
+SET                       wireless.ap_iot.key = <secret:zeon-iot>
+SET                       wireless.ap_iot.hidden = '0'
+SET                       wireless.ap_iot.wps_pushbutton = '0'
+SET                       wireless.ap_iot.ieee80211r = '0'
+SECTION                   wireless.ap_management type=wifi-iface
+SET                       wireless.ap_management.device = 'radio1'
+SET                       wireless.ap_management.mode = 'ap'
+SET                       wireless.ap_management.network = 'management'
+SET                       wireless.ap_management.ssid = 'Zeon-Management'
+SET                       wireless.ap_management.encryption = 'psk2+ccmp'
+SET                       wireless.ap_management.key = <secret:zeon-management>
+SET                       wireless.ap_management.hidden = '0'
+SET                       wireless.ap_management.wps_pushbutton = '0'
+SET                       wireless.ap_management.ieee80211r = '0'
+SECTION                   wireless.ap_work type=wifi-iface
+SET                       wireless.ap_work.device = 'radio1'
+SET                       wireless.ap_work.mode = 'ap'
+SET                       wireless.ap_work.network = 'work'
+SET                       wireless.ap_work.ssid = 'Zeon-Work'
+SET                       wireless.ap_work.encryption = 'psk2+ccmp'
+SET                       wireless.ap_work.key = <secret:zeon-work>
+SET                       wireless.ap_work.hidden = '0'
+SET                       wireless.ap_work.wps_pushbutton = '0'
+SET                       wireless.ap_work.ieee80211r = '0'
+VERIFY                    V-RADIOS-OFF: no production SSID is broadcast while radios are disabled [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
+CONFIRM_MARKER            ap_provision.state stage='S3' desired_sha256='811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740' tool_version='0.1.0-i1'
+                          written only by a successful future transaction completion after all changes, VERIFY gates and access checks; not proof that they succeeded
+# credentials: references only; presence / policy compliance / exact equality / cross-AP parity NOT VERIFIED (offline)
+# expected and synthetic baselines never authorize device mutations; PREREQUISITE and VERIFY gates are unverified

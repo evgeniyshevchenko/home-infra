@@ -37,6 +37,14 @@ Rules:
   move into `observed/` or `desired/` unsanitized or unreviewed.
 - `desired/*.rsc` files are included in `scripts/sanitize_rsc.py --check` and in leak scans.
   A passing check does not prove RouterOS syntax or deployment correctness.
+- OpenWrt access points use TOML desired state (`docs/openwrt-ap-provisioning.md`): a site
+  profile `sites/<site>/network/openwrt-ap.toml` (shared AP policy) and one final-state file
+  per device, `sites/<site>/network/<device>/desired/ap.toml`. Both are validated by
+  `python3 -m scripts.openwrt_ap ... check` (generic schema and approved architecture). They
+  contain credential references (`secret_ref`) only, never values; temporary provisioning
+  conditions are lifecycle overlays in code, not part of the files. They are not covered by the
+  RouterOS sanitizer; the tool rejects secret material and MAC addresses, and they are included
+  in leak scans.
 - Historical snapshots are kept as they are; they document how the configuration evolved.
 
 ## RouterOS snapshot workflow

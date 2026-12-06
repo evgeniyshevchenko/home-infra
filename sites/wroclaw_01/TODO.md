@@ -255,7 +255,30 @@ change with owner approval, backup, acceptance criteria and rollback.
   trunk).
   - [x] Stock unlock, stock backup and OpenWrt 25.12.6 installation (2026-12-06, I16,
     `docs/xiaomi-openwrt-migration.md` §27; owner-reported).
-  - [ ] Layer 2 AP configuration of `xiaomi_01` in the isolated provisioning network.
+  - [ ] Layer 2 AP configuration of `xiaomi_01` in the isolated provisioning network, with the
+    provisioning tool (AD-34, `/docs/openwrt-ap-provisioning.md` §11):
+    - [x] I1 — offline configuration model, stage model, previews and CLI (implemented,
+      corrected after the full code review I1-R1 to I1-R11, and approved by the owner in the
+      I1 final review, 2026-12-06; offline only, no live device validation).
+      Carried into later review gates: I2 sanitizes untrusted observed UCI package, section
+      and option identifiers before diagnostics and never uses the synthetic baseline for
+      device approval; I2/I3 revalidate prerequisites and observed state (a stage marker
+      alone is insufficient evidence); I3 separates transaction-critical S5 verification
+      from the extended I6 client acceptance tests; all R13–R18 obligations remain.
+    - [ ] I2 — SSH transport, trust enrollment, read-only probes, observed and
+      owner-approved S0 baseline, configuration backup and offline `ip-bridge` preparation
+      from a trusted source (R15).
+    - [ ] I3 — transactions, snapshots, watchdog and rollback (R13, R14 and R15 first).
+    - [ ] I4 — isolated rollback acceptance tests and isolated configuration (S1–S3);
+      authorized `ip-bridge` installation and kernel bridge VLAN verification
+      (V-BRIDGE-VLAN) before any cutover.
+    - [ ] I5 — finalization and radio activation (S4–S5) after the cutover; mandatory S4/S5
+      prerequisites; kernel bridge VLAN verification repeated.
+    - [ ] I6 — acceptance tests, backups and documentation.
+    - [ ] Owner decision O3: NTP server selection for the access points (evidence: `hex`
+      uses `0.pl.pool.ntp.org` and `1.pl.pool.ntp.org` as a client only; the `xiaomi_02`
+      server list is not recorded). Until decided, the tool does not manage the server list
+      and exits with code 7.
   - [ ] Practical `xiaomi_01` Failsafe access test while still isolated, before the AD-16
     cutover.
   - [ ] AD-16 physical cutover (M8e), finalization and radio activation, client acceptance.

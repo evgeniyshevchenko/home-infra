@@ -1,0 +1,41 @@
+# xiaomi_01 OpenWrt access point: final desired state (reviewed source; not deployed
+# automatically). Temporary provisioning conditions (recovery LAN on lan2, radios off) are
+# lifecycle overlays in scripts/openwrt_ap/stages.py, not part of this file.
+# The management address comes from [management.addresses] in ../../openwrt-ap.toml.
+
+schema = 1
+site = "wroclaw_01"
+device = "xiaomi_01"
+hostname = "xiaomi01"
+
+# AD-16: wan uplink to hex ether2, lan1 trunk to xiaomi_02; lan2 and lan3 unused (D2).
+[ports]
+wan = "trunk"
+lan1 = "trunk"
+lan2 = "disabled"
+lan3 = "disabled"
+
+# AD-25 radio roles with the D4 baseline (co-channel with xiaomi_02; no DFS, no HE160).
+[radios.iot24]
+radio = "radio0"
+channel = 1
+htmode = "HT20"
+enabled = true
+
+[radios.main5]
+radio = "radio1"
+channel = 36
+htmode = "HE80"
+enabled = true
+
+[radios.guest24]
+radio = "radio2"
+channel = 11
+htmode = "HE20"
+enabled = true
+
+# Recovery path during provisioning (S1-S3): the factory LAN address on lan2 only.
+[provisioning]
+recovery_port = "lan2"
+recovery_address = "192.168.1.1"
+recovery_prefix = 24

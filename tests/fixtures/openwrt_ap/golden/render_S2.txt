@@ -1,0 +1,122 @@
+# OFFLINE DESIRED-STATE PREVIEW -- not a live-device diff, not an approved deployment script
+# site=wroclaw_01 device=xiaomi_01 stage=S2 phase=network transition=S1->S2 view=phase-delta
+# desired_sha256=811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740 tool_version=0.1.0-i1
+# overlays: recovery_lan, recovery_zone, recovery_ssh, radios_off
+# groups: PREREQUISITE (mandatory) / changes (one future transaction) / VERIFY / CONFIRM_MARKER; line order is presentation, not an executable sequence
+# status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
+UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
+PREREQUISITE              P-BRLAN-UNIQUE: exactly one anonymous device section with name br-lan exists before it is claimed as network.br_lan [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-FW-DEFAULTS: anonymous firewall zones, forwardings and rules match the approved S0 baseline exactly; any extra section refuses the phase [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-FW-DEFAULTS-UNIQUE: exactly one firewall defaults section exists [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-WAN-SECTIONS: named sections network.wan, network.wan6 and dhcp.wan are observed before deletion (deleted only if present) [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-RADIOS-OFF: all radios are observed disabled (E-WIFI-RADIOS); the network phase writes no wireless configuration; refuse otherwise [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-IP-BRIDGE-READY: ip-bridge prepared offline from a trusted source with verified integrity (I2) and installed on the isolated device only in an authorized I4 operation; nothing is downloaded or installed in I1 [MANDATORY; establish in I2/I4; NOT VERIFIED]
+SET                       dropbear.main.DirectInterface = 'management'
+DELETE_OPTION             dropbear.main.Interface (deleted only if present)
+SECTION                   dropbear.recovery type=dropbear
+SET                       dropbear.recovery.PasswordAuth = 'off'
+SET                       dropbear.recovery.RootPasswordAuth = 'off'
+SET                       dropbear.recovery.Port = '22'
+SET                       dropbear.recovery.Interface = 'lan'
+DELETE_SECTION            network.wan (deleted only if present)
+DELETE_SECTION            network.wan6 (deleted only if present)
+SECTION                   network.br_trunk type=device
+SET                       network.br_trunk.name = 'br-trunk'
+SET                       network.br_trunk.type = 'bridge'
+REPLACE_LIST              network.br_trunk.ports = ['wan', 'lan1'] (complete list; replaces all existing entries)
+SET                       network.br_trunk.vlan_filtering = '1'
+SET                       network.br_trunk.bridge_empty = '1'
+SECTION                   network.vlan10 type=bridge-vlan
+SET                       network.vlan10.device = 'br-trunk'
+SET                       network.vlan10.vlan = '10'
+REPLACE_LIST              network.vlan10.ports = ['wan:t', 'lan1:t'] (complete list; replaces all existing entries)
+SECTION                   network.vlan20 type=bridge-vlan
+SET                       network.vlan20.device = 'br-trunk'
+SET                       network.vlan20.vlan = '20'
+REPLACE_LIST              network.vlan20.ports = ['wan:t', 'lan1:t'] (complete list; replaces all existing entries)
+SECTION                   network.vlan30 type=bridge-vlan
+SET                       network.vlan30.device = 'br-trunk'
+SET                       network.vlan30.vlan = '30'
+REPLACE_LIST              network.vlan30.ports = ['wan:t', 'lan1:t'] (complete list; replaces all existing entries)
+SECTION                   network.vlan40 type=bridge-vlan
+SET                       network.vlan40.device = 'br-trunk'
+SET                       network.vlan40.vlan = '40'
+REPLACE_LIST              network.vlan40.ports = ['wan:t', 'lan1:t'] (complete list; replaces all existing entries)
+SECTION                   network.vlan99 type=bridge-vlan
+SET                       network.vlan99.device = 'br-trunk'
+SET                       network.vlan99.vlan = '99'
+REPLACE_LIST              network.vlan99.ports = ['wan:t', 'lan1:t'] (complete list; replaces all existing entries)
+SECTION                   network.work type=interface
+SET                       network.work.device = 'br-trunk.10'
+SET                       network.work.proto = 'none'
+SECTION                   network.home type=interface
+SET                       network.home.device = 'br-trunk.20'
+SET                       network.home.proto = 'none'
+SECTION                   network.iot type=interface
+SET                       network.iot.device = 'br-trunk.30'
+SET                       network.iot.proto = 'none'
+SECTION                   network.guest type=interface
+SET                       network.guest.device = 'br-trunk.40'
+SET                       network.guest.proto = 'none'
+SECTION                   network.management type=interface
+SET                       network.management.device = 'br-trunk.99'
+SET                       network.management.proto = 'static'
+SET                       network.management.ipaddr = '10.69.99.3'
+SET                       network.management.netmask = '255.255.255.0'
+SET                       network.management.gateway = '10.69.99.1'
+REPLACE_LIST              network.management.dns = ['10.69.99.1'] (complete list; replaces all existing entries)
+SECTION                   network.port_lan3 type=device
+SET                       network.port_lan3.name = 'lan3'
+SET                       network.port_lan3.enabled = '0'
+CLAIM_UNIQUE              network anonymous device[name='br-lan'] -> br_lan (exactly one matching anonymous section required; renamed)
+REPLACE_LIST              network.br_lan.ports = ['lan2'] (complete list; replaces all existing entries)
+SET                       network.lan.device = 'br-lan'
+SET                       network.lan.proto = 'static'
+SET                       network.lan.ipaddr = '192.168.1.1'
+SET                       network.lan.netmask = '255.255.255.0'
+DELETE_SECTION            dhcp.wan (deleted only if present)
+DELETE_OBSERVED_DEFAULTS  firewall anonymous zone, forwarding, rule sections: every anonymous zone, forwarding and rule section must match the S0 baseline approved in I2 (P-FW-DEFAULTS); otherwise refuse
+SET_UNIQUE                firewall.@defaults.input = 'REJECT'
+SET_UNIQUE                firewall.@defaults.output = 'ACCEPT'
+SET_UNIQUE                firewall.@defaults.forward = 'REJECT'
+SECTION                   firewall.mgmt type=zone
+SET                       firewall.mgmt.name = 'management'
+REPLACE_LIST              firewall.mgmt.network = ['management'] (complete list; replaces all existing entries)
+SET                       firewall.mgmt.input = 'REJECT'
+SET                       firewall.mgmt.output = 'ACCEPT'
+SET                       firewall.mgmt.forward = 'REJECT'
+SECTION                   firewall.mgmt_tcp_22 type=rule
+SET                       firewall.mgmt_tcp_22.name = 'Allow-Management-TCP-22'
+SET                       firewall.mgmt_tcp_22.src = 'management'
+SET                       firewall.mgmt_tcp_22.proto = 'tcp'
+SET                       firewall.mgmt_tcp_22.dest_port = '22'
+SET                       firewall.mgmt_tcp_22.target = 'ACCEPT'
+SECTION                   firewall.mgmt_ping type=rule
+SET                       firewall.mgmt_ping.name = 'Allow-Management-Ping'
+SET                       firewall.mgmt_ping.src = 'management'
+SET                       firewall.mgmt_ping.proto = 'icmp'
+REPLACE_LIST              firewall.mgmt_ping.icmp_type = ['echo-request'] (complete list; replaces all existing entries)
+SET                       firewall.mgmt_ping.family = 'ipv4'
+SET                       firewall.mgmt_ping.target = 'ACCEPT'
+SECTION                   firewall.recovery_zone type=zone
+SET                       firewall.recovery_zone.name = 'recovery'
+REPLACE_LIST              firewall.recovery_zone.network = ['lan'] (complete list; replaces all existing entries)
+SET                       firewall.recovery_zone.input = 'REJECT'
+SET                       firewall.recovery_zone.output = 'ACCEPT'
+SET                       firewall.recovery_zone.forward = 'REJECT'
+SECTION                   firewall.recovery_ssh type=rule
+SET                       firewall.recovery_ssh.name = 'Allow-Recovery-SSH'
+SET                       firewall.recovery_ssh.src = 'recovery'
+SET                       firewall.recovery_ssh.proto = 'tcp'
+SET                       firewall.recovery_ssh.dest_port = '22'
+SET                       firewall.recovery_ssh.target = 'ACCEPT'
+VERIFY                    V-BRLAN-CLAIM: renaming the anonymous br-lan device section to network.br_lan keeps the recovery LAN on lan2 working; not established offline [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
+VERIFY                    V-FW-DEFAULTS-REMOVED: after removal of the default zones, forwardings and rules only the management and recovery rules accept input (nft ruleset review); not established offline [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
+VERIFY                    V-PORT-DISABLE: effect of device 'enabled=0' on lan3 (link down, outside any bridge) is not established offline [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
+VERIFY                    V-BRIDGE-VLAN: kernel bridge VLAN membership on the isolated device after S2 and before any production cutover: wan and lan1 tagged members of exactly VLANs 10, 20, 30, 40 and 99; no PVID or untagged/native VLAN; no VLAN 1 (ip-bridge 'bridge vlan show') [practical verification in I4 (isolated, before M8e); NOT VERIFIED; runtime effect not claimed]
+VERIFY                    V-RECOVERY-LISTENER: binding of the temporary recovery Dropbear listener to the lan interface and key-only methods (R5, R18.4) [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
+VERIFY                    V-MGMT-LISTENER: main Dropbear listener bound to br-trunk.99 (DirectInterface) and key-only (R5, R18.4) [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
+CONFIRM_MARKER            ap_provision.state stage='S2' desired_sha256='811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740' tool_version='0.1.0-i1'
+                          written only by a successful future transaction completion after all changes, VERIFY gates and access checks; not proof that they succeeded
+# credentials: references only; presence / policy compliance / exact equality / cross-AP parity NOT VERIFIED (offline)
+# expected and synthetic baselines never authorize device mutations; PREREQUISITE and VERIFY gates are unverified

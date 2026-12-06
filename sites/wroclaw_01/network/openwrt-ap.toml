@@ -1,0 +1,173 @@
+# OpenWrt access-point site profile for wroclaw_01 (desired state; reviewed source).
+#
+# Consumed by scripts/openwrt_ap (docs/openwrt-ap-provisioning.md). Offline input only: it is
+# never deployed automatically. It contains no credentials: Wi-Fi keys are referenced by
+# secret_ref and entered interactively in a later milestone (never stored).
+# Every value is checked against the approved architecture (AD-16, AD-18, AD-23, AD-25,
+# AD-27 to AD-31, D2, D4, R16); a deviating value is rejected.
+
+schema = 1
+site = "wroclaw_01"
+
+[platform]
+openwrt_version = "25.12.6"
+openwrt_revision = "r33311-981c978eff"
+target = "qualcommax/ipq807x"
+board = "xiaomi,ax3600"
+physical_ports = ["wan", "lan1", "lan2", "lan3"]
+
+[platform.radios]
+radio0 = "2g"
+radio1 = "5g"
+radio2 = "2g"
+
+[system]
+zonename = "Europe/Warsaw"
+timezone = "CET-1CEST,M3.5.0,M10.5.0/3"
+
+[system.ntp]
+client = true
+server = false
+# Owner decision O3 is open: the NTP server list is not managed until the owner decides.
+# While "unresolved", a "servers" key is rejected and every check/render exits with code 7.
+servers_decision = "unresolved"
+
+[management]
+vlan = 99
+network = "10.69.99.0/24"
+gateway = "10.69.99.1"
+dns = ["10.69.99.1"]
+
+[management.addresses]
+hex = "10.69.99.1"
+hap = "10.69.99.2"
+xiaomi_01 = "10.69.99.3"
+xiaomi_02 = "10.69.99.4"
+
+[bridge]
+name = "br-trunk"
+vlans = [10, 20, 30, 40, 99]
+
+[vlan_interfaces]
+work = 10
+home = 20
+iot = 30
+guest = 40
+management = 99
+
+[wifi.work]
+ssid = "Zeon-Work"
+interface = "work"
+secret_ref = "zeon-work"
+isolate = false
+bridge_isolate = false
+
+[wifi.home]
+ssid = "Zeon-Home"
+interface = "home"
+secret_ref = "zeon-home"
+isolate = false
+bridge_isolate = false
+
+[wifi.iot]
+ssid = "Zeon-IoT"
+interface = "iot"
+secret_ref = "zeon-iot"
+isolate = false
+bridge_isolate = false
+
+[wifi.guest]
+ssid = "Zeon-Guest"
+interface = "guest"
+secret_ref = "zeon-guest"
+isolate = true
+bridge_isolate = true
+
+[wifi.management]
+ssid = "Zeon-Management"
+interface = "management"
+secret_ref = "zeon-management"
+isolate = false
+bridge_isolate = false
+
+# AD-25: radio roles. Section names are the UCI wifi-iface names.
+[vaps.ap_iot]
+radio_role = "iot24"
+wifi = "iot"
+
+[vaps.ap_work]
+radio_role = "main5"
+wifi = "work"
+
+[vaps.ap_home]
+radio_role = "main5"
+wifi = "home"
+
+[vaps.ap_guest5]
+radio_role = "main5"
+wifi = "guest"
+
+[vaps.ap_management]
+radio_role = "main5"
+wifi = "management"
+
+[vaps.ap_guest24]
+radio_role = "guest24"
+wifi = "guest"
+
+# R16: credential policies (lengths only; values are never stored). Both Guest VAPs share
+# zeon-guest. random_required is documented policy; randomness cannot be proven from a value.
+[credentials]
+zeon-work = { length = 16, charset = "printable-ascii", random_required = false }
+zeon-home = { length = 16, charset = "printable-ascii", random_required = false }
+zeon-iot = { length = 8, charset = "printable-ascii", random_required = false }
+zeon-guest = { length = 8, charset = "printable-ascii", random_required = false }
+zeon-management = { length = 32, charset = "printable-ascii", random_required = true }
+
+[security]
+encryption = "psk2+ccmp"
+wps = false
+wpa3 = false
+ieee80211r = false
+hidden = false
+dfs_allowed = false
+max_width_mhz = 80
+country = "PL"
+
+# SSH key-file paths are deferred to I2 (enrollment); I1 does not use them.
+[ssh]
+port = 22
+interface = "management"
+password_auth = false
+root_password_auth = false
+
+[firewall]
+input = "REJECT"
+output = "ACCEPT"
+forward = "REJECT"
+management_tcp_ports = [22]
+management_icmpv4_echo = true
+
+[services]
+disabled = ["dnsmasq", "odhcpd", "uhttpd"]
+enabled = ["dropbear", "firewall", "sysntpd"]
+
+[sysctl]
+path = "/etc/sysctl.d/99-l2-ap.conf"
+
+[sysctl.values]
+"net.ipv4.ip_forward" = 0
+"net.ipv6.conf.all.forwarding" = 0
+"net.ipv6.conf.default.forwarding" = 0
+
+[ownership]
+uci_packages = ["system", "dropbear", "network", "dhcp", "firewall", "wireless", "ap_provision"]
+files = ["/etc/sysctl.d/99-l2-ap.conf", "/etc/sysupgrade.conf", "/etc/config/ap_provision"]
+services = ["dnsmasq", "odhcpd", "uhttpd", "dropbear", "firewall", "sysntpd"]
+
+[packages]
+required_runtime = []
+validation = ["ip-bridge"]
+
+[sysupgrade]
+include = ["/etc/sysctl.d/99-l2-ap.conf", "/etc/sysupgrade.conf"]

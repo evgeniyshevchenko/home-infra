@@ -1,0 +1,43 @@
+# OFFLINE DESIRED-STATE PREVIEW -- not a live-device diff, not an approved deployment script
+# site=wroclaw_01 device=xiaomi_01 stage=S1 phase=base transition=S0->S1 view=phase-delta
+# desired_sha256=811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740 tool_version=0.1.0-i1
+# overlays: none
+# groups: PREREQUISITE (mandatory) / changes (one future transaction) / VERIFY / CONFIRM_MARKER; line order is presentation, not an executable sequence
+# status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
+UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
+PREREQUISITE              P-S0-BASELINE: the real xiaomi_01 baseline is observed and approved by the owner as the exact S0 baseline (synthetic or expected baselines and the first observation are never trusted automatically) [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-DROPBEAR-UNIQUE: exactly one anonymous dropbear section exists before it is claimed as dropbear.main [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-SYSTEM-UNIQUE: exactly one anonymous system section exists [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-NTP-SECTION: named section system.ntp (type timeserver) exists [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-KEY-ONLY: key-only SSH login independently verified before password authentication is disabled (R5) [MANDATORY; establish in I2; NOT VERIFIED]
+SET_UNIQUE                system.@system.hostname = 'xiaomi01'
+SET_UNIQUE                system.@system.zonename = 'Europe/Warsaw'
+SET_UNIQUE                system.@system.timezone = 'CET-1CEST,M3.5.0,M10.5.0/3'
+SET                       system.ntp.enabled = '1'
+SET                       system.ntp.enable_server = '0'
+CLAIM_UNIQUE              dropbear anonymous dropbear -> main (exactly one matching anonymous section required; renamed)
+SET                       dropbear.main.PasswordAuth = 'off'
+SET                       dropbear.main.RootPasswordAuth = 'off'
+SET                       dropbear.main.Port = '22'
+FILE                      /etc/sysctl.d/99-l2-ap.conf mode=0644 complete content:
+                          | net.ipv4.ip_forward=0
+                          | net.ipv6.conf.all.forwarding=0
+                          | net.ipv6.conf.default.forwarding=0
+FILE                      /etc/sysupgrade.conf mode=0644 ensure lines present (other lines kept):
+                          | /etc/sysctl.d/99-l2-ap.conf
+                          | /etc/sysupgrade.conf
+FILE                      /etc/config/ap_provision mode=0600 exists (UCI package file for the stage marker)
+SERVICE                   dnsmasq enabled=no running=no
+SERVICE                   odhcpd enabled=no running=no
+SERVICE                   uhttpd enabled=no running=no
+SERVICE                   dropbear enabled=yes running=yes
+SERVICE                   firewall enabled=yes running=yes
+SERVICE                   sysntpd enabled=yes running=yes
+VERIFY                    V-MARKER-PACKAGE: the UCI package file /etc/config/ap_provision created by the change set exists before the confirmed stage marker is written; the marker is refused otherwise [practical verification in I3; NOT VERIFIED; runtime effect not claimed]
+VERIFY                    V-CLAIM-RENAME: renaming the anonymous dropbear section to dropbear.main keeps a single working listener; not established offline [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
+VERIFY                    V-SYSCTL: runtime forwarding sysctls are 0 after all reloads (R18.3) [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
+VERIFY                    V-SERVICES: dnsmasq, odhcpd, uhttpd disabled and stopped; dropbear, firewall, sysntpd enabled and running [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
+CONFIRM_MARKER            ap_provision.state stage='S1' desired_sha256='811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740' tool_version='0.1.0-i1'
+                          written only by a successful future transaction completion after all changes, VERIFY gates and access checks; not proof that they succeeded
+# credentials: references only; presence / policy compliance / exact equality / cross-AP parity NOT VERIFIED (offline)
+# expected and synthetic baselines never authorize device mutations; PREREQUISITE and VERIFY gates are unverified
