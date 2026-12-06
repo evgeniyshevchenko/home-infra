@@ -1,11 +1,13 @@
 # wroclaw_01 — `xiaomi_02` OpenWrt migration (Milestone 8 checkpoints, 2026-12-05 and 2026-12-06)
 
 Intermediate record of the OpenWrt migration of `xiaomi_02` (Xiaomi AX3600). It covers
-checkpoint 1 (2026-12-05: unlock, stock backup, OpenWrt installation; §2–§14) and checkpoint 2
-(2026-12-06: Layer 2 AP configuration, hardening and validation; §15–§25). Neither is
-**milestone completion**: Milestone 8 remains in progress. Change records: `architecture.md`
-§3.6 I13 and I14; decisions: §4 (AD-25 to AD-31); recovery status: `recovery.md`; open work:
-`../TODO.md` (roadmap steps 6 and 7).
+checkpoint 1 (2026-12-05: unlock, stock backup, OpenWrt installation; §2–§14), checkpoint 2
+(M8b, 2026-12-06: Layer 2 AP configuration, hardening and validation; §15–§25) and
+checkpoint 3 (M8c, 2026-12-06: backup and Failsafe recovery-access validation; §26). None is
+**milestone completion**: Milestone 8 remains in progress; M8d (`xiaomi_01` migration) is
+next. Change records: `architecture.md` §3.6 I13 and I14, §3.11; decisions: §4 (AD-25 to
+AD-32); recovery status and procedures: `recovery.md` (Procedure F); open work: `../TODO.md`
+(roadmap steps 6 and 7).
 
 Evidence labels used in this document:
 
@@ -37,6 +39,12 @@ isolation on `hap` has been reverted (§8, §24).
 Roadmap step 5 is done; step 6 is largely done for `xiaomi_02` but open (§25). `xiaomi_01`
 still runs stock firmware and serves the existing home network. `xiaomi_02` is **not
 recovery-ready**: no configuration restore has been tested (§12, §23).
+
+**Update M8c (2026-12-06):** backups re-verified; a fresh sanitized `hap` snapshot
+(`hap-zeon-ready-7.24.7`) was added; root SSH access to the OpenWrt Failsafe shell through a
+temporary `hap` Recovery Gateway was tested successfully, independent of the Management VLAN
+(AD-32, §26, `recovery.md` Procedure F). Configuration repair and archive restore remain
+**not tested**, so `xiaomi_02` is still **not recovery-ready**.
 
 The checkpoint is operationally successful for `xiaomi_02`; it is not equivalent to
 completion of all Milestone 8 acceptance criteria.
@@ -338,8 +346,11 @@ AD-23). Operational SSID names use the `Zeon-` prefix (AD-27, §17).
 - Since checkpoint 2 the only administrative path is SSH from the Management VLAN (§19); the
   temporary recovery LAN has been removed and LAN1–LAN3 are administratively down (§16). No
   documented or tested recovery path exists for a lost `xiaomi_02` Management VLAN or trunk
-  configuration.
+  configuration (state at checkpoint 2).
 - Recovery documentation and restore validation are pending (`recovery.md`).
+- **Update M8c (2026-12-06):** Failsafe **access** on LAN1 via the temporary `hap` Recovery
+  Gateway is documented and tested (§26, `recovery.md` Procedure F); configuration repair and
+  restore from Failsafe remain untested.
 
 ## 13. Pending work (checkpoint 1 list, status 2026-12-06)
 
@@ -694,7 +705,9 @@ inspected. Restore is **NOT TESTED** for every archive, including the intermedia
 - Dedicated negative test of untagged ingress on the trunk.
 - Physical attachment test on the disabled LAN ports, if required by acceptance criteria.
 - Complete device recovery and configuration restore procedure, incl. validation of service
-  state and package restoration; recovery path for loss of the Management VLAN.
+  state and package restoration. Failsafe **access** independent of the Management VLAN is
+  tested (M8c, §26); overlay mounting, configuration repair and archive restore in Failsafe
+  are not tested.
 - Management Wi-Fi roaming behavior (and 802.11k/v/r evaluation, U7).
 - Wi-Fi latency and RF optimization.
 - `phy0` regulatory domain display discrepancy.
@@ -702,4 +715,66 @@ inspected. Restore is **NOT TESTED** for every archive, including the intermedia
 - More exhaustive same-BSS and cross-radio Guest client tests, if required.
 - Sanitized OpenWrt configuration snapshots (requires a reviewed approach; the sanitizer
   handles RouterOS only).
-- Fresh `hap` export and backup after the SSID and Management password change.
+- Fresh `hap` export and backup after the SSID and Management password change. — **done**
+  in M8c (`hap-zeon-ready-7.24.7`, §26); `hap` binary backup restore not tested.
+- U-Boot/TFTP recovery and full stock firmware restoration (not tested).
+
+## 26. Backup and recovery validation (M8c, owner, 2026-12-06)
+
+**`xiaomi_02` configuration backup** (§23): final archive `xiaomi02-m8-final.tar.gz`
+(9144 bytes, SHA-256 `418822872b74093c724be91b0e29524209e6247a8fbc7b2299a5ee85d5763b78`,
+mode 600), created with `sysupgrade -b`; archive readability and matching source/destination
+checksums verified (owner); checksum, size and mode re-verified locally. Package inventory
+`xiaomi02-m8-packages.txt` (5535 bytes, SHA-256
+`eea3684ca00489c752abcf5c2a0f88cd222f1cf6e5dcc19f093e5d1827a7c1c9`, mode 600). Contents (owner):
+network, firewall, DHCP, wireless and Dropbear configuration, authorized keys, the custom L2
+forwarding sysctl file and `sysupgrade.conf`. The archive is sensitive (credentials, private
+host keys, password hashes) and stays outside Git. It is not a firmware or flash image; the
+package inventory holds no binaries; package installation and service enablement may need
+separate restoration. **Restore NOT TESTED.** Stock firmware backups (§6) remain available;
+full stock restoration NOT TESTED.
+
+**`hap` backup and snapshot:** `hap-zeon-ready-7.24.7.backup` (AES-SHA256 requested with a
+locally supplied password; creation confirmed; decryption and restore **not tested**) and raw
+export `hap-zeon-ready-7.24.7.rsc`, both local only, mode 600, ignored by Git. Sanitized
+snapshot `network/hap/observed/hap-zeon-ready-7.24.7.rsc` (SHA-256
+`5f9dc16d3d30b2327719bc655e014f5a10431495b03a7261cd89ed3693a2f832`; equal to the sanitizer
+output of the raw export, verified locally). Comparing the sanitized exports with
+`hap-vlan-ready-7.24.7.rsc`, the only differences are the export timestamp and the SSIDs `wlan1` and `wlan2` `Lab` →
+`Zeon-Lab` and `wlan-mgmt` `Management` → `Zeon-Management` (verified locally). Sanitized
+exports cannot establish equality or correctness of hidden credentials (e.g. the shared
+Management password). Before the recovery test (owner): sanitizer 15/15 files passed, unit
+tests 60/60, raw exports and backups ignored by Git.
+
+**Failsafe investigation and test:** the Failsafe parameters were derived from the installed
+firmware (preinit scripts, button handlers, board configuration, Device Tree LED aliases, GPIO
+button driver). Using `hap` as a temporary SSH jump host (AD-32; `hap` `ether5` ↔ `xiaomi_02`
+LAN1, MacBook on a temporary `Zeon-Recovery` SSID), Failsafe was activated by watching for
+the preinit UDP broadcast (port 4919) and briefly pressing Reset; root SSH to
+`192.168.1.1` succeeded, and the Failsafe state (hostname `OpenWrt-failsafe`,
+`/tmp/failsafe`, only `lan1` up, read-only SquashFS root, overlay not mounted, temporary
+Dropbear) was confirmed. Full procedure, observations, rollback and manual cleanup:
+`recovery.md` Procedure F.
+
+**Post-Failsafe acceptance of `xiaomi_02` (owner):** normal boot and SSH key authentication;
+hostname `xiaomi02`; `10.69.99.4/24` with gateway `10.69.99.1`; WAN trunk up with tagged VLANs
+10, 20, 30, 40 and 99; LAN1–LAN3 administratively down; all six AP interfaces correctly
+mapped (`Zeon-Work`, `Zeon-Home`, `Zeon-IoT`, `Zeon-Guest` 5 GHz and 2.4 GHz,
+`Zeon-Management`); no IPv4 address on non-Management VLANs; both Guest bridge isolation flags
+1; IPv4 and IPv6 all/default forwarding disabled; `dnsmasq`, `odhcpd`, `uhttpd` disabled;
+`dropbear` and `firewall` enabled; only TCP 22 listening; `DirectInterface=management` with
+runtime binding to `br-trunk.99`; `PasswordAuth` and `RootPasswordAuth` off; public-key
+authentication confirmed in the logs; `fw4 check` PASS; no pending UCI changes; correct date.
+These listed checks passed; byte-for-byte equality of the filesystem or configuration archive
+is **not** claimed.
+
+**Post-Failsafe acceptance of `hap` (owner):** `wlan-mgmt` restored to `Zeon-Management`; the
+MacBook returned to Management (`10.69.99.101`); ping to `hex`, `hap` and `xiaomi_02` 5/5
+each, 0% loss; `ether1` tagged trunk, `ether2`–`ether5` access VLAN 60, VLAN 99 unchanged,
+`Zeon-Lab` on both radios, no recovery address or route, IP forwarding disabled. The post-test
+export `hap-post-failsafe-7.24.7.rsc` (local only, mode 600) differs from `hap-zeon-ready`
+only in its timestamp (2026-12-06 13:26:36 → 14:25:17; verified locally on the sanitized
+form); the duplicate sanitized post-test snapshot was removed and is not kept.
+
+Wi-Fi latency spikes remain an open observation. Scenario status: `recovery.md`
+("Recovery scenario status").

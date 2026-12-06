@@ -131,14 +131,20 @@ administration path; see the procedure after I11 in `architecture.md` §3.6. Nev
 Before any disruptive change: export plus binary backup on the device, copied off the device
 (see `/docs/backup-and-recovery.md`). **No restore of any binary backup has been tested.**
 AES-SHA256 encryption was explicitly requested by the owner for the `hardened`,
-`recovery-ready` and `vlan-ready` backups; it has not been independently verified (backup
+`recovery-ready`, `vlan-ready` and `zeon-ready` backups; it has not been independently verified (backup
 contents are never inspected). All earlier binary backups of this site were created with a
 password (reported by the owner, 2026-12-03; not independently verified).
 
 Which architecture each backup restores:
 
-- **`*-vlan-ready-7.24.7` (current, 2026-12-05, after I12):** restores the current VLAN
-  architecture on that router.
+- **`hap-zeon-ready-7.24.7` (current for `hap`, 2026-12-06, after I14):** is intended to
+  restore the current `hap` configuration (VLAN architecture with the `Zeon-` SSIDs, AD-27);
+  restore **NOT TESTED**. Its sanitized export differs from `hap-vlan-ready-7.24.7` only in the
+  three SSID names (and the timestamp).
+- **`*-vlan-ready-7.24.7` (2026-12-05, after I12; current for `hex`, previous for `hap`):**
+  would be expected to restore the VLAN architecture (restore **NOT TESTED**); on `hap` it
+  would revert the SSIDs to `Lab` / `Management`
+  and the Management password to its pre-2026-12-06 value.
 - **`*-recovery-ready-7.24.7` (previous, 2026-12-05, after I1–I11):** restores the previous
   flat bootstrap architecture (`192.168.88.0/24`). Returning to the bootstrap architecture is
   **not** a single-router restore: it requires coordinated recovery of both router
@@ -160,12 +166,33 @@ integrity only, not encryption or recoverability.
 | `hex-recovery-ready-7.24.7.backup` (previous) | `hex` | 2026-12-05 | 7.24.7 | `9de4516496810ce72ccce0090a52fca8815c621afe42150ec0a44fabae28c67e` | AES-SHA256 | no | no |
 | `hap-recovery-ready-7.24.7.backup` (previous) | `hap` | 2026-12-05 | 7.24.7 | `a2a351e8b679bd15e99b371cd61b79f920e00b00d3fb9ff36eff3a0c634dfb50` | AES-SHA256 | no | no |
 | `hex-vlan-ready-7.24.7.backup` (current) | `hex` | 2026-12-05 | 7.24.7 | `56622e486e49c90797462e237108c14a7c409ac7c7dd4d934fd073a74f872d3b` | AES-SHA256 | no | no |
-| `hap-vlan-ready-7.24.7.backup` (current) | `hap` | 2026-12-05 | 7.24.7 | `92565d19b4b36f2b4e621d60df91f4d84598f9838a83993357b5a0ced32a3058` | AES-SHA256 | no | no |
+| `hap-vlan-ready-7.24.7.backup` (previous) | `hap` | 2026-12-05 | 7.24.7 | `92565d19b4b36f2b4e621d60df91f4d84598f9838a83993357b5a0ced32a3058` | AES-SHA256 | no | no |
+| `hap-zeon-ready-7.24.7.backup` (current) | `hap` | 2026-12-06 | 7.24.7 | `a38c4eeb6ee4e965aec1685ca6e8f4d07884b5a01145e15f3fe3d115f14009b9` | AES-SHA256 (locally supplied password) | no | no |
 
 Verify before use, from the repository root:
-`shasum -a 256 sites/wroclaw_01/network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup`
-(or `shasum -a 256 network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup`
-from `sites/wroclaw_01`). Sizes of the `vlan-ready` files: `vlan-migration.md` §2.
+
+```bash
+shasum -a 256 sites/wroclaw_01/network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup
+shasum -a 256 sites/wroclaw_01/network/hap/hap-zeon-ready-7.24.7.backup
+```
+
+or, from `sites/wroclaw_01`:
+
+```bash
+shasum -a 256 network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup
+shasum -a 256 network/hap/hap-zeon-ready-7.24.7.backup
+```
+
+Sizes of the `vlan-ready` files: `vlan-migration.md` §2.
+
+`hap-zeon-ready-7.24.7` (2026-12-06, M8c): binary backup 41303 bytes, raw export 11502 bytes,
+raw export SHA-256 `ccd7c11260f202473180bd412ff26f79284779cfb2432867f0291eb5d3004e47`; both
+local only, mode 600, ignored by Git (checksums verified locally). Backup creation was
+confirmed; decryption and restore were **not tested**. The permissions of the older raw `hap`
+exports and backups in `network/hap/` were also set to 600 (owner). A post-test export
+`hap-post-failsafe-7.24.7.rsc` (local only, mode 600) differs from `hap-zeon-ready` only in
+its timestamp when both are compared in sanitized form; no separate sanitized snapshot is
+kept.
 
 **`xiaomi_02` stock firmware backup** (2026-12-05, local only under
 `~/Downloads/xiaomi_02/`, never in Git; details: `xiaomi-openwrt-migration.md` §6): 16
@@ -181,6 +208,10 @@ U-Boot retained; MTD layout changed from the stock firmware.
 
 - No restore of the stock backup has been tested; the backup is not a pristine factory image
   and the UBI data backup was taken from a running filesystem.
+- **Failsafe access is tested** (2026-12-06, Procedure F): root SSH to the OpenWrt Failsafe
+  shell on LAN1 through the temporary `hap` Recovery Gateway (AD-32), independent of the
+  `xiaomi_02` Management VLAN and normal Dropbear configuration. Mounting the overlay,
+  repairing configuration and restoring an archive in Failsafe are **not tested**.
 - TFTP recovery has not been tested; no original vendor recovery image has been prepared.
 - The original stock boot slot is **not** assumed recoverable after the sysupgrade.
 - OpenWrt configuration backups exist locally (below, AD-31); **no restore has been tested**.
@@ -188,20 +219,22 @@ U-Boot retained; MTD layout changed from the stock firmware.
   extra package (`ip-bridge`); explicit restore steps are open. No sanitized snapshot exists.
 - The only administrative path is key-based SSH to `10.69.99.4` from the Management VLAN
   (Dropbear bound to `br-trunk.99`, AD-29); HTTP/HTTPS is disabled. The temporary recovery LAN
-  (`192.168.1.1/24`) has been removed and LAN1–LAN3 are administratively down, so a lost
-  Management VLAN or trunk configuration has **no documented or tested recovery path**.
+  (`192.168.1.1/24`) has been removed and LAN1–LAN3 are administratively down in normal
+  operation. For a lost Management VLAN or trunk configuration, **access** to a Failsafe
+  shell is now documented and tested (Procedure F); the **repair** of the configuration from
+  Failsafe is documented only as untested follow-up and has not been tested.
 - Disruptive changes used a 180-second automatic rollback safeguard that was disarmed only
   after a new Management SSH session succeeded (owner, 2026-12-06); keep this method for
   future network changes on `xiaomi_02`.
 
-`xiaomi_02` configuration backups (2026-12-06, local only in
+`xiaomi_02` configuration backups (2026-12-06, created with `sysupgrade -b`; local only in
 `~/Downloads/xiaomi_02/config-backups/`, mode 600, never in Git; **sensitive**: PSKs,
 password hashes, SSH host and HTTPS private keys). Checksums match the owner-supplied values
 (verified locally); contents not inspected:
 
 | File | Bytes | SHA-256 | Restore tested |
 |---|---:|---|---|
-| `xiaomi02-m8-final.tar.gz` (current, 2026-12-06 00:44:46 CET) | 9144 | `418822872b74093c724be91b0e29524209e6247a8fbc7b2299a5ee85d5763b78` | no |
+| `xiaomi02-m8-final.tar.gz` (current, 2026-12-06 00:44:46 CET; readability and source/destination checksum verified by owner) | 9144 | `418822872b74093c724be91b0e29524209e6247a8fbc7b2299a5ee85d5763b78` | no |
 | `xiaomi02-m8-packages.txt` (package list, not binaries) | 5535 | `eea3684ca00489c752abcf5c2a0f88cd222f1cf6e5dcc19f093e5d1827a7c1c9` | n/a |
 | `xiaomi02-pre-reboot-v2.tar.gz` (previous) | 9276 | `9a7b972536f86e315c18748521c5891b00b6847af1a2501239ac9128bbef4457` | no |
 | `xiaomi02-pre-reboot.tar.gz` (previous; lacks `99-l2-ap.conf`) | 9091 | `386820685d2fe8c961a7e0bfeff6a0f0a4eedb6723304a83a9165ee889668149` | no |
@@ -212,9 +245,13 @@ and `xiaomi02-hardening.tar.gz` (9463 bytes, SHA-256
 backup after initial SSH hardening and before VLAN configuration, based on the configuration
 workflow; contents unverified; restore **not tested**; see `xiaomi-openwrt-migration.md` §23).
 
-`xiaomi_02` must not be classified as recovery-ready until a recovery procedure (TFTP or
-vendor recovery and OpenWrt configuration restore, incl. service states and packages) is
-documented and tested. Tracked in `../TODO.md` (roadmap step 6).
+A configuration archive is not a firmware or flash image, and the package inventory contains
+no package binaries: package installation (e.g. `ip-bridge`) and service enablement may need
+separate restoration.
+
+`xiaomi_02` must not be classified as recovery-ready until configuration repair and restore
+from Failsafe (incl. service states and packages) and a firmware-level recovery path (TFTP or
+vendor recovery) are documented and tested. Tracked in `../TODO.md` (roadmap step 6).
 
 The `hap` restoration after the temporary Lab isolation was performed on 2026-12-06 (owner),
 not in the exact order of the planned five steps. Actual sequence
@@ -307,7 +344,7 @@ Last resort when the device is unreachable or misconfigured:
    PC connected by Ethernet (the Netinstall boot port differs per model; check it).
 2. Install the same RouterOS version (7.24.7 long-term) and, for `hap`, the wireless package.
 3. Restore the binary backup (Procedure D) or rebuild using the observed baseline
-   (`*-vlan-ready-7.24.7.rsc`) as reference material. Sanitized exports are **not** directly
+   (`hex-vlan-ready-7.24.7.rsc`, `hap-zeon-ready-7.24.7.rsc`) as reference material. Sanitized exports are **not** directly
    deployable configuration scripts: they omit secrets, users and SSH keys and contain
    redaction placeholders. A rebuild requires re-entering secrets from the password manager,
    recreating `netadmin`, importing its SSH public key, disabling `admin`, and replacing
@@ -316,11 +353,230 @@ Last resort when the device is unreachable or misconfigured:
 Not yet tested on this site. Exact reset and Netinstall steps per device must be verified
 against MikroTik documentation before use.
 
+## Procedure F — `xiaomi_02` OpenWrt Failsafe via the `hap` Recovery Gateway (tested 2026-12-06)
+
+Status: **TESTED / PASS** for Failsafe activation, root SSH access through `hap`, exit and
+return to the normal topology (owner, M8c). **Not tested:** mounting the persistent overlay,
+configuration repair and archive restore in Failsafe. Treat Failsafe as a sensitive physical
+recovery interface: keep it isolated from production and never leave the recovery cable
+connected after use. The temporary topology and settings below are **not** part of the
+production or target topology (AD-32).
+
+**Failsafe parameters** (derived by the owner from the installed OpenWrt 25.12.6 firmware:
+preinit scripts `/lib/preinit/00_preinit.conf`, `10_indicate_preinit`,
+`10_indicate_failsafe`, `30_failsafe_wait`, `40_run_failsafe_hook`, `99_10_failsafe_dropbear`,
+`99_10_failsafe_login`; `/etc/rc.button/failsafe` and `reset`; `/etc/board.d/02_network`;
+`/etc/diag.sh`; `/lib/functions/leds.sh`; Device Tree LED aliases; GPIO button driver):
+
+| Item | Value |
+|---|---|
+| Activation | Reset button pressed during a 4-second window in preinit (not immediately after power-on) |
+| Recovery port / interface | physical LAN1 / `lan1`, untagged Ethernet |
+| Address | `192.168.1.1/24`, no default route |
+| Hostname | `OpenWrt-failsafe` |
+| SSH | temporary Dropbear with host keys generated during Failsafe; normal Management VLAN and Dropbear configuration not required |
+| LEDs | preinit: yellow SYSTEM 100 ms on/off; Failsafe: yellow 50 ms on/off; regular preinit continuation: yellow 200 ms on/off; normal running state: blue SYSTEM |
+
+LED timing alone proved unreliable for the operator. **Do not confuse Failsafe activation with
+the normal running-state Reset behavior:** a press under 1 s reboots; 1 s to under 5 s has no
+explicit release action; 5 s or longer with the overlay mounted performs a **factory reset**
+and reboot.
+
+**Recovery Gateway** (the MacBook has no Ethernet adapter; `hap` is used as an SSH jump host,
+not as an IP router; no `infra_node` changes):
+
+```text
+MacBook --Wi-Fi Zeon-Recovery--> hap ;  hap ether5 --cable--> xiaomi_02 LAN1
+hex ether3 <-> hap ether1 stays connected throughout;
+hex ether2 <-> xiaomi_02 WAN disconnected only after hap ether5 is prepared
+```
+
+Preparation, in the tested order:
+
+1. Keep the existing production topology connected (`hex` `ether2` ↔ `xiaomi_02` WAN and
+   `hex` `ether3` ↔ `hap` `ether1`).
+2. **Outside Safe Mode**, rename the `hap` Management SSID:
+
+   ```routeros
+   /interface wireless set [find where name="wlan-mgmt"] ssid="Zeon-Recovery"
+   ```
+
+3. Connect the MacBook to `Zeon-Recovery` with the existing Management password
+   (temporarily disable Auto-Join for `Zeon-Management` on the MacBook if necessary).
+4. Confirm the association on `hap` and open a **new** SSH session over this connection:
+
+   ```routeros
+   /interface wireless registration-table print
+   ```
+
+   ```bash
+   ssh -i ~/.ssh/home_infra_wroclaw_01 netadmin@10.69.99.2
+   ```
+
+5. Enter Safe Mode (`Ctrl+X`).
+6. Prepare `ether5`:
+
+   ```routeros
+   /interface bridge vlan set [find where bridge=bridge and vlan-ids=60] untagged=ether2,ether3,ether4,wlan1,wlan2
+   /interface bridge port disable [find where interface=ether5]
+   /ip address add address=192.168.1.100/24 interface=ether5 comment="TEMP: Xiaomi recovery"
+   ```
+
+   Then verify: `ether5` no longer a bridge slave; its bridge port disabled; `ether5` absent
+   from the static VLAN 60 untagged list; recovery address present; IP forwarding still
+   disabled; forward firewall still drop all; MAC-Telnet disabled; MAC-WinBox and neighbor
+   discovery restricted to `MGMT`; Management session still available. No NAT, routing or
+   temporary firewall accept rule is needed.
+7. Disconnect `hex` `ether2` ↔ `xiaomi_02` WAN.
+8. Connect `hap` `ether5` ↔ `xiaomi_02` LAN1 (observed: 100 Mbps full duplex; the connected
+   recovery route becomes active).
+
+Lesson: the first attempt changed the SSID and prepared `ether5` in the **same** Safe Mode
+session; it was rolled back automatically during the MacBook's Wi-Fi transition. Establish the
+dedicated Wi-Fi connection first, then enter Safe Mode and configure `ether5`.
+
+> **Warning — Safe Mode rollback isolation risk.** The `ether5` isolation exists only inside
+> the Safe Mode session. In the test, the automatic rollback returned `ether5` to Lab VLAN 60
+> while the recovery cable was still connected; `xiaomi_02` had already rebooted normally and
+> no adverse consequence was observed. If a rollback happens while `xiaomi_02` is still in
+> Failsafe, its recovery interface (`192.168.1.1`, a temporary Dropbear to which the normal
+> Management SSH restrictions do not apply) becomes attached to Lab VLAN 60.
+>
+> - If the controlling `hap` SSH session is lost, Safe Mode ends unexpectedly, or a rollback
+>   is suspected: **immediately disconnect the recovery cable physically** before any further
+>   investigation.
+> - Verify `ether5` isolation again (step 6 checks) before reconnecting the cable.
+> - Never assume that `ether5` is still isolated after losing the Safe Mode session.
+> - Do not depend on an accidental rollback as the normal cleanup mechanism.
+>
+> No permanent isolation mechanism is implemented; the protection is procedural.
+
+**Failsafe activation** (reliable method: UDP broadcast monitoring):
+
+1. On `hap`: `/tool sniffer quick interface=ether5 ip-protocol=udp port=4919`.
+2. Power-cycle `xiaomi_02`. When the first preinit broadcast appears (source `192.168.1.1`,
+   destination `192.168.1.255`, UDP 4919; two packets about one second apart were observed),
+   **briefly press and release** Reset. Do not hold Reset and do not press it while applying
+   power.
+3. Stop the sniffer (`Ctrl+C`); verify with
+   `/ping 192.168.1.1 src-address=192.168.1.100 interface=ether5 count=5` (observed: 5/5,
+   0% loss, average 524 µs).
+4. From `hap`: `/system ssh address=192.168.1.1 user=root` (root SSH succeeded; the exact
+   authentication interaction was not recorded, so no specific method or password is claimed
+   as verified).
+5. Confirm Failsafe with BusyBox-compatible commands (`cat /proc/sys/kernel/hostname`,
+   `ls -l /tmp/failsafe`, `ip addr show` — not `ip -br addr` —, `ip route show`,
+   `cat /proc/mounts`, `command -v mount_root sysupgrade reboot`, `ps`). Observed: hostname
+   `OpenWrt-failsafe`; empty `/tmp/failsafe` marker; `lan1` UP/LOWER_UP with `192.168.1.1/24`;
+   WAN, LAN2 and LAN3 down; only the connected recovery route; SquashFS root read-only;
+   persistent overlay not mounted; temporary Dropbear running; `mount_root`, `sysupgrade` and
+   `reboot` available.
+
+Earlier attempts based on LED timing failed (normal boot, blue LED). LAN1–LAN3 connectivity
+attempts during those failed activations got no ARP or ping replies; this is **not** evidence
+about port behavior during an actual Failsafe.
+
+**Exit and restoration:**
+
+1. In the Failsafe shell: `reboot -f` (observed: `xiaomi_02` rebooted normally).
+2. Observed in the test: the nested SSH session did not return cleanly to the `hap` terminal.
+   A new SSH session to `hap` showed that Safe Mode had rolled back the temporary `ether5`
+   configuration (recovery address removed, `ether5` bridge port enabled and back in VLAN 60)
+   while the recovery cable was still connected (see the warning above); `Zeon-Recovery`
+   remained because it was set outside Safe Mode. The exact reason the original Safe Mode
+   session ended is not asserted.
+3. Physically disconnect the recovery cable (`hap` `ether5` ↔ `xiaomi_02` LAN1).
+4. Reconnect the `xiaomi_02` WAN to its original uplink, `hex` `ether2`.
+5. Verify from `hap` (tested commands, block 77.3):
+
+   ```routeros
+   /ping 10.69.99.4 count=10
+   /ping 10.69.99.1 count=5
+   /interface bridge vlan print detail
+   /ip address print
+   /interface ethernet monitor ether5 once
+   /ip settings print
+   ```
+
+   Observed: `xiaomi_02` Management 10/10, 0% loss (average 673 µs); `hex` Management 5/5,
+   0% loss; `ether5` no link; no recovery address or connected recovery route; IP forwarding
+   disabled.
+6. Restore the Management SSID **outside Safe Mode**:
+
+   ```routeros
+   /interface wireless set [find where name="wlan-mgmt"] ssid="Zeon-Management"
+   ```
+
+7. On the MacBook: restore Auto-Join for `Zeon-Management` if it was changed, reconnect to
+   `Zeon-Management`, and remove the saved `Zeon-Recovery` network if it is no longer needed.
+8. Verify `hap` after the SSID restoration (tested commands, block 79.3):
+
+   ```routeros
+   /interface wireless print
+   /interface bridge port print
+   /interface bridge vlan print detail
+   /ip address print
+   /ip route print
+   /ip settings print
+   ```
+
+   Observed: `ether1` tagged trunk; `ether2`–`ether5` access VLAN 60; VLAN 99 unchanged;
+   `Zeon-Lab` on both radios and `Zeon-Management` on `wlan-mgmt`; no recovery address or
+   route; IP forwarding disabled; MacBook back on Management (`10.69.99.101`).
+9. Verify normal Management access to `xiaomi_02`: SSH key login to `10.69.99.4` and the
+   post-Failsafe checks (tested: `bridge vlan show`, `ip link show`, `fw4 check`; full list
+   and results in `xiaomi-openwrt-migration.md` §26). The sanitized post-test `hap` export
+   differed from `hap-zeon-ready` only in its timestamp.
+
+**Manual cleanup — NOT TESTED** (for the case that Safe Mode has **not** rolled back
+automatically; the commands are derived from the applied commands and the
+`hap-zeon-ready-7.24.7` snapshot and were not executed in the test; do not rely on an
+accidental SSH disconnection as the cleanup mechanism):
+
+1. Physically disconnect the recovery cable first (see the warning above).
+2. Remove the temporary address:
+   `/ip address remove [find where comment="TEMP: Xiaomi recovery"]`
+3. Enable the original `ether5` bridge port:
+   `/interface bridge port enable [find where interface=ether5]`
+4. Restore the static VLAN 60 untagged membership:
+   `/interface bridge vlan set [find where bridge=bridge and vlan-ids=60] untagged=ether2,ether3,ether4,ether5,wlan1,wlan2`
+5. Verify the cleanup (no recovery address or route, `ether5` a VLAN 60 bridge port and in the
+   VLAN 60 untagged list, forwarding disabled) while still in Safe Mode.
+6. Press `Ctrl+X` to **release Safe Mode** and keep the restored configuration.
+7. Only then restore the `Zeon-Management` SSID outside Safe Mode
+   (`/interface wireless set [find where name="wlan-mgmt"] ssid="Zeon-Management"`) and
+   continue with steps 4–9 of "Exit and restoration".
+
+**Not tested; follow-up only:** `mount_root`, configuration repair, restoring
+`xiaomi02-m8-final.tar.gz` with `sysupgrade`, and package/service restoration. The tools are
+present in Failsafe (observed), but no command sequence for these steps is documented as
+validated, and none is invented here. U-Boot/TFTP recovery and full stock restoration remain
+untested; no model-specific bootloader commands, flash addresses or TFTP file names are
+documented.
+
+### Recovery scenario status (M8c, 2026-12-06)
+
+| Scenario | Status |
+|---|---|
+| Backup creation and local integrity checks | PASS |
+| Failsafe activation | TESTED / PASS |
+| Failsafe root SSH through `hap` | TESTED / PASS |
+| Recovery access independent of the `xiaomi_02` Management VLAN | TESTED / PASS |
+| Exit from Failsafe and normal boot | TESTED / PASS |
+| Restoration of the original topology | TESTED / PASS |
+| `hap` configuration comparison before/after | PASS |
+| Persistent overlay mounting in Failsafe | NOT TESTED |
+| Actual `xiaomi_02` configuration repair | NOT TESTED |
+| Actual `xiaomi_02` archive restoration | NOT TESTED |
+| `hap` binary backup restoration | NOT TESTED |
+| U-Boot/TFTP recovery | NOT TESTED |
+| Full stock firmware restoration | NOT TESTED |
+
 ## Post-recovery checks
 
 - Identity, RouterOS version, update channel.
 - Bridge `vlan-filtering=yes`, port frame types and PVIDs, bridge VLAN table as in the current
-  `*-vlan-ready-7.24.7.rsc` snapshot.
+  snapshot (`hex-vlan-ready-7.24.7.rsc`, `hap-zeon-ready-7.24.7.rsc`).
 - Firewall chains present in the expected order (`vlan-migration.md` §5, §6); upstream block
   for `192.168.31.0/24`; IPv6 settings (`forward=no`, RA and redirects disabled) and IPv6
   input/forward rules.

@@ -6,12 +6,15 @@ diagnostics (§3.4), changes I1–I14 (§3.6), the hardened baselines
 `network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8), the
 recovery-ready baselines `network/{hex,hap}/observed/*-recovery-ready-7.24.7.rsc` (exported
 2026-12-05, §3.9) and the VLAN-ready baselines
-`network/{hex,hap}/observed/*-vlan-ready-7.24.7.rsc` (exported 2026-12-05, §3.10).
+`network/{hex,hap}/observed/*-vlan-ready-7.24.7.rsc` (exported 2026-12-05, §3.10) and the
+`hap` Zeon-ready baseline `network/hap/observed/hap-zeon-ready-7.24.7.rsc` (exported
+2026-12-06, §3.11).
 Labels: **verified** (seen in exports), **reported** (owner), **proposal** (not approved).
 
-Section 1 describes the current state (VLAN segmentation, 2026-12-05). Section 3.1 describes
+Section 1 describes the current state (VLAN segmentation, 2026-12-05; Xiaomi and `hap`
+updates 2026-12-06). Section 3.1 describes
 the pre-hardening baselines; changes since then are recorded in §3.6, and the current observed
-baseline is in §3.10. The detailed Milestone 7 record is [`vlan-migration.md`](vlan-migration.md).
+baselines are in §3.10 (`hex`) and §3.11 (`hap`). The detailed Milestone 7 record is [`vlan-migration.md`](vlan-migration.md).
 
 ## 1. Current architecture (VLAN segmentation, 2026-12-05)
 
@@ -49,8 +52,10 @@ flowchart TD
 `xiaomi_02` behind it over the inter-floor trunk) is unchanged. The temporary Lab isolation of
 2026-12-05 has been reverted (`hap` `ether1` ↔ `hex` `ether3` reconnected, `dhcp60-lab`
 re-enabled; actual sequence in `xiaomi-openwrt-migration.md` §8). `xiaomi_02` configuration: I14 and
-`xiaomi-openwrt-migration.md` §15–§24. No sanitized OpenWrt snapshot exists; the `hap` SSID
-names and Management password changed after the `hap-vlan-ready-7.24.7` export (below).
+`xiaomi-openwrt-migration.md` §15–§24. No sanitized OpenWrt snapshot exists. The `hap` SSID
+rename is captured in the `hap-zeon-ready-7.24.7` export (§3.11, 2026-12-06); the Management
+password change is not visible in exports. OpenWrt Failsafe access to `xiaomi_02` via a
+temporary `hap` Recovery Gateway was tested on 2026-12-06 and fully reverted (AD-32, §3.11).
 
 ### hex (verified unless noted)
 
@@ -82,9 +87,10 @@ names and Management password changed after the `hap-vlan-ready-7.24.7` export (
   `vlan-migration.md` §6).
 - Wireless (legacy package): SSID `Lab` on both bands (`homelab-security`); SSID `Management`
   visible (AD-23, `management-security`, WPS disabled); 2.4 GHz fixed at 2437 MHz, 5 GHz
-  automatic frequency. **Renamed 2026-12-06 (owner-reported, not in the export):** `Zeon-Lab`
-  (`wlan1`, `wlan2`) and `Zeon-Management` (`wlan-mgmt`, AD-27); Management password changed
-  to the 32-character password shared with `xiaomi_02`; profiles and channels unchanged.
+  automatic frequency. **Renamed 2026-12-06 (I14, AD-27):** `Zeon-Lab` (`wlan1`, `wlan2`) and
+  `Zeon-Management` (`wlan-mgmt`), verified in `hap-zeon-ready-7.24.7` (§3.11); Management
+  password changed to the 32-character password shared with `xiaomi_02` (owner-reported; not
+  visible in exports); profiles and channels unchanged.
 - MAC server, MAC-WinBox, neighbor discovery, IPv6 and NTP as on `hex`.
 
 ### Network responsibilities today
@@ -762,7 +768,8 @@ New exports and binary backups were collected by the owner after I12:
 | `hex` | `network/hex/observed/hex-vlan-ready-7.24.7.rsc` | `hex-vlan-ready-7.24.7.rsc` (raw), `hex-vlan-ready-7.24.7.backup` |
 | `hap` | `network/hap/observed/hap-vlan-ready-7.24.7.rsc` | `hap-vlan-ready-7.24.7.rsc` (raw), `hap-vlan-ready-7.24.7.backup` |
 
-These snapshots are the **current observed baseline**. The backups were created with
+These snapshots are the **current observed baseline** (for `hap` superseded on 2026-12-06 by
+`hap-zeon-ready-7.24.7`, §3.11; `hex` unchanged). The backups were created with
 AES-SHA256 encryption requested by the owner; encryption has **not** been inspected and no
 restore has been tested (checksums and sizes: `vlan-migration.md` §2 and `recovery.md`).
 
@@ -777,6 +784,29 @@ Structural comparison with the recovery-ready baselines (§3.9):
 | Management | `available-from` on SSH and WinBox (previously unrestricted); MAC server and MAC-WinBox previously on `LAN`, now MAC server `none` and MAC-WinBox on `MGMT`; neighbor discovery `LAN` → `MGMT`; MAC Ping disabled |
 | Wireless (`hap`) | SSID `Homelab` → `Lab`; `management-security` profile and `wlan-mgmt` virtual AP; `wlan1` fixed at 2437 MHz, its explicit `20/40mhz-XX` channel width no longer exported (default) |
 | Unchanged | identity, NTP, time zone, update channel, SSH policy, disabled services, masquerade, `router.lan` static DNS entry on `hex` |
+
+### 3.11 Zeon-ready baseline for `hap` and Failsafe recovery test (2026-12-06, M8c)
+
+New export and binary backup of `hap` after the SSID rename (I14, AD-27):
+
+| Device | Sanitized snapshot (tracked) | Local only (ignored, mode 600) |
+|---|---|---|
+| `hap` | `network/hap/observed/hap-zeon-ready-7.24.7.rsc` | `hap-zeon-ready-7.24.7.rsc` (raw), `hap-zeon-ready-7.24.7.backup` |
+
+`hap-zeon-ready-7.24.7.rsc` is the **current observed baseline for `hap`**;
+`hex-vlan-ready-7.24.7.rsc` remains current for `hex`. Compared with `hap-vlan-ready-7.24.7`
+(§3.10) the sanitized export differs only in the timestamp and the SSIDs (`wlan1`, `wlan2` `Lab` →
+`Zeon-Lab`; `wlan-mgmt` `Management` → `Zeon-Management`); verified locally. The Management
+password change of I14 is not visible in exports. Backup encryption (AES-SHA256, requested)
+has not been inspected; no restore has been tested (checksums: `recovery.md`).
+
+The same day the owner tested OpenWrt Failsafe access to `xiaomi_02` through a temporary
+`hap` Recovery Gateway (AD-32, `recovery.md` Procedure F). All temporary `hap` changes were
+removed (the `ether5` changes by Safe Mode rollback, the SSID manually); the sanitized
+post-test export differs from `hap-zeon-ready-7.24.7` only in its timestamp (the raw export is
+kept locally only). No unexpected configuration changes were detected in the sanitized `hap`
+export or in the post-Failsafe configuration and runtime checks of `xiaomi_02`; post-test
+acceptance: `xiaomi-openwrt-migration.md` §26.
 
 ## 4. Architectural decisions
 
@@ -813,6 +843,7 @@ Structural comparison with the recovery-ready baselines (§3.9):
 | AD-29 | Xiaomi management plane: SSH only, public-key authentication only (password and root-password login off), Dropbear bound to the Management interface (`DirectInterface`); HTTP/HTTPS (`uhttpd`) disabled; local fw4 policy input and forward reject, Management zone allowing only TCP 22 and IPv4 ICMP echo-request (`xiaomi-openwrt-migration.md` §19; 2026-12-06) | approved; implemented on `xiaomi_02` (I14); root password rotation not confirmed |
 | AD-30 | Guest isolation on each Xiaomi AP: client isolation within each Guest BSS (`isolate`) plus Linux bridge port isolation between the Guest radio interfaces (`bridge_isolate`); no custom workaround scripts. Cross-AP isolation remains U8 (`xiaomi-openwrt-migration.md` §18; 2026-12-06) | approved; implemented on `xiaomi_02` (I14); validation limited (cross-radio test only); initial `isolated=0` root cause undetermined |
 | AD-31 | OpenWrt configuration backup policy: sysupgrade archives and package inventories are sensitive (PSKs, password hashes, host and TLS private keys), stored locally only with mode 600, never in Git; SHA-256 recorded and source/destination hashes compared; `/etc/sysupgrade.conf` lists custom files such as `/etc/sysctl.d/99-l2-ap.conf`; restoration requires explicit service-state and package steps (`xiaomi-openwrt-migration.md` §23; 2026-12-06) | approved; implemented for `xiaomi_02` (I14); restore not tested |
+| AD-32 | Temporary `hap`-based Recovery Gateway for `xiaomi_02` OpenWrt Failsafe: `hap` acts as an SSH jump host, not a router (no NAT, routing or firewall exception; forwarding stays disabled). Only for the duration of a recovery: `wlan-mgmt` temporarily renamed `Zeon-Recovery` outside Safe Mode, then — in Safe Mode — `hap` `ether5` removed from the bridge and VLAN 60 with the temporary address `192.168.1.100/24`, cabled to `xiaomi_02` LAN1, with the `xiaomi_02` WAN disconnected from `hex` `ether2`. No permanent recovery VLAN, SSID, port or routing exception; the cable is removed and all settings restored after use (`recovery.md` Procedure F; 2026-12-06) | approved; **tested** 2026-12-06 (Failsafe access); configuration repair and restore not tested |
 
 Status summary (2026-12-06): implemented — AD-7, AD-8, AD-12, AD-20 and, as configuration,
 AD-9 and AD-16 (`ether2` used by `xiaomi_02` as an interim topology); partly implemented —
@@ -820,7 +851,8 @@ AD-10, AD-11, AD-18 (`hap`, `xiaomi_02`), AD-22 and AD-25 (`xiaomi_02`); impleme
 `xiaomi_02` and/or `hap`, `xiaomi_01` pending — AD-27 to AD-31; approved and not implemented —
 AD-14, AD-15 and AD-17 (roles assigned, services pending); AD-26 approved and used; AD-21 is
 an approved design principle; AD-13 is **superseded in part** by AD-18 and AD-19, and AD-18 in
-part by AD-23; AD-19 (WireGuard) is **deferred**; AD-27 to AD-31 are new (2026-12-06).
+part by AD-23; AD-19 (WireGuard) is **deferred**; AD-27 to AD-31 are new (2026-12-06); AD-32
+(temporary Recovery Gateway procedure) is approved and tested (M8c, 2026-12-06).
 Section references point to `target-architecture.md`.
 
 ## 5. Open questions

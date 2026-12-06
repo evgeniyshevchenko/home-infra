@@ -232,15 +232,19 @@ change with owner approval, backup, acceptance criteria and rollback.
   - [ ] More exhaustive same-BSS and cross-radio Guest client tests, if required.
   - [ ] Confirm the root password rotation on `xiaomi_02`.
   - [ ] Sanitized OpenWrt configuration snapshots (no sanitizer support for OpenWrt yet).
-  - [ ] Recovery procedure and restore validation: configuration restore incl. service states
-    and packages (`ip-bridge`), a documented and tested recovery path for a lost Management
-    VLAN or trunk, restore verification of the configuration archives (incl. the
-    intermediate `xiaomi02-hardening.tar.gz`), vendor recovery
-    image, TFTP recovery test, stock backup restore assessment (`xiaomi_02` is not
-    recovery-ready).
-- [ ] Fresh `hap` export and binary backup after the SSID rename and Management password change
-  (2026-12-06); sanitize and check the snapshot (`hap-vlan-ready-7.24.7` is stale for SSIDs).
-- [ ] Step 7 — OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`, then move to
+  - [x] Failsafe recovery access independent of the Management VLAN: root SSH to the OpenWrt
+    Failsafe shell on LAN1 via the temporary `hap` Recovery Gateway, exit and return to the
+    normal topology (M8c, 2026-12-06; AD-32, `docs/recovery.md` Procedure F).
+  - [ ] Recovery procedure and restore validation: overlay mounting and configuration repair
+    in Failsafe, configuration restore incl. service states and packages (`ip-bridge`),
+    restore verification of the configuration archives (incl. the intermediate
+    `xiaomi02-hardening.tar.gz`), vendor recovery image, U-Boot/TFTP recovery test, stock
+    backup restore assessment (`xiaomi_02` is not recovery-ready; no intentional corruption
+    of devices for testing).
+- [x] Fresh `hap` export and binary backup after the SSID rename and Management password change
+  (2026-12-06, M8c): `hap-zeon-ready-7.24.7` sanitized, checked and tracked; backup restore
+  not tested (general restore test: root `/TODO.md`, "Backups").
+- [ ] Step 7 — (M8d, next) OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`, then move to
   the AD-16 target topology (`xiaomi_01` on `hex` `ether2`, `xiaomi_02` via the inter-floor
   trunk).
 - [ ] Step 8 — Migrate the ZTE MC889 WAN connectivity directly to `hex`.
