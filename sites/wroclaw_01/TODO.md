@@ -132,13 +132,19 @@ Approval covers the design only; every item under "Unresolved implementation det
   `xiaomi_02` with a limited cross-radio test (AD-30). Open: cross-AP isolation after the
   `xiaomi_01` migration.
 - [ ] U9 — DNS fail-open mechanism on RouterOS (research and validation).
-- [ ] U10 — `hex` WAN addressing behind the ZTE MC889 in bridge mode.
+- [ ] U10 — `hex` WAN addressing behind the ZTE MC889 in bridge mode. Progress 2026-12-06:
+  `hex` `ether1` connected directly to the ZTE (I15); DHCP-assigned private `/29` observed.
+  Open: verify the ZTE operating mode (IP Passthrough likely, not confirmed), the ZTE management
+  subnet mask (`192.168.254.0/24` protected conservatively), operator-side NAT and public IPv4
+  availability.
 - [ ] U11 — DHCP reservation lists (final primary IPs of `infra_node` and `compute_node`
   decided 2026-12-05, AD-24).
 - [ ] U12 — Docker address range on servers (`/docs/addressing.md` decision 6).
 - [ ] U13 — IPv6 architecture and security policy.
 - [ ] U14 — Acceptance criteria and rollback procedure per roadmap stage.
 - [ ] U15 — Re-addressing plan for household devices (Home `192.168.31.0/24` → `10.69.20.0/24`).
+  Note 2026-12-06: `xiaomi_01` disconnected from the production Ethernet topology (I15);
+  household client status not reported.
 
 ## Hardening of the bootstrap network (live changes, need approval)
 
@@ -247,7 +253,22 @@ change with owner approval, backup, acceptance criteria and rollback.
 - [ ] Step 7 — (M8d, next) OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`, then move to
   the AD-16 target topology (`xiaomi_01` on `hex` `ether2`, `xiaomi_02` via the inter-floor
   trunk).
-- [ ] Step 8 — Migrate the ZTE MC889 WAN connectivity directly to `hex`.
+- [x] Step 8 — Migrate the ZTE MC889 WAN connectivity directly to `hex`. Done 2026-12-06
+  (I15, `docs/wan-migration.md`), **executed before step 7** by owner decision (execution order
+  only; AD-16 target unchanged). Upstream isolation extended (AD-33); `hex-wan-ready-7.24.7`
+  baseline. Follow-ups:
+  - [ ] Validate `wan-upstream-sync` during a real WAN subnet change (not tested; only cleanup
+    of a synthetic obsolete entry was tested). Decide whether the script error branches must be
+    tested deliberately.
+  - [ ] Decide when the legacy `192.168.31.0/24` entry can be removed from `UPSTREAM-NETWORKS`
+    (retained for rollback compatibility; owner decision).
+  - [ ] Compute VLAN practical acceptance when `compute_node` is powered on (configuration
+    validated 2026-12-06; `ether5` link at 10 Mbps while powered off, cause not verified).
+  - [ ] NTP from client VLANs (IoT NTP permission confirmed by configuration only); Guest peer
+    isolation retest after the WAN migration.
+  - [ ] External WAN-side port scan, if required (the WAN security review of 2026-12-06 was a
+    configuration review only).
+  - [ ] Rollback to the Xiaomi upstream (`docs/recovery.md` Procedure G) is not tested.
 - [ ] Step 9 — Validate internet, GlobalProtect, roaming, coverage, firewall and performance.
 - [ ] Step 10 — Infrastructure Node services and AdGuard Home with automatic DNS fail-open.
 - [ ] Desired-state configuration scripts with validation.
@@ -255,18 +276,26 @@ change with owner approval, backup, acceptance criteria and rollback.
 - [ ] Update the SSH host aliases on the admin MacBook and on `infra_node` when management
   addresses change during the VLAN migration. Done 2026-12-05: MacBook `hex`, `hap`, `infra`;
   `infra_node` `hex`. Open: the old `hap` alias on `infra_node` (see Recovery Workstation).
-- [ ] Client-side VLAN acceptance for Work, Home, IoT and Guest (DHCP, DNS, internet policy,
-  inter-VLAN denial), when clients exist on these VLANs.
+- [x] Client-side VLAN acceptance for Work, Home, IoT and Guest (DHCP, DNS, internet policy,
+  inter-VLAN denial), when clients exist on these VLANs. Done 2026-12-06 after the `hex`
+  reboot (owner; `docs/wan-migration.md` §10): MacBook addresses from the VLAN pools, gateway,
+  DNS, Internet policy (IoT restricted), upstream isolation, SSH to `hex`, `hap`, `xiaomi_02`
+  and `infra_node` timed out. Not a complete inter-VLAN matrix (open under Step 6); IoT NTP
+  not practically tested.
 - [ ] Acceptance of an additional Infrastructure DHCP client (VLAN 50 pool).
 - [ ] Deploy local DNS names (`*.wroclaw-01.home.arpa`, AD-15).
 - [ ] Network throughput and load testing (no performance has been measured).
 - [ ] Remove the bootstrap-era static DNS entry `router.lan` → `192.168.88.1` on `hex`
   (open cleanup; no live change made in Milestone 7).
 - [ ] Review the necessary ICMP types and rate limiting for ICMP accepted on the `hex` input
-  chain from WAN (observed policy) before the direct ZTE WAN cutover.
+  chain from WAN (observed policy). The direct ZTE WAN cutover took place on 2026-12-06 without
+  this review (the WAN security review of 2026-12-06 confirmed the policy but did not change
+  it); the review remains open.
 - [ ] Reboot persistence acceptance after the VLAN migration: normal reboot of `hex`, `hap`
   and `infra_node`, then verify VLAN filtering, firewall, DHCP, Management Wi-Fi, `infra_node`
-  Netplan/UFW and recovery SSH (not yet tested).
+  Netplan/UFW and recovery SSH. Progress 2026-12-06: `hex` rebooted after I15 and passed the
+  automation and VLAN acceptance (`docs/wan-migration.md` §9–§10); reboots of `hap` and
+  `infra_node` and the recovery SSH check not recorded.
 - [ ] Clean up stale SSH sessions referencing bootstrap addresses, if still present (seen in
   the final diagnostics, 2026-12-05; not confirmed terminated).
 - [ ] Bitaxe pool connectivity in connected Lab mode (default-allow internet, after step 3).

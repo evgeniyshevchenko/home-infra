@@ -9,10 +9,13 @@
 # software ID, MAC addresses). They stay local; sanitized copies are tracked
 # in the device's observed/ directory. See docs/conventions.md.
 # All .rsc files at any depth below network/ are ignored; only files directly
-# inside sites/<site>/network/<device>/observed/ are re-included. Directories
-# are never excluded here, so the re-include rule takes effect.
+# inside sites/<site>/network/<device>/observed/ (sanitized snapshots) and
+# sites/<site>/network/<device>/desired/ (hand-written, reviewed configuration
+# source and scripts, never raw exports) are re-included. Directories are
+# never excluded here, so the re-include rules take effect.
 sites/*/network/**/*.rsc
 !sites/*/network/*/observed/*.rsc
+!sites/*/network/*/desired/*.rsc
 
 # Python
 __pycache__/

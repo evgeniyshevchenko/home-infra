@@ -4,10 +4,12 @@ Multi-floor house in Wroclaw, Poland (~180 m², basement and workshop). Internet
 roof-mounted 5G modem. Ethernet cabling between floors is available.
 
 **Stage:** VLAN segmentation implemented on `hex`, `hap` and `infra_node` (2026-12-05; see
-[docs/vlan-migration.md](docs/vlan-migration.md)). The MikroTik network still runs behind the
-existing Xiaomi home router (double NAT). Pending: the Xiaomi OpenWrt access points, the
-direct ZTE WAN connection, the service-specific firewall exceptions, DNS filtering and the
-infrastructure services; several acceptance and recovery tests are open (`TODO.md`).
+[docs/vlan-migration.md](docs/vlan-migration.md)). Since 2026-12-06 the ZTE MC889 is
+connected directly to `hex` `ether1`: the `xiaomi_01` routing and NAT layer is removed from the
+WAN path (ZTE operating mode and operator-side NAT not verified); see
+[docs/wan-migration.md](docs/wan-migration.md). Pending: the `xiaomi_01` OpenWrt access point,
+the service-specific firewall exceptions, DNS filtering and the infrastructure services;
+several acceptance and recovery tests are open (`TODO.md`).
 
 **In progress (Milestone 8, checkpoint 2026-12-06):** `xiaomi_02` runs OpenWrt 25.12.6 as a
 managed Layer 2 access point with the `Zeon-` SSIDs, connected directly to `hex` `ether2` as
@@ -15,7 +17,10 @@ an interim topology (AD-16 target unchanged); `xiaomi_01` is still on stock firm
 [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md). M8c (2026-12-06): backups
 verified, fresh `hap` snapshot, and OpenWrt Failsafe access to `xiaomi_02` via a temporary
 `hap` Recovery Gateway tested (AD-32, `docs/recovery.md` Procedure F); configuration and
-backup restores remain untested. Next: M8d — `xiaomi_01` migration.
+backup restores remain untested. WAN migration (2026-12-06, roadmap step 8 executed before
+step 7): direct ZTE WAN, upstream isolation automation (AD-33), post-reboot VLAN acceptance and
+the new `hex` baseline `hex-wan-ready-7.24.7`. M8 remains in
+progress. Next: M8d — `xiaomi_01` migration.
 
 **Target:** the network architecture (VLANs, firewall policy, OpenWrt access points,
 autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemented**; see
@@ -30,8 +35,9 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 | [docs/target-architecture.md](docs/target-architecture.md) | Approved target network architecture and migration roadmap (partly implemented) |
 | [docs/vlan-migration.md](docs/vlan-migration.md) | VLAN segmentation and network migration record (Milestone 7, 2026-12-05) |
 | [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) | `xiaomi_02` OpenWrt migration and Layer 2 AP configuration (Milestone 8, in progress) |
+| [docs/wan-migration.md](docs/wan-migration.md) | Direct ZTE → `hex` WAN migration and upstream isolation automation (2026-12-06, roadmap step 8 before step 7) |
 | [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
-| [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures (incl. `xiaomi_02` Failsafe, Procedure F) |
+| [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures (incl. `xiaomi_02` Failsafe, Procedure F; `hex` WAN troubleshooting and rollback, Procedure G) |
 | [docs/infra-node.md](docs/infra-node.md) | Infrastructure Node provisioning and hardware acceptance record |
 | [TODO.md](TODO.md) | Implementation progress for this site |
 | `network/<device>/observed/` | Sanitized RouterOS configuration snapshots |
@@ -40,16 +46,23 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 
 Authoritative current baselines (observed state, not deployment scripts):
 
-- `network/hex/observed/hex-vlan-ready-7.24.7.rsc` (after I1–I12, 2026-12-05)
+- `network/hex/observed/hex-wan-ready-7.24.7.rsc` (after I15, 2026-12-06: direct ZTE WAN,
+  AD-33)
 - `network/hap/observed/hap-zeon-ready-7.24.7.rsc` (after I14, 2026-12-06: `Zeon-` SSIDs)
 
-All other snapshots are historical; `hap-vlan-ready-7.24.7.rsc` is the previous `hap`
+All other snapshots are historical; `hex-vlan-ready-7.24.7.rsc` is the previous `hex` baseline
+(before I15), `hap-vlan-ready-7.24.7.rsc` the previous `hap`
 baseline (before the SSID rename), `*-recovery-ready-7.24.7.rsc` the previous (bootstrap)
 baseline after I1–I11, `*-hardened-7.24.7.rsc` the baseline after I1–I8 and
 `*-baseline-7.24.7.rsc` the pre-hardening baseline.
 Text exports do not contain users, passwords or SSH keys (see `docs/architecture.md` §3.8).
 Raw exports and binary backups exist only locally in `network/<device>/` and are excluded
 from Git.
+
+Desired configuration (reviewed source, applied manually, not deployed automatically):
+`network/hex/desired/wan-upstream-sync.rsc` is the body of the `hex` system script
+`wan-upstream-sync` (AD-33), not an import script; installation steps are in
+`docs/wan-migration.md` §8 and `docs/recovery.md` Procedure G.
 
 No sanitized OpenWrt configuration snapshots exist yet (`xiaomi_02`); the `xiaomi_02` stock
 firmware dumps, OpenWrt images and configuration archives (sensitive, AD-31) stay outside the

@@ -22,8 +22,12 @@ Persistent rules for Claude Code in this repository. Project details live in `RE
 ## Repository conventions
 
 - State categories and their locations are defined in `docs/conventions.md`. Keep observed
-  state (`network/<device>/observed/`), future desired state (`network/<device>/desired/`),
-  secrets (never in repo) and binary backups (local only) strictly separate.
+  state (`network/<device>/observed/`: sanitized evidence of actual device configuration),
+  desired state (`network/<device>/desired/`: reviewed, version-controlled configuration
+  source and scripts; applied manually by the owner, never deployed automatically, and not a
+  declarative description of the whole infrastructure),
+  secrets (never in repo), and raw exports and binary backups (local-only sensitive artifacts)
+  strictly separate.
 - Raw RouterOS exports are snapshots of observed state, not deployment scripts. Never treat
   them as idempotent or safe to import.
 - Preserve original filenames of exports and backups.

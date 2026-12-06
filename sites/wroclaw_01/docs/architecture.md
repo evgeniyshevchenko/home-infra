@@ -2,53 +2,58 @@
 
 Sources: owner-reported context, the sanitized pre-hardening baselines
 `network/{hex,hap}/observed/*-baseline-7.24.7.rsc` (exported 2026-12-03), owner-run read-only
-diagnostics (§3.4), changes I1–I14 (§3.6), the hardened baselines
+diagnostics (§3.4), changes I1–I15 (§3.6), the hardened baselines
 `network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8), the
 recovery-ready baselines `network/{hex,hap}/observed/*-recovery-ready-7.24.7.rsc` (exported
 2026-12-05, §3.9) and the VLAN-ready baselines
 `network/{hex,hap}/observed/*-vlan-ready-7.24.7.rsc` (exported 2026-12-05, §3.10) and the
 `hap` Zeon-ready baseline `network/hap/observed/hap-zeon-ready-7.24.7.rsc` (exported
-2026-12-06, §3.11).
+2026-12-06, §3.11) and the `hex` WAN-ready baseline
+`network/hex/observed/hex-wan-ready-7.24.7.rsc` (exported 2026-12-06, §3.12).
 Labels: **verified** (seen in exports), **reported** (owner), **proposal** (not approved).
 
-Section 1 describes the current state (VLAN segmentation, 2026-12-05; Xiaomi and `hap`
-updates 2026-12-06). Section 3.1 describes
+Section 1 describes the current state (VLAN segmentation, 2026-12-05; Xiaomi, `hap` and
+direct WAN updates 2026-12-06). Section 3.1 describes
 the pre-hardening baselines; changes since then are recorded in §3.6, and the current observed
-baselines are in §3.10 (`hex`) and §3.11 (`hap`). The detailed Milestone 7 record is [`vlan-migration.md`](vlan-migration.md).
+baselines are in §3.12 (`hex`) and §3.11 (`hap`). The detailed Milestone 7 record is [`vlan-migration.md`](vlan-migration.md).
 
 ## 1. Current architecture (VLAN segmentation, 2026-12-05)
 
 The approved VLAN architecture (`target-architecture.md`) is implemented on `hex`, `hap` and
-`infra_node` (change record I12, §3.6; details: `vlan-migration.md`). The MikroTik lab still
-runs behind the production Xiaomi router (double NAT). Since 2026-12-06 `xiaomi_02` runs
-OpenWrt as a managed Layer 2 access point on `hex` `ether2` (interim topology, I14); the
-`xiaomi_01` OpenWrt conversion, the direct ZTE WAN cutover and the Infrastructure services are
+`infra_node` (change record I12, §3.6; details: `vlan-migration.md`). Since 2026-12-06
+`xiaomi_02` runs OpenWrt as a managed Layer 2 access point on `hex` `ether2` (interim topology,
+I14), and the ZTE MC889 is connected directly to `hex` `ether1` (I15, roadmap step 8 executed
+before step 7; `wan-migration.md`): the `xiaomi_01` routing and NAT layer has been removed from
+the production WAN path. The ZTE operating mode, operator-side NAT and public IPv4 availability
+are not verified. The `xiaomi_01` OpenWrt conversion (M8d) and the Infrastructure services are
 pending. The temporary flat bootstrap network `192.168.88.0/24` has been removed.
 
 ```mermaid
 flowchart TD
-    internet((Internet / 5G)) --- zte[ZTE MC889<br/>roof modem]
-    zte --- x1[xiaomi_01<br/>home router<br/>192.168.31.0/24]
-    x1 --- |"LAN → ether1 (WAN, DHCP client)"| hex[hex<br/>router and firewall<br/>VLAN gateways .1]
+    internet((Internet / 5G)) --- zte[ZTE MC889<br/>roof modem<br/>mode not verified]
+    zte --- |"PoE injector LAN/Data → ether1<br/>(WAN, DHCP client)"| hex[hex<br/>router and firewall<br/>VLAN gateways .1]
+    x1[xiaomi_01<br/>stock firmware<br/>disconnected, M8d pending]
     hex --- |"ether3 trunk 60, 99<br/>&lt;-&gt; hap ether1"| hap[hap<br/>Lab AP, Lab DHCP<br/>10.69.60.2 / 10.69.99.2]
     hex --- |"ether4 access VLAN 50"| infra[infra_node<br/>10.69.50.11]
-    hex --- |"ether5 access VLAN 70"| compute[compute_node<br/>not provisioned]
+    hex --- |"ether5 access VLAN 70"| compute[compute_node<br/>connected, powered off]
     hex --- |"ether2 trunk 10, 20, 30, 40, 99<br/>interim (target: xiaomi_01)"| x2ap[xiaomi_02<br/>OpenWrt L2 AP<br/>10.69.99.4]
     hap -.- clients[Lab Wi-Fi and ports: VLAN 60<br/>Management VAP: VLAN 99]
 ```
 
 | `hex` port | Configuration (verified) | Connected to (reported) |
 |---|---|---|
-| `ether1` | WAN (list `WAN`), DHCP client; not a bridge member | `xiaomi_01` LAN |
+| `ether1` | WAN (list `WAN`), DHCP client with event script `wan-upstream-sync` (AD-33); not a bridge member | ZTE MC889 PoE injector LAN/Data port (since 2026-12-06, I15); before: `xiaomi_01` LAN |
 | `ether2` | tagged trunk 10, 20, 30, 40, 99 | `xiaomi_02` WAN, 1000 Mbps full duplex (interim, 2026-12-06; target `xiaomi_01`, AD-16) |
 | `ether3` | tagged trunk 60, 99 | `hap` `ether1` (100 Mbps, Fast Ethernet) |
 | `ether4` | access VLAN 50 | `infra_node` |
-| `ether5` | access VLAN 70 | `compute_node` (provisioning not started) |
+| `ether5` | access VLAN 70 | `compute_node`, physically connected and powered off (owner, 2026-12-06; link 10 Mbps full duplex observed, cause not verified); runtime acceptance pending |
 
 ### Transitional topology (2026-12-06, owner-reported)
 
-`xiaomi_02` is connected directly to `hex` `ether2` as an **interim** migration topology while
-`xiaomi_01` remains the stock production router; the AD-16 target (`xiaomi_01` on `ether2`,
+`xiaomi_02` is connected directly to `hex` `ether2` as an **interim** migration topology; since
+the direct WAN migration (I15, 2026-12-06) `xiaomi_01` (stock firmware) is disconnected from the
+production Ethernet topology, and the status of household clients of its former network is not
+reported. The AD-16 target (`xiaomi_01` on `ether2`,
 `xiaomi_02` behind it over the inter-floor trunk) is unchanged. The temporary Lab isolation of
 2026-12-05 has been reverted (`hap` `ether1` ↔ `hex` `ether3` reconnected, `dhcp60-lab`
 re-enabled; actual sequence in `xiaomi-openwrt-migration.md` §8). `xiaomi_02` configuration: I14 and
@@ -67,7 +72,9 @@ temporary `hap` Recovery Gateway was tested on 2026-12-06 and fully reverted (AD
   for input and forward; per-zone internet policy (Management, Infrastructure and Compute:
   TCP 80/443, UDP 123 and ICMP only; outbound TCP 22 to the Internet is intentionally not
   permitted, §3.7); only Management → `infra_node` TCP 22 and
-  ICMP between VLANs; `192.168.31.0/24` blocked for VLAN → WAN; masquerade to `WAN`;
+  ICMP between VLANs; VLAN → WAN traffic to `UPSTREAM-NETWORKS` dropped (static legacy Xiaomi
+  `192.168.31.0/24` and ZTE management `192.168.254.0/24`, plus the DHCP-assigned WAN subnet
+  maintained by `wan-upstream-sync`; AD-33); masquerade to `WAN`;
   FastTrack disabled.
 - SSH and WinBox only, `available-from` `10.69.99.0/24` and `10.69.50.11/32`; MAC server
   `none`; MAC-WinBox and neighbor discovery on list `MGMT` only.
@@ -99,10 +106,10 @@ temporary `hap` Recovery Gateway was tested on 2026-12-06 and fully reverted (AD
 
 | Function | Household | Homelab |
 |---|---|---|
-| Internet uplink | ZTE MC889 | via xiaomi_01 |
-| Routing / NAT | xiaomi_01 | hex (double NAT) |
-| DHCP / DNS | xiaomi_01 | DNS: hex (all eight VLANs); DHCP: hex (seven VLANs), hap (Lab VLAN 60 only) |
-| Wi-Fi | xiaomi_01 (stock); xiaomi_02 (OpenWrt: Zeon-Work, -Home, -IoT, -Guest, -Management; interim) | hap (Zeon-Lab, Zeon-Management) |
+| Internet uplink | not reported (`xiaomi_01` disconnected 2026-12-06) | ZTE MC889 directly on `hex` `ether1` (I15) |
+| Routing / NAT | not reported | hex (the `xiaomi_01` NAT layer is removed from the WAN path; ZTE and operator-side NAT not verified) |
+| DHCP / DNS | not reported | DNS: hex (all eight VLANs); DHCP: hex (seven VLANs), hap (Lab VLAN 60 only) |
+| Wi-Fi | `xiaomi_02` (OpenWrt: Zeon-Work, -Home, -IoT, -Guest, -Management; interim). `xiaomi_01` (stock) is disconnected from the production Ethernet topology; whether household clients still use it is not reported | hap (Zeon-Lab, Zeon-Management) |
 
 ### Bootstrap state (historical, until 2026-12-05)
 
@@ -169,8 +176,10 @@ Implemented (2026-12-05, I12): VLANs, DHCP, routing, internet policy and the def
 firewall on `hex`; the Lab VLAN, autonomous Lab DHCP and the Management Wi-Fi on `hap`; the
 migration of `infra_node` to VLAN 50 (roadmap steps 2 and 3; step 4 partly). Implemented
 2026-12-06 (I13, I14): `xiaomi_02` as an OpenWrt Layer 2 access point on the interim `ether2`
-uplink (roadmap steps 5 and, largely, 6). Not implemented: `xiaomi_01` on OpenWrt and the
-AD-16 target topology, the direct ZTE WAN connection, the service-specific firewall
+uplink (roadmap steps 5 and, largely, 6). Implemented 2026-12-06 (I15): the direct ZTE WAN
+connection on `hex` `ether1` (roadmap step 8, executed before step 7; ZTE operating mode not
+verified). Not implemented: `xiaomi_01` on OpenWrt and the AD-16 target topology, the
+service-specific firewall
 exceptions, AdGuard Home with DNS fail-open, local DNS names, IPv6 and WireGuard (deferred).
 
 In short: `hex` is the central router and firewall for eight VLANs (10 Work, 20 Home,
@@ -650,6 +659,20 @@ design, pending work, risks) is [`xiaomi-openwrt-migration.md`](xiaomi-openwrt-m
 
 The configuration and validation record is `xiaomi-openwrt-migration.md` §15–§25.
 
+#### I15 — Direct ZTE → `hex` WAN and upstream isolation automation (roadmap step 8, executed before step 7)
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-06 (blocks 84.1–86.5) |
+| Devices | `hex`; ZTE MC889 (now connected to `hex`; PoE injector and outdoor-unit connection not modified); `xiaomi_01` (disconnected) |
+| Change | ZTE PoE injector LAN/Data port connected directly to `hex` `ether1`; `xiaomi_01` disconnected from the production Ethernet topology. No change to NAT, routing or the DHCP client addressing policy. `UPSTREAM-NETWORKS`: static `192.168.254.0/24` "ZTE upstream management network" added (`192.168.31.0/24` retained); system script `wan-upstream-sync` (owner `netadmin`, policy `read,write,test`) installed and attached to the `ether1` DHCP client; the managed entry for the DHCP-assigned WAN subnet created by it (AD-33). Firewall rules, VLANs and NAT unchanged |
+| Method | Pre-change export and backup (`hex-pre-wan-isolation-7.24.7`); read-only preflight and a CIDR normalization test with a temporary list (removed); manual and event-driven script runs |
+| Verification | Configuration verified in the sanitized `hex-wan-ready-7.24.7.rsc` (§3.12); script body verified identical to the tested source; automation acceptance (nine checks, incl. reboot) and post-reboot VLAN acceptance owner-reported (`wan-migration.md` §9, §10) |
+| Rollback | **Not tested.** Procedure and conditional expectations: `recovery.md` Procedure G; local backups `hex-pre-wan-isolation-7.24.7` and `hex-wan-ready-7.24.7` (restore not tested) |
+| Status | **Implemented**, with limits: real WAN subnet change, error branches and DHCP-transition races not tested; ZTE operating mode, operator-side NAT and public IPv4 not verified (U10); Compute runtime acceptance pending; Milestone 8 in progress (M8d next) |
+
+The full record is [`wan-migration.md`](wan-migration.md).
+
 ### 3.7 Verification activities (no configuration changes)
 
 #### TCP service reachability from the admin MacBook (R1), 2026-12-03
@@ -723,7 +746,10 @@ Notes:
 - SSH over TCP 443 is not HTTPS. The firewall filters by transport protocol and destination
   port, not by application-layer protocol; permitting TCP 443 is not HTTPS enforcement.
 - The same outbound port restriction applies to Infrastructure and Compute according to their
-  current firewall rules; GitHub connectivity from those VLANs was not tested.
+  current firewall rules. Infrastructure, tested later on 2026-12-06 directly on `infra_node`
+  with Bash `/dev/tcp` (`wan-migration.md` §10): `github.com` TCP 22 **TIMEOUT**, TCP 443
+  **CONNECTED** — TCP connectivity only; SSH authentication over TCP 443 was **not** tested
+  from Infrastructure. Compute GitHub connectivity remains untested.
 
 ### 3.8 Hardened baseline (2026-12-03)
 
@@ -810,7 +836,8 @@ New exports and binary backups were collected by the owner after I12:
 | `hap` | `network/hap/observed/hap-vlan-ready-7.24.7.rsc` | `hap-vlan-ready-7.24.7.rsc` (raw), `hap-vlan-ready-7.24.7.backup` |
 
 These snapshots are the **current observed baseline** (for `hap` superseded on 2026-12-06 by
-`hap-zeon-ready-7.24.7`, §3.11; `hex` unchanged). The backups were created with
+`hap-zeon-ready-7.24.7`, §3.11; for `hex` superseded on 2026-12-06 by `hex-wan-ready-7.24.7`,
+§3.12). The backups were created with
 AES-SHA256 encryption requested by the owner; encryption has **not** been inspected and no
 restore has been tested (checksums and sizes: `vlan-migration.md` §2 and `recovery.md`).
 
@@ -849,26 +876,55 @@ kept locally only). No unexpected configuration changes were detected in the san
 export or in the post-Failsafe configuration and runtime checks of `xiaomi_02`; post-test
 acceptance: `xiaomi-openwrt-migration.md` §26.
 
+### 3.12 WAN-ready baseline for `hex` (2026-12-06)
+
+New export and binary backup collected by the owner after I15:
+
+| Device | Sanitized snapshot | Local only (ignored) |
+|---|---|---|
+| `hex` | `network/hex/observed/hex-wan-ready-7.24.7.rsc` | `hex-wan-ready-7.24.7.rsc` (raw), `hex-wan-ready-7.24.7.backup` |
+
+`hex-wan-ready-7.24.7.rsc` is the **current observed baseline for `hex`**; `hap-zeon-ready`
+remains current for `hap` (§3.11). The snapshot equals the sanitizer output of the raw export
+(verified locally). Checksums: `recovery.md`. AES-SHA256 encryption was specified in the
+owner-facing backup procedure; actual execution parameters and encryption were not
+independently verified. Decryption and restore were not tested.
+
+Comparison with `hex-vlan-ready-7.24.7.rsc` (§3.10, sanitized files, verified):
+
+| Area | Change |
+|---|---|
+| Header | export timestamp |
+| Scripts | `/system script` `wan-upstream-sync` (body: `network/hex/desired/wan-upstream-sync.rsc`) |
+| DHCP client | `script="/system script run wan-upstream-sync"` on `client1` (`ether1`) |
+| Address lists | `UPSTREAM-NETWORKS`: `192.168.254.0/24` (static, ZTE management) and `10.186.49.200/29` (comment `AUTO: WAN DHCP network (ether1)`, maintained by the script) |
+| Unchanged | firewall rules, VLANs, NAT and everything else |
+
+The WAN subnet in the snapshot is an observation of the DHCP-assigned value at export time, not
+a desired-state setting. A pre-change export (`hex-pre-wan-isolation-7.24.7`, local only) is
+identical to `hex-vlan-ready` in sanitized form except the timestamp; no separate snapshot is
+kept.
+
 ## 4. Architectural decisions
 
 | ID | Decision | Status |
 |---|---|---|
 | AD-1 | `hex` and `hap` used as identifiers everywhere | approved |
-| AD-2 | Lab runs behind Xiaomi with NAT during bootstrap | implemented (temporary): the VLAN network still runs behind the production Xiaomi router with double NAT until the ZTE cutover (roadmap step 8) |
+| AD-2 | Lab runs behind Xiaomi with NAT during bootstrap | implemented (temporary). Historical: from the bootstrap until 2026-12-06 the network (from 2026-12-05 the VLAN network) ran behind the production Xiaomi router with double NAT, pending the ZTE cutover (roadmap step 8). Current status (since 2026-12-06, I15): the `xiaomi_01` routing and NAT layer was removed from the production WAN path; ZTE operating mode, operator-side NAT and public IPv4 availability are not verified |
 | AD-3 | DHCP and DNS for the lab centralized on `hex`; `hap` is a bridged AP | superseded (2026-12-05, I12): `hex` provides DNS for all eight VLANs (the Lab DHCP advertises the `hex` resolver `10.69.60.1`) and DHCP for seven VLANs (10, 20, 30, 40, 50, 70, 99); `hap` provides DHCP exclusively for Lab VLAN 60 (AD-12) |
 | AD-4 | IPv6 forwarding disabled until an IPv6 policy exists | implemented (both devices; IPv6 input allows ICMPv6 only, forward drops all) |
 | AD-5 | Keep Xiaomi stock firmware until OpenWrt is justified | superseded by AD-10 (2026-12-03); stock firmware replaced by OpenWrt on `xiaomi_02` 2026-12-05 (I13); `xiaomi_01` remains on stock firmware until roadmap step 7 |
 | AD-6 | Raw exports local only; sanitized snapshots in `observed/` | approved |
 | AD-7 | `hex` as central router and firewall in the target design (`target-architecture.md` §3, §6) | implemented 2026-12-05 (I12) |
 | AD-8 | Multi-site addressing `10.SITE.VLAN.HOST`; `wroclaw_01` = site ID 69, `10.69.0.0/16` (`/docs/addressing.md`) | implemented on `hex` and `hap` 2026-12-05 (I12) |
-| AD-9 | Separate Compute VLAN 70 for the AI node | implemented as configuration 2026-12-05 (VLAN 70 on `hex` `ether5`); `compute_node` not provisioned |
+| AD-9 | Separate Compute VLAN 70 for the AI node | implemented as configuration 2026-12-05 (VLAN 70 on `hex` `ether5`); `compute_node` not provisioned; physically connected to `ether5` and powered off (owner, 2026-12-06); VLAN 70 configuration validated, runtime acceptance pending (`wan-migration.md` §10) |
 | AD-10 | OpenWrt on both Xiaomi AX3600 as managed Layer 2 APs with identical SSID-to-VLAN mapping (`target-architecture.md` §7) | approved; **partly implemented**: `xiaomi_02` configured as an OpenWrt Layer 2 AP 2026-12-06 (I13, I14; AD-25, AD-27 to AD-31); `xiaomi_01` pending |
 | AD-11 | VLAN plan, internet access policy and directional firewall matrix (§3–§5) | approved; Lab internet policy amended by AD-20 (2026-12-04); **partly implemented** 2026-12-05 (I12): VLAN plan, internet policy and default-deny inter-VLAN forwarding implemented; of the P exceptions only Management → `infra_node` TCP 22 and ICMP |
 | AD-12 | Autonomous Lab on `hap` with DHCP for VLAN 60 only, as an intentional exception to AD-3 (§8) | implemented 2026-12-05 (I12) |
 | AD-13 | Management VLAN 99, WireGuard on `hex` as primary access, emergency Management SSID on `hap`, mandatory physical recovery mechanism (§9) | superseded in part by AD-18 and AD-19 (2026-12-04); VLAN 99 and the mandatory physical recovery mechanism remain approved |
 | AD-14 | AdGuard Home on `infra_node` for Home and Guest with automatic DNS fail-open; other zones independent of AdGuard (§11) | approved |
 | AD-15 | Local DNS names `<hostname>.wroclaw-01.home.arpa` (§12) | approved |
-| AD-16 | `hex` port allocation and inter-Xiaomi trunk (VLANs 10, 20, 30, 40, 99) (§6) | implemented on `hex` 2026-12-05 (I12). `ether2` was configured but disconnected on 2026-12-05 (historical). Current state (since 2026-12-06): `ether2` connected to the `xiaomi_02` WAN (1000 Mbps) as an **interim only** topology while `xiaomi_01` remains the stock production router; target topology unchanged (`xiaomi-openwrt-migration.md` §10) |
+| AD-16 | `hex` port allocation and inter-Xiaomi trunk (VLANs 10, 20, 30, 40, 99) (§6) | implemented on `hex` 2026-12-05 (I12). `ether2` was configured but disconnected on 2026-12-05 (historical). Current state (since 2026-12-06): `xiaomi_02` remains connected directly to `ether2` (1000 Mbps) as an **interim only** topology; `xiaomi_01` remains on stock firmware but is disconnected from the production Ethernet topology; the ZTE MC889 is connected directly to `ether1` (I15). The AD-16 target topology is unchanged (`xiaomi-openwrt-migration.md` §10, `wan-migration.md` §2) |
 | AD-17 | Final server roles: `infra_node` (M715q) Infrastructure Node, 24/7, and local Recovery Workstation; `compute_node` (M710q) Compute Node, on-demand (§6, §9; 2026-12-04) | approved |
 | AD-18 | Hidden Management Wi-Fi on VLAN 99 as the primary administrative access path: both Xiaomi APs (5 GHz) and `hap` (2.4 GHz); independent random 32-character password (never in Git); WPA2-AES baseline, WPA3 evaluated; WPS disabled; SSH key authentication mandatory (§7, §9; 2026-12-04) | approved; **superseded in part** by AD-23 (2026-12-05): the Management SSID is broadcast, not hidden. Password, WPA2-AES baseline, WPA3 evaluation, WPS disabled and mandatory SSH keys remain; implemented on `hap` (I12) and `xiaomi_02` (I14; WPA2 CCMP, WPS off, SSH keys); `xiaomi_01` pending; WPA3 evaluation open |
 | AD-19 | WireGuard deferred: removed from the initial scope (server, clients, tunnel addressing, firewall rules, key lifecycle, roadmap step); kept as a potential future solution for secure remote administration (§9; 2026-12-04) | deferred |
@@ -885,6 +941,7 @@ acceptance: `xiaomi-openwrt-migration.md` §26.
 | AD-30 | Guest isolation on each Xiaomi AP: client isolation within each Guest BSS (`isolate`) plus Linux bridge port isolation between the Guest radio interfaces (`bridge_isolate`); no custom workaround scripts. Cross-AP isolation remains U8 (`xiaomi-openwrt-migration.md` §18; 2026-12-06) | approved; implemented on `xiaomi_02` (I14); validation limited (cross-radio test only); initial `isolated=0` root cause undetermined |
 | AD-31 | OpenWrt configuration backup policy: sysupgrade archives and package inventories are sensitive (PSKs, password hashes, host and TLS private keys), stored locally only with mode 600, never in Git; SHA-256 recorded and source/destination hashes compared; `/etc/sysupgrade.conf` lists custom files such as `/etc/sysctl.d/99-l2-ap.conf`; restoration requires explicit service-state and package steps (`xiaomi-openwrt-migration.md` §23; 2026-12-06) | approved; implemented for `xiaomi_02` (I14); restore not tested |
 | AD-32 | Temporary `hap`-based Recovery Gateway for `xiaomi_02` OpenWrt Failsafe: `hap` acts as an SSH jump host, not a router (no NAT, routing or firewall exception; forwarding stays disabled). Only for the duration of a recovery: `wlan-mgmt` temporarily renamed `Zeon-Recovery` outside Safe Mode, then — in Safe Mode — `hap` `ether5` removed from the bridge and VLAN 60 with the temporary address `192.168.1.100/24`, cabled to `xiaomi_02` LAN1, with the `xiaomi_02` WAN disconnected from `hex` `ether2`. No permanent recovery VLAN, SSID, port or routing exception; the cable is removed and all settings restored after use (`recovery.md` Procedure F; 2026-12-06) | approved; **tested** 2026-12-06 (Failsafe access); configuration repair and restore not tested |
+| AD-33 | Upstream isolation targets for VLAN → WAN traffic: the existing drop rule (`VLAN-FORWARD`, `dst-address-list=UPSTREAM-NETWORKS`, VLAN-LAN → WAN) stays unchanged; `UPSTREAM-NETWORKS` holds static entries for known upstream management networks (ZTE `192.168.254.0/24`, conservative scope; legacy Xiaomi `192.168.31.0/24`, retained temporarily for rollback compatibility) and the DHCP-assigned connected WAN subnet, maintained event-driven by the `hex` system script `wan-upstream-sync` (DHCP client script on `ether1`; only entries with the ownership comment `AUTO: WAN DHCP network (ether1)` are managed; adds before removing; retains the last known subnet when DHCP is not bound; no scheduler). The mobile operator's network is not hardcoded (`wan-migration.md` §8) | implemented 2026-12-06 (I15); nine acceptance checks passed; a real WAN subnet change, error branches and DHCP-transition races not tested |
 
 Status summary (2026-12-06): implemented — AD-7, AD-8, AD-12, AD-20 and, as configuration,
 AD-9 and AD-16 (`ether2` used by `xiaomi_02` as an interim topology); partly implemented —
@@ -893,7 +950,10 @@ AD-10, AD-11, AD-18 (`hap`, `xiaomi_02`), AD-22 and AD-25 (`xiaomi_02`); impleme
 AD-14, AD-15 and AD-17 (roles assigned, services pending); AD-26 approved and used; AD-21 is
 an approved design principle; AD-13 is **superseded in part** by AD-18 and AD-19, and AD-18 in
 part by AD-23; AD-19 (WireGuard) is **deferred**; AD-27 to AD-31 are new (2026-12-06); AD-32
-(temporary Recovery Gateway procedure) is approved and tested (M8c, 2026-12-06).
+(temporary Recovery Gateway procedure) is approved and tested (M8c, 2026-12-06); AD-33
+(upstream isolation targets) is new and implemented (I15, 2026-12-06), with untested subnet-change
+behavior; AD-2 (temporary double NAT behind Xiaomi) no longer describes the WAN path — the
+`xiaomi_01` NAT layer is removed, while ZTE and operator-side NAT are not verified.
 Section references point to `target-architecture.md`.
 
 ## 5. Open questions

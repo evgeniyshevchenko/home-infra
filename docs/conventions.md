@@ -15,7 +15,7 @@
 | Binary recovery backups (`*.backup`) | `sites/<site>/network/<device>/` | never |
 | Raw RouterOS exports (`*.rsc`) | `sites/<site>/network/<device>/` | no (ignored) |
 | Sanitized observed snapshots | `sites/<site>/network/<device>/observed/` | yes |
-| Desired configuration / deployment scripts | `sites/<site>/network/<device>/desired/` (future) | yes, after review |
+| Desired configuration source and scripts | `sites/<site>/network/<device>/desired/` | yes, after review |
 | Reusable templates and components | `common/` (future) | yes |
 | Operational documentation | `docs/`, `sites/<site>/docs/` | yes |
 | Secrets and credentials | owner's password manager, outside the repo | never |
@@ -25,7 +25,18 @@ Rules:
 - **Observed** snapshots describe what a device looked like at a point in time. They are
   evidence, not intent, and are never imported into a device.
 - **Desired** configuration is written by hand, reviewed, and must be safe to apply
-  (idempotent where possible, with preconditions and rollback). It does not exist yet.
+  (idempotent where possible, with preconditions and rollback). It is applied manually by the
+  owner; nothing is deployed automatically, and `desired/` does not describe the whole
+  infrastructure declaratively. A file may hold a complete configuration fragment or only the
+  source body of a device script (e.g. a RouterOS `/system script` `source`); the file or the
+  site documentation must state which, and installation commands, preconditions, validation and
+  rollback are documented in the site documentation. A script body is never `/import`ed as
+  configuration. First entry: `sites/wroclaw_01/network/hex/desired/wan-upstream-sync.rsc`
+  (2026-12-06).
+- Raw exports and binary backups are local-only, sensitive artifacts (table above); they never
+  move into `observed/` or `desired/` unsanitized or unreviewed.
+- `desired/*.rsc` files are included in `scripts/sanitize_rsc.py --check` and in leak scans.
+  A passing check does not prove RouterOS syntax or deployment correctness.
 - Historical snapshots are kept as they are; they document how the configuration evolved.
 
 ## RouterOS snapshot workflow

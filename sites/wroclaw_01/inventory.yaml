@@ -29,6 +29,10 @@ devices:
     status: available
     model: ZTE MC889
     power: dedicated PoE injector
+    connection: >-
+      PoE injector LAN/Data port to hex ether1 since 2026-12-06 (I15; previously via xiaomi_01);
+      injector and outdoor-unit connection not modified
+    operating_mode: unverified  # IP Passthrough likely, not confirmed (U10); DHCP-assigned private /29 observed on hex
     specs:
       internet_bandwidth: ~600 Mbps
     verification:
@@ -41,7 +45,9 @@ devices:
   hex:
     role: >-
       Central router and firewall for VLANs 10-99 (VLAN filtering, DHCP except Lab, default-deny
-      firewall; 2026-12-05, I12); still behind xiaomi_01 via NAT (double NAT) until the ZTE cutover
+      firewall; 2026-12-05, I12); WAN ether1 directly on the ZTE MC889 since 2026-12-06 (I15;
+      xiaomi_01 routing/NAT layer removed from the WAN path; ZTE and operator-side NAT not
+      verified); upstream isolation with event-driven WAN subnet sync (AD-33)
     status: available
     model: MikroTik hEX refresh E50UG
     specs:
@@ -61,11 +67,13 @@ devices:
       routeros: verified         # export header
       routerboot: verified       # read-only diagnostics, 2026-12-03
       update_channel: verified   # export
-    snapshots: network/hex/observed/
+    snapshots: network/hex/observed/   # current baseline hex-wan-ready-7.24.7.rsc (2026-12-06)
+    backups: hex-wan-ready-7.24.7.backup  # local only, mode 600; AES-SHA256 specified in the owner-facing procedure, not independently verified; restore not tested
+    desired: network/hex/desired/   # wan-upstream-sync.rsc: system script body (AD-33), applied manually
     target:
       status: approved
       role: Central router and firewall (inter-VLAN routing, WAN, NAT, DHCP except Lab)
-      management_ip: 10.69.99.1  # implemented 2026-12-05; direct ZTE WAN not yet
+      management_ip: 10.69.99.1  # implemented 2026-12-05; direct ZTE WAN implemented 2026-12-06 (I15)
       dns_name: hex.wroclaw-01.home.arpa
 
   hap:
@@ -107,7 +115,9 @@ devices:
       dns_name: hap.wroclaw-01.home.arpa
 
   xiaomi_01:
-    role: Current production home router (192.168.31.0/24)
+    role: >-
+      Former production home router (192.168.31.0/24); disconnected from the production Ethernet
+      topology on 2026-12-06 (I15); still stock firmware; OpenWrt migration pending (M8d)
     status: available
     model: Xiaomi AX3600
     software:
@@ -246,12 +256,14 @@ devices:
       cpu: Intel Core i5-7400T, 4 cores / 4 threads, 35 W CPU TDP
       ram: 16 GB
       storage: 256 GB NVMe SSD
-    connection: hex ether5 (2026-12-05; access VLAN 70 since the VLAN migration); provisioning not started
+    connection: >-
+      hex ether5 (2026-12-05; access VLAN 70 since the VLAN migration); physically connected and
+      powered off (owner, 2026-12-06); provisioning not started; runtime acceptance pending
     verification:
       model: reported
       specs: reported
       purchase_price: reported
-      link_speed: unverified  # 10 Mbps at the first observation (2026-12-05); operational speed not checked
+      link_speed: unverified  # 10 Mbps at the first observation (2026-12-05) and while powered off (2026-12-06); operational speed not checked
     target:
       status: approved
       role: >-

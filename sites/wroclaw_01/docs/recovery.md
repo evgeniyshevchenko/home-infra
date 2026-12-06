@@ -131,17 +131,47 @@ administration path; see the procedure after I11 in `architecture.md` §3.6. Nev
 Before any disruptive change: export plus binary backup on the device, copied off the device
 (see `/docs/backup-and-recovery.md`). **No restore of any binary backup has been tested.**
 AES-SHA256 encryption was explicitly requested by the owner for the `hardened`,
-`recovery-ready`, `vlan-ready` and `zeon-ready` backups; it has not been independently verified (backup
+`recovery-ready`, `vlan-ready`, `zeon-ready` and `pre-wan-isolation` backups (for `hex-wan-ready`, AES-SHA256 was specified in the owner-facing backup procedure; the actual execution parameters were not provided); it has not been independently verified (backup
 contents are never inspected). All earlier binary backups of this site were created with a
 password (reported by the owner, 2026-12-03; not independently verified).
 
 Which architecture each backup restores:
 
+- **`hex-wan-ready-7.24.7` (current for `hex`, 2026-12-06, after I15):** is intended to restore
+  the current `hex` configuration (VLAN architecture with the direct ZTE WAN, the ZTE
+  `UPSTREAM-NETWORKS` entry and `wan-upstream-sync`, AD-33); restore **NOT TESTED**. The managed
+  WAN subnet entry it contains reflects the lease at backup time. After a restore, the script is
+  **expected** to run on the next DHCP event and to replace a stale WAN subnet; this is expected
+  behavior, not a guarantee — verify the `UPSTREAM-NETWORKS` list, the script `run-count` and
+  the log (Procedure G) before releasing normal client access.
+- **`hex-pre-wan-isolation-7.24.7` (previous, 2026-12-06, before the isolation changes of
+  I15):** configuration identical to `hex-vlan-ready` in sanitized form; it lacks the ZTE entry
+  and the script. Restore **NOT TESTED**.
+
+> **Warning — restoring an older `hex` backup (`hex-pre-wan-isolation-7.24.7`,
+> `hex-vlan-ready-7.24.7` or earlier) on the direct ZTE WAN.** These backups do not contain the
+> AD-33 protections; restoring one while `hex` is connected to the ZTE would **reopen the
+> upstream isolation gap** (`wan-migration.md` §4). Proposed safety procedure (**not tested**;
+> no restore is authorized or required now):
+>
+> 1. Physically disconnect the direct WAN connection (ZTE PoE injector LAN/Data cable from
+>    `hex` `ether1`) before the restore.
+> 2. Retain a verified local administrative or recovery access path (Management Wi-Fi or the
+>    `infra_node` recovery path, U1).
+> 3. Restore the backup using the documented procedure (Procedure D).
+> 4. Before reconnecting the production WAN, re-establish and validate the AD-33 protections:
+>    the static `192.168.254.0/24` ZTE entry, the legacy `192.168.31.0/24` entry, the script
+>    `wan-upstream-sync` (installation procedure: `wan-migration.md` §8) and its DHCP event
+>    integration on `ether1`.
+> 5. After reconnecting the WAN, verify that the DHCP-assigned subnet is correctly represented
+>    by the managed `UPSTREAM-NETWORKS` entry before releasing normal client access.
+> 6. Repeat the relevant connectivity and isolation acceptance checks (`wan-migration.md` §7,
+>    §9, §10).
 - **`hap-zeon-ready-7.24.7` (current for `hap`, 2026-12-06, after I14):** is intended to
   restore the current `hap` configuration (VLAN architecture with the `Zeon-` SSIDs, AD-27);
   restore **NOT TESTED**. Its sanitized export differs from `hap-vlan-ready-7.24.7` only in the
   three SSID names (and the timestamp).
-- **`*-vlan-ready-7.24.7` (2026-12-05, after I12; current for `hex`, previous for `hap`):**
+- **`*-vlan-ready-7.24.7` (2026-12-05, after I12; previous for `hex` and `hap`):**
   would be expected to restore the VLAN architecture (restore **NOT TESTED**); on `hap` it
   would revert the SSIDs to `Lab` / `Management`
   and the Management password to its pre-2026-12-06 value.
@@ -165,15 +195,18 @@ integrity only, not encryption or recoverability.
 | `hap-hardened-7.24.7.backup` | `hap` | 2026-12-03 | 7.24.7 | `979622d39cb8b476e4eac6b78e5d6e8f974c5fe27f672e93bdc623e3ace00923` | AES-SHA256 | no | no |
 | `hex-recovery-ready-7.24.7.backup` (previous) | `hex` | 2026-12-05 | 7.24.7 | `9de4516496810ce72ccce0090a52fca8815c621afe42150ec0a44fabae28c67e` | AES-SHA256 | no | no |
 | `hap-recovery-ready-7.24.7.backup` (previous) | `hap` | 2026-12-05 | 7.24.7 | `a2a351e8b679bd15e99b371cd61b79f920e00b00d3fb9ff36eff3a0c634dfb50` | AES-SHA256 | no | no |
-| `hex-vlan-ready-7.24.7.backup` (current) | `hex` | 2026-12-05 | 7.24.7 | `56622e486e49c90797462e237108c14a7c409ac7c7dd4d934fd073a74f872d3b` | AES-SHA256 | no | no |
+| `hex-vlan-ready-7.24.7.backup` (previous) | `hex` | 2026-12-05 | 7.24.7 | `56622e486e49c90797462e237108c14a7c409ac7c7dd4d934fd073a74f872d3b` | AES-SHA256 | no | no |
 | `hap-vlan-ready-7.24.7.backup` (previous) | `hap` | 2026-12-05 | 7.24.7 | `92565d19b4b36f2b4e621d60df91f4d84598f9838a83993357b5a0ced32a3058` | AES-SHA256 | no | no |
 | `hap-zeon-ready-7.24.7.backup` (current) | `hap` | 2026-12-06 | 7.24.7 | `a38c4eeb6ee4e965aec1685ca6e8f4d07884b5a01145e15f3fe3d115f14009b9` | AES-SHA256 (locally supplied password) | no | no |
+| `hex-pre-wan-isolation-7.24.7.backup` (previous) | `hex` | 2026-12-06 | 7.24.7 | `df373d4e3cfe501d63463e094bcad69477f616fcdfceeb21b1105f6f4b67741a` | AES-SHA256 (owner-supplied password) | no | no |
+| `hex-wan-ready-7.24.7.backup` (current) | `hex` | 2026-12-06 | 7.24.7 | `0b1e8a19be3eed1a37a48a7a730c84878f1eb2a963f9a5aade4638cf476c9b9f` | AES-SHA256 specified in the procedure; execution parameters not verified | no | no |
 
 Verify before use, from the repository root:
 
 ```bash
 shasum -a 256 sites/wroclaw_01/network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup
 shasum -a 256 sites/wroclaw_01/network/hap/hap-zeon-ready-7.24.7.backup
+shasum -a 256 sites/wroclaw_01/network/hex/hex-{pre-wan-isolation,wan-ready}-7.24.7.backup
 ```
 
 or, from `sites/wroclaw_01`:
@@ -181,9 +214,18 @@ or, from `sites/wroclaw_01`:
 ```bash
 shasum -a 256 network/{hex,hap}/*-{hardened,recovery-ready,vlan-ready}-7.24.7.backup
 shasum -a 256 network/hap/hap-zeon-ready-7.24.7.backup
+shasum -a 256 network/hex/hex-{pre-wan-isolation,wan-ready}-7.24.7.backup
 ```
 
 Sizes of the `vlan-ready` files: `vlan-migration.md` §2.
+
+`hex-pre-wan-isolation-7.24.7` and `hex-wan-ready-7.24.7` (2026-12-06, I15): sizes, raw export
+SHA-256 values and creation times in `wan-migration.md` §6 and §11; all local only, mode 600,
+ignored by Git (verified locally). Source-side checksum comparison, decryption and restore were
+**not tested**. On 2026-12-06 the older local raw `hex` exports and binary backups in
+`network/hex/` (`bootstrap`, `pre-upgrade`, `baseline`, `baseline-7.24.7`, `hardened`,
+`recovery-ready`, `vlan-ready`; 14 files) were changed from mode 644 to 600 with owner
+approval; contents and SHA-256 values were verified unchanged.
 
 `hap-zeon-ready-7.24.7` (2026-12-06, M8c): binary backup 41303 bytes, raw export 11502 bytes,
 raw export SHA-256 `ccd7c11260f202473180bd412ff26f79284779cfb2432867f0291eb5d3004e47`; both
@@ -344,7 +386,9 @@ Last resort when the device is unreachable or misconfigured:
    PC connected by Ethernet (the Netinstall boot port differs per model; check it).
 2. Install the same RouterOS version (7.24.7 long-term) and, for `hap`, the wireless package.
 3. Restore the binary backup (Procedure D) or rebuild using the observed baseline
-   (`hex-vlan-ready-7.24.7.rsc`, `hap-zeon-ready-7.24.7.rsc`) as reference material. Sanitized exports are **not** directly
+   (`hex-wan-ready-7.24.7.rsc`, `hap-zeon-ready-7.24.7.rsc`) as reference material; on `hex`
+   recreate `wan-upstream-sync` from `network/hex/desired/wan-upstream-sync.rsc` (Procedure G)
+   instead of copying the observed WAN subnet entry. Sanitized exports are **not** directly
    deployable configuration scripts: they omit secrets, users and SSH keys and contain
    redaction placeholders. A rebuild requires re-entering secrets from the password manager,
    recreating `netadmin`, importing its SSH public key, disabling `admin`, and replacing
@@ -572,13 +616,119 @@ documented.
 | U-Boot/TFTP recovery | NOT TESTED |
 | Full stock firmware restoration | NOT TESTED |
 
+## Procedure G — `hex` WAN troubleshooting and rollback (direct ZTE WAN, AD-33)
+
+Context: `wan-migration.md`. The configuration and its automation were tested on 2026-12-06
+(owner); the **rollback to the Xiaomi upstream below is NOT TESTED**. Never remove or disable
+`UPSTREAM-NETWORKS` entries or the isolation rule as a troubleshooting shortcut; upstream
+protection stays active throughout.
+
+**Read-only inspection — commands recorded in the test** (owner terminal output, blocks
+84–85):
+
+```routeros
+/ip dhcp-client print detail
+/ip address print detail where interface=ether1
+/ip route print detail where dst-address=0.0.0.0/0
+/system script print detail where name=wan-upstream-sync
+/ip firewall address-list print detail where list=UPSTREAM-NETWORKS
+/ip firewall filter print detail where comment="FORWARD: isolate upstream networks"
+:put [/system script get [find where name=wan-upstream-sync] run-count]
+:put [/ip dhcp-client get [find where interface=ether1] script]
+/log print where topics~"script"
+```
+
+Additional proposed diagnostics (read-only; **not** used in the test):
+
+```routeros
+/ip firewall filter print detail where dst-address-list=UPSTREAM-NETWORKS
+/log print where message~"WAN isolation"
+```
+
+Check:
+
+- DHCP client `status=bound`, the expected address and gateway, `script="/system script run
+  wan-upstream-sync"` on the `ether1` client (event handler), and an active default route via
+  `ether1`.
+- Script owner `netadmin`, policy `read,write,test`, `dont-require-permissions=no`; the body
+  matches `network/hex/desired/wan-upstream-sync.rsc` (installed form with a leading empty line
+  and 4-space indentation); `run-count` increases on DHCP events and manual runs.
+- `UPSTREAM-NETWORKS`: the static entries `192.168.254.0/24` ("ZTE upstream management
+  network") and `192.168.31.0/24` (legacy Xiaomi) and exactly one entry with the ownership
+  comment `AUTO: WAN DHCP network (ether1)` for the current WAN subnet. Only entries with
+  exactly this comment are managed by the script; static entries are never touched by it. Do
+  not create manual entries with the ownership comment.
+- Log lines: `WAN isolation: added …`, `removed obsolete subnet`, `DHCP not bound; retaining
+  last known subnet`, or one of the error messages (`expected one DHCP client on ether1`,
+  `empty DHCP address`, `DHCP address not found on ether1`).
+
+**Manual invocation** (tested; idempotent in the observed normal state):
+
+```routeros
+/system script run wan-upstream-sync
+```
+
+**Expected behavior when the lease is lost** (tested 2026-12-06): status `stopped` (or another
+non-bound state); the last known WAN subnet stays in the list; warning `WAN isolation: DHCP not
+bound; retaining last known subnet`. After reacquisition the script runs on the DHCP event; an
+unchanged subnet causes no change. Disabling and re-enabling the DHCP client
+(`/ip dhcp-client disable|enable [find where interface=ether1]`) was used as an acceptance test
+and **interrupts Internet access**; it is not a routine troubleshooting step.
+
+**If the WAN subnet changed** (not tested with a real operator change): the script is expected
+to add the new subnet before removing the old managed entry. Verify the address list and the
+log; if the new subnet is missing, run the script manually and inspect the error message. Do
+not delete static entries.
+
+**Installation or re-creation** (for example after a rebuild): follow the complete,
+copy-paste-ready procedure in `wan-migration.md` §8 (preconditions, creation with the exact
+body of `network/hex/desired/wan-upstream-sync.rsc`, inspection, manual run, verification,
+DHCP event attachment, validation of automatic execution). The body file is **not** an import
+script; do not `/import` it. The individual steps were used on 2026-12-06; the complete rebuild
+procedure as written has **not** been tested.
+
+**Rollback to the previous Xiaomi upstream while stock `xiaomi_01` is available — NOT TESTED:**
+
+Preconditions: `xiaomi_01` still on stock firmware with its previous WAN/LAN configuration;
+a fresh `hex` export and binary backup; Management Wi-Fi access to `hex` (independent of the
+WAN) and the `infra_node` recovery path (U1); a maintenance window, because Internet access is
+interrupted.
+
+1. Leave `UPSTREAM-NETWORKS`, the isolation rule and `wan-upstream-sync` unchanged.
+2. Disconnect the ZTE PoE injector LAN/Data cable from `hex` `ether1`; connect it to the
+   `xiaomi_01` WAN port; connect a `xiaomi_01` LAN port to `hex` `ether1` (previous topology,
+   `wan-migration.md` §2). Do not modify the PoE injector or its outdoor-unit connection.
+3. Wait for the `ether1` DHCP client to become `bound` (previously observed `192.168.31.49/24`,
+   gateway `192.168.31.1`).
+4. Expected script behavior — **conditional, untested**: the DHCP event should run the
+   script. The legacy static `192.168.31.0/24` entry already exists in `UPSTREAM-NETWORKS`
+   with a different comment. Whether the script can add a separately managed entry for the
+   same subnet has **not** been tested. If the add succeeds, the old managed
+   `10.186.49.200/29` entry is expected to be removed afterwards; if the add fails, the script
+   is expected to stop with an error before the removal step and the old managed entry would
+   remain. In both cases `192.168.31.0/24` would remain protected by the static entry.
+5. Verify the result: the `UPSTREAM-NETWORKS` list (static entries present; state of the
+   managed entries), the `WAN isolation` log lines and the script `run-count`; from a
+   Management client, `192.168.31.1` blocked and Internet, DNS and HTTPS working.
+6. If the list is not as expected, do **not** remove protections. A stale managed entry for an
+   unused subnet only blocks that subnet; record the observation and decide on any manual
+   change separately.
+7. Return to the direct ZTE WAN by reversing step 2 and verifying again (§4–§9 of
+   `wan-migration.md`).
+
+**Restore** of `hex-wan-ready-7.24.7` or the older backups: Procedure D (no restore tested);
+follow the safety procedure for older backups and the verification expectations for
+`hex-wan-ready` in "Recovery points" (proposed, not tested).
+Backup locations: `network/hex/` (local only; checksums in "Recovery points").
+
 ## Post-recovery checks
 
 - Identity, RouterOS version, update channel.
 - Bridge `vlan-filtering=yes`, port frame types and PVIDs, bridge VLAN table as in the current
-  snapshot (`hex-vlan-ready-7.24.7.rsc`, `hap-zeon-ready-7.24.7.rsc`).
+  snapshot (`hex-wan-ready-7.24.7.rsc`, `hap-zeon-ready-7.24.7.rsc`).
 - Firewall chains present in the expected order (`vlan-migration.md` §5, §6); upstream block
-  for `192.168.31.0/24`; IPv6 settings (`forward=no`, RA and redirects disabled) and IPv6
+  via `UPSTREAM-NETWORKS` (static `192.168.31.0/24` and `192.168.254.0/24`, managed WAN
+  subnet) and the `wan-upstream-sync` DHCP event handler (Procedure G); IPv6 settings (`forward=no`, RA and redirects disabled) and IPv6
   input/forward rules.
 - Management hardening present: only SSH and WinBox enabled, with the expected
   `available-from`; SSH key login as `netadmin` works and SSH password authentication is
@@ -587,12 +737,13 @@ documented.
   disabled and no NAT.
 - DHCP from `hex` on Management and from `hap` on the Lab; DNS resolution, internet and
   HTTPS from a Management and a Lab client.
-- Lab clients cannot reach administrative services or `192.168.31.1`.
+- Lab clients cannot reach administrative services, `192.168.31.1`, the ZTE management
+  address `192.168.254.1` or the WAN gateway.
 - SSH from `infra_node` to `hex`.
 - NTP synchronized.
 - No temporary maintenance rules or bootstrap VLAN 1 entries left.
-- Persistence after a normal reboot (for the final VLAN configuration not yet tested; tracked
-  in `../TODO.md`).
+- Persistence after a normal reboot (`hex`: rebooted and accepted on 2026-12-06 after I15,
+  `wan-migration.md` §9–§10; `hap` and `infra_node`: not recorded; tracked in `../TODO.md`).
 
 ## Troubleshooting — GitHub SSH from the Management VLAN
 
@@ -617,3 +768,6 @@ Documentation-only follow-up to M8c (2026-12-06); background and test results in
   remotes (owner decision).
 - Git and OpenSSH do not fall back from TCP 22 to TCP 443 automatically. SSH over TCP 443 is
   not HTTPS; the firewall filters by protocol and port only.
+- Infrastructure VLAN 50 has the same port restriction: from `infra_node`, `github.com` TCP 22
+  timed out and TCP 443 connected (TCP only; SSH authentication over 443 not tested from
+  Infrastructure; `wan-migration.md` §10). Compute: not tested.

@@ -46,6 +46,12 @@ temporary `hap` Recovery Gateway was tested successfully, independent of the Man
 (AD-32, §26, `recovery.md` Procedure F). Configuration repair and archive restore remain
 **not tested**, so `xiaomi_02` is still **not recovery-ready**.
 
+**Update WAN migration (2026-12-06, after M8c):** roadmap step 8 was executed before step 7;
+the ZTE MC889 is now connected directly to `hex` `ether1` and `xiaomi_01` (stock firmware) is
+disconnected from the production Ethernet topology (I15, [`wan-migration.md`](wan-migration.md)).
+The statements above about `xiaomi_01` serving the home network describe the state before that
+change. `xiaomi_02` and the interim `ether2` uplink are unchanged; M8d is next.
+
 The checkpoint is operationally successful for `xiaomi_02`; it is not equivalent to
 completion of all Milestone 8 acceptance criteria.
 
@@ -288,7 +294,8 @@ disabled during the physical isolation (§8). Since checkpoint 2 the services ar
 | Lab DHCP (`dhcp60-lab`) | disabled | enabled | enabled (AD-12) |
 | `xiaomi_01` | stock, home router | stock, home router (`10.69.99.3` planned) | OpenWrt Layer 2 AP (roadmap step 7) |
 
-Current physical topology (owner, 2026-12-06):
+Physical topology at checkpoint 2 (owner, 2026-12-06; state **before the WAN migration** —
+current topology: `wan-migration.md` §2):
 
 ```text
 ZTE MC889 -- xiaomi_01 (stock firmware, production router) -- hex ether1 (WAN)
@@ -718,6 +725,8 @@ inspected. Restore is **NOT TESTED** for every archive, including the intermedia
 - Fresh `hap` export and backup after the SSID and Management password change. — **done**
   in M8c (`hap-zeon-ready-7.24.7`, §26); `hap` binary backup restore not tested.
 - U-Boot/TFTP recovery and full stock firmware restoration (not tested).
+- Note (2026-12-06): the direct ZTE WAN migration (roadmap step 8) was executed before step 7
+  (`wan-migration.md`); the `xiaomi_01` migration (M8d) is next.
 
 ## 26. Backup and recovery validation (M8c, owner, 2026-12-06)
 

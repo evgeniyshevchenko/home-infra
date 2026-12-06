@@ -52,11 +52,13 @@ site never affects another.
     ├── inventory.yaml   # hardware inventory
     ├── docs/            # architecture, history, recovery
     └── network/<device>/
-        └── observed/    # sanitized configuration snapshots (tracked)
+        ├── observed/    # sanitized configuration snapshots (tracked)
+        └── desired/     # reviewed configuration source and scripts (tracked; applied manually)
 ```
 
-Directories such as `common/`, `servers/`, `services/` and `network/<device>/desired/` will be
-added when the corresponding work starts.
+`network/<device>/desired/` exists only where reviewed content exists (first entry: `hex`,
+2026-12-06). Directories such as `common/`, `servers/` and `services/` will be added when the
+corresponding work starts.
 
 ## Documentation
 
