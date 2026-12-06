@@ -82,7 +82,10 @@ devices:
       Management virtual AP on VLAN 99; IPv4/IPv6 forwarding disabled; trunk ether1 to hex
       ether3; 2026-12-05, I12); SSIDs Zeon-Lab and Zeon-Management since 2026-12-06 (I14,
       AD-27; verified in hap-zeon-ready-7.24.7); temporary Recovery Gateway for xiaomi_02
-      Failsafe when needed (AD-32, docs/recovery.md Procedure F)
+      Failsafe when needed (AD-32, docs/recovery.md Procedure F). TEMPORARY (2026-12-06,
+      owner-reported, I16): ether1 disconnected from hex, dhcp60-lab disabled, ether2 connected
+      to xiaomi_01 LAN2 (isolated provisioning network); running config differs from
+      hap-zeon-ready-7.24.7; to be restored manually (LAN2 cable removed first)
     status: available
     model: MikroTik hAP ac lite TC RB952Ui-5ac2nD-TC
     specs:
@@ -117,18 +120,40 @@ devices:
   xiaomi_01:
     role: >-
       Former production home router (192.168.31.0/24); disconnected from the production Ethernet
-      topology on 2026-12-06 (I15); still stock firmware; OpenWrt migration pending (M8d)
+      topology on 2026-12-06 (I15). OpenWrt 25.12.6 installed 2026-12-06 (I16,
+      docs/xiaomi-openwrt-migration.md §27); not yet configured as an access point; on a
+      temporary isolated provisioning network (hap ether2 <-> LAN2, WAN disconnected,
+      192.168.1.1); not recovery-ready (stock restore and Failsafe access not tested)
     status: available
-    model: Xiaomi AX3600
+    model: Xiaomi AX3600 / R3600
+    specs:
+      architecture: aarch64
     software:
-      firmware: stock
+      firmware: OpenWrt 25.12.6
+      revision: r33311-981c978eff
+      kernel: 6.12.112
+      openwrt_target: qualcommax/ipq807x
+      board: xiaomi,ax3600
+      package_manager: apk-tools 3.0.5 (aarch64_cortex-a53)
+      rootfs: SquashFS, UBIFS overlay (174 MiB, 169.3 MiB available after installation)
+      bootloader: original Xiaomi U-Boot 1.0.2 (as reported by the stock firmware), retained
+      original_firmware: Xiaomi stock 3.0.22, region PL, active slot 0
     verification:
       model: reported
-      firmware: reported
+      firmware: reported         # owner, 2026-12-06; not verified locally
+      stock_backups: reported    # 20/20 SHA-256 per directory (owner); file integrity only; restore not tested
+      stock_backup_sizes: reported  # 20 files; first 19 match xiaomi_02 names and sizes (contents not assumed identical)
+      ubi1: reported             # 0 bad PEBs, max erase counter 30; limited evidence, not a NAND health assessment
+      images: reported           # copies in ~/Downloads/xiaomi_01/openwrt/, hashes verified after copying (owner)
+      root_password: reported    # set per owner confirmation; password authentication not independently verified
+      configuration: none        # clean installation (sysupgrade -n); no AP configuration, backup or snapshot yet
+    backups: >-
+      Stock flash dumps in ~/Downloads/xiaomi_01/xmir-patcher/backups/ and
+      ~/Downloads/xiaomi_01/xiaomi01-stock-3.0.22-backup/ (same disk; local only, sensitive)
     target:
       status: approved
       role: Managed Layer 2 AP on OpenWrt (trunk to hex ether2; incl. Management SSID 5 GHz, visible per AD-23)
-      firmware: OpenWrt  # not installed; device support not verified
+      firmware: OpenWrt  # installed 2026-12-06 (I16); configuration pending (M8d)
       management_ip: 10.69.99.3
 
   xiaomi_02:

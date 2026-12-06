@@ -250,9 +250,25 @@ change with owner approval, backup, acceptance criteria and rollback.
 - [x] Fresh `hap` export and binary backup after the SSID rename and Management password change
   (2026-12-06, M8c): `hap-zeon-ready-7.24.7` sanitized, checked and tracked; backup restore
   not tested (general restore test: root `/TODO.md`, "Backups").
-- [ ] Step 7 — (M8d, next) OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`, then move to
+- [ ] Step 7 — (M8d, in progress) OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`, then move to
   the AD-16 target topology (`xiaomi_01` on `hex` `ether2`, `xiaomi_02` via the inter-floor
   trunk).
+  - [x] Stock unlock, stock backup and OpenWrt 25.12.6 installation (2026-12-06, I16,
+    `docs/xiaomi-openwrt-migration.md` §27; owner-reported).
+  - [ ] Layer 2 AP configuration of `xiaomi_01` in the isolated provisioning network.
+  - [ ] Practical `xiaomi_01` Failsafe access test while still isolated, before the AD-16
+    cutover.
+  - [ ] AD-16 physical cutover (M8e), finalization and radio activation, client acceptance.
+  - [ ] Restore the temporary provisioning topology, in this order:
+    1. physically disconnect `xiaomi_01` LAN2 from `hap` `ether2`;
+    2. remove any temporary MacBook static addressing;
+    3. reconnect `hap` `ether1` ↔ `hex` `ether3`;
+    4. re-enable `dhcp60-lab`;
+    5. verify Lab and Management connectivity.
+  - [ ] Independent copy of the `xiaomi_01` stock backups on a second medium (both current
+    copies are on the same MacBook disk). Storage choice: root `/TODO.md` "Backups"
+    (encrypted off-device storage).
+  - [ ] Verify root password authentication on `xiaomi_01` independently (owner-confirmed only).
 - [x] Step 8 — Migrate the ZTE MC889 WAN connectivity directly to `hex`. Done 2026-12-06
   (I15, `docs/wan-migration.md`), **executed before step 7** by owner decision (execution order
   only; AD-16 target unchanged). Upstream isolation extended (AD-33); `hex-wan-ready-7.24.7`

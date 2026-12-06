@@ -53,6 +53,10 @@ hex ether5 -- compute_node    (access VLAN 70; physically connected, currently p
 xiaomi_01: disconnected from the production Ethernet topology; still stock firmware
 ```
 
+Update (later on 2026-12-06): `xiaomi_01` now runs OpenWrt 25.12.6 on a temporary isolated
+provisioning network through `hap`, and `hap` `ether1` is temporarily disconnected from
+`hex` `ether3` (I16, `xiaomi-openwrt-migration.md` §27.6).
+
 - The ZTE PoE injector and its powered connection to the outdoor unit were not modified.
 - The status of household clients that previously used the `xiaomi_01` network
   (`192.168.31.0/24`) is **not reported** (U15 remains open).

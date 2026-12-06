@@ -1,13 +1,15 @@
-# wroclaw_01 — `xiaomi_02` OpenWrt migration (Milestone 8 checkpoints, 2026-12-05 and 2026-12-06)
+# wroclaw_01 — Xiaomi AX3600 OpenWrt migration (`xiaomi_02`; `xiaomi_01` from §27; Milestone 8 checkpoints, 2026-12-05 and 2026-12-06)
 
 Intermediate record of the OpenWrt migration of `xiaomi_02` (Xiaomi AX3600). It covers
 checkpoint 1 (2026-12-05: unlock, stock backup, OpenWrt installation; §2–§14), checkpoint 2
 (M8b, 2026-12-06: Layer 2 AP configuration, hardening and validation; §15–§25) and
-checkpoint 3 (M8c, 2026-12-06: backup and Failsafe recovery-access validation; §26). None is
-**milestone completion**: Milestone 8 remains in progress; M8d (`xiaomi_01` migration) is
-next. Change records: `architecture.md` §3.6 I13 and I14, §3.11; decisions: §4 (AD-25 to
-AD-32); recovery status and procedures: `recovery.md` (Procedure F); open work: `../TODO.md`
-(roadmap steps 6 and 7).
+checkpoint 3 (M8c, 2026-12-06: backup and Failsafe recovery-access validation; §26). §27
+records the `xiaomi_01` firmware installation checkpoint (M8d I0, 2026-12-06: stock unlock,
+stock backup, OpenWrt installation, temporary isolated provisioning topology). None is
+**milestone completion**: Milestone 8 remains in progress; M8d (`xiaomi_01` migration) is in
+progress, with the `xiaomi_01` configuration not yet started. Change records: `architecture.md` §3.6 I13, I14 and I16, §3.11;
+decisions: §4 (AD-25 to AD-32); recovery status and procedures: `recovery.md` (Procedure F);
+open work: `../TODO.md` (roadmap steps 6 and 7).
 
 Evidence labels used in this document:
 
@@ -51,6 +53,13 @@ the ZTE MC889 is now connected directly to `hex` `ether1` and `xiaomi_01` (stock
 disconnected from the production Ethernet topology (I15, [`wan-migration.md`](wan-migration.md)).
 The statements above about `xiaomi_01` serving the home network describe the state before that
 change. `xiaomi_02` and the interim `ether2` uplink are unchanged; M8d is next.
+
+**Update M8d I0 (2026-12-06, owner-reported, §27):** `xiaomi_01` no longer runs stock
+firmware. OpenWrt 25.12.6 is installed as a clean installation (`sysupgrade -n`); the only
+reported configuration change is the initial root password. The device is not configured as an access point yet and is reachable only on a
+temporary isolated provisioning network through `hap` (`hap` disconnected from `hex`, Lab DHCP
+temporarily disabled). `xiaomi_01` is **not recovery-ready**: no stock restore has been
+tested, and Failsafe access has not been tested on this device.
 
 The checkpoint is operationally successful for `xiaomi_02`; it is not equivalent to
 completion of all Milestone 8 acceptance criteria.
@@ -309,6 +318,10 @@ topology** while `xiaomi_01` remains the stock production router. The AD-16 targ
 unchanged. The existing addressing and DHCP ownership model is preserved: `hex` DHCP for VLANs
 10, 20, 30, 40, 50, 70 and 99, `hap` DHCP for Lab VLAN 60 only; the Xiaomi access points
 provide no DHCP, DNS, RA or routing (AD-28).
+
+Update 2026-12-06: the `xiaomi_01` column above describes the state before the WAN migration
+(`wan-migration.md` §2) and before the `xiaomi_01` OpenWrt installation. The current temporary
+provisioning topology is described in §27.
 
 ## 11. Agreed wireless architecture (checkpoint 1; deployed on `xiaomi_02`, §17)
 
@@ -706,7 +719,8 @@ inspected. Restore is **NOT TESTED** for every archive, including the intermedia
 ## 25. Remaining work (Milestone 8 in progress)
 
 - `xiaomi_01` OpenWrt migration (roadmap step 7) and the transition from the interim
-  topology to the AD-16 target topology.
+  topology to the AD-16 target topology. Progress 2026-12-06: firmware installation done
+  (§27); Layer 2 AP configuration, Failsafe access test, AD-16 cutover and acceptance open.
 - Guest isolation between `xiaomi_01` and `xiaomi_02` (U8).
 - Full inter-VLAN firewall validation matrix.
 - Dedicated negative test of untagged ingress on the trunk.
@@ -787,3 +801,232 @@ form); the duplicate sanitized post-test snapshot was removed and is not kept.
 
 Wi-Fi latency spikes remain an open observation. Scenario status: `recovery.md`
 ("Recovery scenario status").
+
+## 27. `xiaomi_01` firmware installation checkpoint (M8d I0, owner, 2026-12-06)
+
+The owner reports the installation, and all facts in this section are labelled **owner**.
+Nothing here was verified locally: the I0 documentation checkpoint did not access backup or
+image files. This checkpoint records the firmware installation only. The `xiaomi_01` Layer 2 AP
+configuration has not started. M8d, M8e and Milestone 8 remain **in progress**.
+
+### 27.1 Stock device (owner)
+
+| Item | Value |
+|---|---|
+| Model | Xiaomi AX3600 / R3600 |
+| Architecture | aarch64 |
+| Stock firmware | 3.0.22, region PL |
+| U-Boot (as reported by the stock firmware) | 1.0.2; retained |
+| Original stock address | `192.168.31.1` |
+| Original active firmware slot | 0 |
+| Stock flash layout | 16 physical MTD partitions; 3 logical UBI volumes |
+
+### 27.2 Unlock and tooling (owner)
+
+- XMiR-Patcher commit `16a46e3`, run with the existing Docker image `xmir-patcher:local`
+  (`linux/arm64`, AD-26) in a separate, clean working directory for `xiaomi_01` (outside Git;
+  backups under `~/Downloads/xiaomi_01/xmir-patcher/backups/`).
+- The smartcontroller exploit enabled SSH on the stock firmware.
+- No firmware downgrade and no bootloader replacement.
+- The device was physically isolated from production through `hap` (§27.6).
+
+### 27.3 Stock firmware backup — local integrity PASS, recoverability unknown (owner)
+
+Created after the stock SSH unlock and before installing OpenWrt. Two local directory copies,
+never in Git:
+
+- `~/Downloads/xiaomi_01/xmir-patcher/backups/`;
+- `~/Downloads/xiaomi_01/xiaomi01-stock-3.0.22-backup/`.
+
+Each directory contains 20 BIN files and a `SHA256SUMS` manifest:
+
+- 16 physical MTD partition dumps;
+- 2 successfully exported logical UBI volumes;
+- 1 empty placeholder `mtd18_data.bin`: as on `xiaomi_02` (§6), XMiR-Patcher failed to
+  export that logical volume;
+- the data volume read separately from `/dev/ubi1_0` into `ubi1_0_data.bin`
+  (25,649,152 bytes).
+
+All 20 SHA-256 checks passed in each directory (20/20).
+
+| File | Size in bytes | Type |
+|---|---:|---|
+| `mtd0_0SBL1.bin` | 1048576 | physical |
+| `mtd1_0MIBIB.bin` | 1048576 | physical |
+| `mtd2_0QSEE.bin` | 3145728 | physical |
+| `mtd3_0DEVCFG.bin` | 524288 | physical |
+| `mtd4_0RPM.bin` | 524288 | physical |
+| `mtd5_0CDT.bin` | 524288 | physical |
+| `mtd6_0APPSBLENV.bin` | 524288 | physical |
+| `mtd7_0APPSBL.bin` | 1048576 | physical |
+| `mtd8_0ART.bin` | 524288 | physical |
+| `mtd9_bdata.bin` | 524288 | physical |
+| `mtd10_crash.bin` | 524288 | physical |
+| `mtd11_crashsyslog.bin` | 524288 | physical |
+| `mtd12_rootfs.bin` | 37486592 | physical |
+| `mtd13_rootfs1.bin` | 37486592 | physical |
+| `mtd14_overlay.bin` | 32243712 | physical |
+| `mtd15_rsvd0.bin` | 524288 | physical |
+| `mtd16_kernel.bin` | 4317184 | logical UBI volume (kernel) |
+| `mtd17_ubirootfs.bin` | 25522176 | logical UBI volume (root filesystem) |
+| `mtd18_data.bin` | 0 | logical UBI volume (data); empty export |
+| `ubi1_0_data.bin` | 25649152 | additional direct UBI data backup |
+
+The owner compared the first 19 file names and sizes with the `xiaomi_02` backup (§6), and they
+match. Their **contents are not assumed to be identical**.
+
+**Limited UBI1 evidence (owner):**
+- 0 bad physical eraseblocks;
+- maximum erase counter 30;
+- logical eraseblock size 126976 bytes;
+- data volume size 202 LEBs.
+
+This is not a complete NAND health assessment. No UBI0 values and no ECC or `dmesg` check were
+reported for `xiaomi_01`.
+
+**Limitations:**
+
+- The checksum checks establish **local file integrity only**, not that the stock firmware can
+  be recovered.
+- The backup is not a pristine pre-unlock factory image: it was taken after the SSH unlock.
+- Both copies are on the same MacBook storage device, so they are **not** independent
+  disaster-recovery copies. An independent copy is a site task in `../TODO.md` (roadmap step
+  7). The choice of off-device storage is tracked in the root `/TODO.md` ("Backups").
+- No stock firmware restore and no TFTP recovery have been tested. No vendor recovery image
+  has been prepared.
+- OpenWrt changes the original MTD layout. The original stock boot slot must not be assumed
+  recoverable.
+- The physical dumps include device-specific partitions such as ART. They are sensitive, stay
+  outside Git and are never copied to another device.
+- The per-file checksums are not recorded in the repository.
+
+### 27.4 OpenWrt installation — PASS (owner)
+
+Official release images; the file names and SHA-256 values are identical to §7:
+
+| Image | SHA-256 |
+|---|---|
+| `openwrt-25.12.6-qualcommax-ipq807x-xiaomi_ax3600-initramfs-factory.ubi` | `994f415609a058ee44ab4fa92712c0cdb4e754aabb0abb0a70a0d0d9652ec357` |
+| `openwrt-25.12.6-qualcommax-ipq807x-xiaomi_ax3600-squashfs-sysupgrade.bin` | `b4d26d71e913a12e9f35a362cc360d8de9e513563b8bbe1e7c8dc43796726729` |
+
+**Local copies (owner, outside Git):**
+- Both images and the `sha256sums` manifest were copied to `~/Downloads/xiaomi_01/openwrt/`,
+  and both image hashes were verified after copying.
+- The factory image was also copied to `~/Downloads/xiaomi_01/xmir-patcher/firmware/`, and its
+  SHA-256 was verified again.
+- The authenticity (signature) of the manifest was not reported as verified.
+
+1. XMiR-Patcher installation method 200: the factory image was written to the inactive
+   `rootfs_1` (stock `mtd13`).
+2. The initramfs boot was verified.
+3. The sysupgrade image was transferred to the device, and its SHA-256 was verified on the
+   device.
+4. `sysupgrade -T` returned exit code 0.
+5. Clean installation with `sysupgrade -n`, without preserving configuration.
+6. A successful reboot was verified.
+7. The SSH host key changed, as expected. The owner accepted the new OpenWrt host key and
+   recorded it in a local `known_hosts` file outside Git. The key and fingerprint are not
+   recorded here.
+
+### 27.5 Installed system (owner)
+
+| Item | Value |
+|---|---|
+| Firmware | OpenWrt 25.12.6, revision `r33311-981c978eff` |
+| Kernel | 6.12.112 |
+| Target / board | `qualcommax/ipq807x` / `xiaomi,ax3600` |
+| Package architecture / manager | `aarch64_cortex-a53` / apk-tools 3.0.5 |
+| Root filesystem | read-only SquashFS |
+| Overlay | writable UBIFS, 174 MiB, 169.3 MiB available; persistent filesystem verified |
+| OpenWrt flash layout | 13 physical MTD partitions |
+| Configuration | clean installation; no Layer 2 AP configuration yet; reachable at `192.168.1.1` (OpenWrt default LAN address) |
+| Root password | the initial root password was set, as confirmed by the owner; password authentication has **not** been independently verified |
+
+No OpenWrt configuration backup, package inventory or sanitized snapshot of `xiaomi_01`
+exists yet.
+
+### 27.6 Temporary isolated provisioning topology (owner, temporary)
+
+```text
+Production:
+ZTE MC889 -- hex ether1 (WAN)
+hex ether2 -- xiaomi_02 WAN   (interim, tagged 10, 20, 30, 40, 99)
+hex ether3 -- (disconnected; normally hap ether1)
+hex ether4 -- infra_node
+hex ether5 -- compute_node    (powered off)
+
+Isolated provisioning network (no production connectivity):
+hap ether2 -- xiaomi_01 LAN2
+xiaomi_01 WAN: disconnected
+hap Lab DHCP server (dhcp60-lab): temporarily disabled
+xiaomi_01 reachable at 192.168.1.1 from Zeon-Lab (hap)
+```
+
+**MacBook addressing on `Zeon-Lab` (owner):**
+
+1. Before `xiaomi_01` was connected:
+   - static `10.69.60.199/24`;
+   - `hap` reachable;
+   - no default route;
+   - `hex` and the Internet unreachable.
+
+   `10.69.60.199` lies inside the Lab DHCP pool (`.100`–`.199`), the same lesson as in §8.
+2. With stock `xiaomi_01` connected:
+   - DHCP `192.168.31.105/24`, router `192.168.31.1`;
+   - ping 5/5;
+   - no default route.
+3. After the initramfs installation: static `192.168.1.100/24`, accessing OpenWrt at
+   `192.168.1.1`.
+4. After the persistent installation and the initial root password setup, the MacBook was
+   returned to production Wi-Fi. Whether the static Wi-Fi addressing was removed is not
+   reported.
+
+- This topology is temporary and is **not** the desired state. It must not be changed
+  automatically.
+
+**Consequences, following from the reported topology** (not separately tested):
+
+- `hap` has no uplink. Its Management VLAN 99 and its `Zeon-Management` SSID do not reach
+  `hex` or any other infrastructure (`target-architecture.md` §9).
+- While this topology is in place, the `hap` Lab DHCP server (`dhcp60-lab`) is disabled. The
+  default DHCP/RA services of `xiaomi_01` may still be active on the isolated segment; their
+  state is not reported (§27.8). Clients on the isolated network may therefore still receive
+  a lease. No production connectivity (`hex`, Internet) is available through the isolated
+  topology.
+- The running `hap` configuration differs from the `hap-zeon-ready-7.24.7` baseline at least
+  in the disabled `dhcp60-lab`. No export of this temporary state has been reported.
+
+**Restoration preconditions** (not executed; the restoration is manual and owner-performed):
+
+1. **Physically disconnect** the `xiaomi_01` LAN2 cable from `hap` `ether2` before `hap` is
+   reconnected to `hex`. The current DHCP, RA and DNS service state of `xiaomi_01` has not
+   been reported. Until it is verified, treat `xiaomi_01` as a potential DHCP/RA source.
+2. Remove any temporary static addressing from the MacBook.
+3. Reconnect `hap` `ether1` ↔ `hex` `ether3`.
+4. Re-enable `dhcp60-lab`.
+5. Verify Lab and Management connectivity.
+
+This follows the lessons from the `xiaomi_02` restoration (§8).
+
+### 27.7 Recovery status — `xiaomi_01` not recovery-ready
+
+- No stock firmware restore, TFTP recovery or OpenWrt configuration restore has been tested.
+- OpenWrt Failsafe access has **not** been tested on `xiaomi_01`. Procedure F and AD-32 cover
+  `xiaomi_02` only.
+- The stock firmware and its home-router configuration are no longer installed. The
+  `recovery.md` Procedure G rollback to a stock `xiaomi_01` upstream therefore no longer
+  applies.
+
+### 27.8 Evidence gaps
+
+- None of the facts in §27.1–§27.6 were verified locally. Backup and image files were not
+  accessed in I0.
+- The per-file backup checksums are not recorded in the repository.
+- NAND health is covered only by the limited UBI1 values (§27.3). No UBI0, ECC or `dmesg`
+  evidence was reported for `xiaomi_01`.
+- The authenticity (signature) of the image manifest was not reported as verified.
+- The current `xiaomi_01` LAN DHCP/RA/DNS state and radio runtime state were not reported.
+  They are not inferred from clean-image defaults.
+- Whether the MacBook's temporary static Wi-Fi addressing was removed is not reported.
+- Password authentication with the root password was not independently verified.
+- No export of the temporary `hap` state was reported.

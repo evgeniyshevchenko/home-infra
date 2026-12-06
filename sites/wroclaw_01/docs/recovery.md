@@ -616,6 +616,19 @@ documented.
 | U-Boot/TFTP recovery | NOT TESTED |
 | Full stock firmware restoration | NOT TESTED |
 
+**`xiaomi_01` recovery status (2026-12-06, I16): not recovery-ready.**
+
+- OpenWrt 25.12.6 is installed, but there is no Layer 2 AP configuration and no OpenWrt
+  configuration backup yet.
+- The stock backups pass local file-integrity checks only (20/20 SHA-256 per directory,
+  owner-reported; two copies on the same disk). Stock restore and TFTP recovery: **NOT
+  TESTED**.
+- OpenWrt Failsafe access: **NOT TESTED** on `xiaomi_01`. Procedure F and AD-32 apply to
+  `xiaomi_02` only.
+
+Current access is only through the temporary isolated provisioning network
+(`xiaomi-openwrt-migration.md` §27.6).
+
 ## Procedure G — `hex` WAN troubleshooting and rollback (direct ZTE WAN, AD-33)
 
 Context: `wan-migration.md`. The configuration and its automation were tested on 2026-12-06
@@ -688,6 +701,12 @@ script; do not `/import` it. The individual steps were used on 2026-12-06; the c
 procedure as written has **not** been tested.
 
 **Rollback to the previous Xiaomi upstream while stock `xiaomi_01` is available — NOT TESTED:**
+
+> **No longer applicable (2026-12-06, I16).** `xiaomi_01` now runs OpenWrt, so its stock
+> firmware and home-router configuration are gone (`xiaomi-openwrt-migration.md` §27). This
+> rollback is impossible unless the stock firmware and configuration are first restored, which
+> has never been tested. The procedure is kept below as a historical record. A WAN rollback
+> would need a separately designed and approved procedure.
 
 Preconditions: `xiaomi_01` still on stock firmware with its previous WAN/LAN configuration;
 a fresh `hex` export and binary backup; Management Wi-Fi access to `hex` (independent of the

@@ -13,14 +13,17 @@ several acceptance and recovery tests are open (`TODO.md`).
 
 **In progress (Milestone 8, checkpoint 2026-12-06):** `xiaomi_02` runs OpenWrt 25.12.6 as a
 managed Layer 2 access point with the `Zeon-` SSIDs, connected directly to `hex` `ether2` as
-an interim topology (AD-16 target unchanged); `xiaomi_01` is still on stock firmware. See
+an interim topology (AD-16 target unchanged). Since 2026-12-06 `xiaomi_01` runs OpenWrt 25.12.6.
+It is not yet configured, sits on a temporary isolated provisioning network through `hap` (`hap`
+disconnected from `hex`, `hap` Lab DHCP server disabled) and is not recovery-ready (I16). See
 [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md). M8c (2026-12-06): backups
 verified, fresh `hap` snapshot, and OpenWrt Failsafe access to `xiaomi_02` via a temporary
 `hap` Recovery Gateway tested (AD-32, `docs/recovery.md` Procedure F); configuration and
 backup restores remain untested. WAN migration (2026-12-06, roadmap step 8 executed before
 step 7): direct ZTE WAN, upstream isolation automation (AD-33), post-reboot VLAN acceptance and
 the new `hex` baseline `hex-wan-ready-7.24.7`. M8 remains in
-progress. Next: M8d — `xiaomi_01` migration.
+progress. In progress: M8d — `xiaomi_01` migration (firmware installed; configuration,
+Failsafe access test and AD-16 cutover open).
 
 **Target:** the network architecture (VLANs, firewall policy, OpenWrt access points,
 autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemented**; see
@@ -34,7 +37,7 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 | [docs/architecture.md](docs/architecture.md) | Current architecture, findings, hardening records, decisions, open questions |
 | [docs/target-architecture.md](docs/target-architecture.md) | Approved target network architecture and migration roadmap (partly implemented) |
 | [docs/vlan-migration.md](docs/vlan-migration.md) | VLAN segmentation and network migration record (Milestone 7, 2026-12-05) |
-| [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) | `xiaomi_02` OpenWrt migration and Layer 2 AP configuration (Milestone 8, in progress) |
+| [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) | `xiaomi_02` OpenWrt migration and Layer 2 AP configuration; `xiaomi_01` firmware installation (§27) (Milestone 8, in progress) |
 | [docs/wan-migration.md](docs/wan-migration.md) | Direct ZTE → `hex` WAN migration and upstream isolation automation (2026-12-06, roadmap step 8 before step 7) |
 | [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
 | [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures (incl. `xiaomi_02` Failsafe, Procedure F; `hex` WAN troubleshooting and rollback, Procedure G) |

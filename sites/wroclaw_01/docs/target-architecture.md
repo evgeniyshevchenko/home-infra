@@ -174,8 +174,9 @@ Server role assignments are final (owner, 2026-12-04); hardware details: `../inv
 
 OpenWrt is required on both Xiaomi AX3600 devices. Status 2026-12-06: `xiaomi_02` runs
 OpenWrt 25.12.6 as a configured Layer 2 access point with all six virtual access points
-(owner-reported; `xiaomi-openwrt-migration.md` §15–§22); `xiaomi_01` still runs stock
-firmware. Roaming, cross-AP Guest isolation and the `xiaomi_01` configuration have **not**
+(owner-reported; `xiaomi-openwrt-migration.md` §15–§22). `xiaomi_01` runs OpenWrt 25.12.6
+but is not yet configured as an access point (owner-reported; installation only,
+`xiaomi-openwrt-migration.md` §27). Roaming, cross-AP Guest isolation and the `xiaomi_01` configuration have **not**
 been verified.
 
 Both Xiaomi devices broadcast the same SSIDs with identical VLAN mappings and compatible
