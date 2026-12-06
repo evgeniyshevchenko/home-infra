@@ -28,15 +28,17 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 - [x] Bootstrap network `192.168.88.0/24` removed on `hex` and `hap` after the VLAN migration
   (DHCP server, network, pool, `infra_node` reservation, addresses, routes, temporary rules;
   2026-12-05, I12).
-- [ ] Restore the Lab after the temporary isolation for the `xiaomi_02` migration (2026-12-05;
-  `docs/xiaomi-openwrt-migration.md` §8), in this order:
-  1. disconnect `xiaomi_02` from `hap` `ether2`, or verify that its DHCPv4, DHCPv6 and RA
-     services are disabled;
-  2. remove the temporary static addressing from the MacBook (`10.69.60.199/24`,
-     `192.168.1.100/24`) and restore DHCP (Wi-Fi DHCP restoration not yet confirmed);
-  3. re-enable `dhcp60-lab` on `hap`;
-  4. reconnect `hap` `ether1` to `hex` `ether3`;
-  5. verify normal Lab and Management connectivity.
+- [x] Restore the Lab after the temporary isolation for the `xiaomi_02` migration (2026-12-05;
+  `docs/xiaomi-openwrt-migration.md` §8). Done 2026-12-06 (owner), not in the exact planned
+  order; actual sequence:
+  1. `xiaomi_02` DHCPv4/DHCPv6, DNS and RA services disabled;
+  2. temporary `xiaomi_02` `lan2` ↔ `hap` `ether2` connection removed;
+  3. `xiaomi_02` WAN connected to `hex` `ether2`;
+  4. MacBook DHCP restored (temporary static addresses removed); Management connectivity
+     validated;
+  5. `hap` `ether1` connected to `hex` `ether3`;
+  6. `dhcp60-lab` re-enabled on `hap`;
+  7. Lab and Management connectivity validated (MacBook Lab lease `10.69.60.196`).
 
 ## Read-only verification (owner, no changes)
 
@@ -122,10 +124,13 @@ Approval covers the design only; every item under "Unresolved implementation det
   trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul) and their Management
   Wi-Fi (AD-18, AD-23): visible SSID on 5 GHz, WPA2-AES baseline, WPA3 evaluation, WPS off, client
   admission, management services restricted to authorized paths, password as in U3.
-  Progress 2026-12-05: OpenWrt 25.12.6 installed on `xiaomi_02` (default configuration);
-  radio allocation agreed (AD-25); configuration and validation open.
+  Progress 2026-12-06: `xiaomi_02` configured (six VAPs, channels 1 / 36 / 11, visible
+  `Zeon-Management`, WPA2 CCMP, WPS off, SSH-only management; AD-25, AD-27 to AD-29). Open:
+  `xiaomi_01`, inter-AP trunk, 802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage.
 - [ ] U8 — Guest client isolation across radios and both access points (Guest on `radio1`
-  and `radio2`, AD-25).
+  and `radio2`, AD-25). Progress 2026-12-06: per-AP `isolate` and `bridge_isolate` on
+  `xiaomi_02` with a limited cross-radio test (AD-30). Open: cross-AP isolation after the
+  `xiaomi_01` migration.
 - [ ] U9 — DNS fail-open mechanism on RouterOS (research and validation).
 - [ ] U10 — `hex` WAN addressing behind the ZTE MC889 in bridge mode.
 - [ ] U11 — DHCP reservation lists (final primary IPs of `infra_node` and `compute_node`
@@ -191,33 +196,53 @@ change with owner approval, backup, acceptance criteria and rollback.
 - [ ] Step 4 — Validate VLAN isolation, management access and recovery procedures. Partly
   done 2026-12-05: Lab (connected, negative and autonomous tests) and Management validated
   (`docs/vlan-migration.md` §12, §13); remaining items below and under U1/U5.
-- [ ] Step 5 — OpenWrt on `xiaomi_02` (keep `xiaomi_01` as production router). In progress
+- [x] Step 5 — OpenWrt on `xiaomi_02` (keep `xiaomi_01` as production router). Done
   2026-12-05 (I13, `docs/xiaomi-openwrt-migration.md`): stock SSH unlock, stock backup,
-  OpenWrt 25.12.6 installed with default configuration (owner-reported).
+  OpenWrt 25.12.6 installed (owner-reported).
 - [ ] Step 6 — Multi-SSID (incl. the Management SSID), VLAN trunking, gigabit connectivity
   and wireless validation on `xiaomi_02`. Interim topology: `xiaomi_02` WAN → `hex` `ether2`
-  (target AD-16 unchanged). Sub-tasks:
-  - [ ] Block 25: install the infrastructure Ed25519 public key `home_infra_wroclaw_01`.
-  - [ ] Block 26: disable SSH password authentication after verifying key-based access.
-  - [ ] VLAN-aware bridge and tagged WAN trunk (10, 20, 30, 40, 99; no untagged traffic).
-  - [ ] Static management IP `10.69.99.4/24`.
-  - [ ] Restrict management services to the authorized management network.
-  - [ ] Disable unnecessary DHCP, DNS, RA and routing services on `xiaomi_02`.
-  - [ ] Configure all three radios and six SSID instances for five logical SSIDs (AD-25).
-  - [ ] Guest client isolation (U8).
-  - [ ] Lab restoration and `hap` reconnection (see "Temporary conditions").
-  - [ ] Connect `xiaomi_02` to `hex` `ether2`.
-  - [ ] Verify VLAN connectivity and firewall isolation.
-  - [ ] Verify wireless security and roaming.
+  (target AD-16 unchanged). Largely done 2026-12-06 (I14, `docs/xiaomi-openwrt-migration.md`
+  §15–§25; owner-reported). Sub-tasks:
+  - [x] Block 25: install the infrastructure Ed25519 public key `home_infra_wroclaw_01`.
+  - [x] Block 26: disable SSH password authentication after verifying key-based access.
+  - [x] VLAN-aware bridge and tagged WAN trunk (10, 20, 30, 40, 99; no untagged traffic).
+  - [x] Static management IP `10.69.99.4/24`.
+  - [x] Restrict management services to the authorized management network (AD-29).
+  - [x] Disable unnecessary DHCP, DNS, RA and routing services on `xiaomi_02` (AD-28).
+  - [x] Configure all three radios and six SSID instances for five logical SSIDs (AD-25,
+    AD-27).
+  - [x] Guest client isolation on `xiaomi_02` (AD-30; cross-AP under U8).
+  - [x] Lab restoration and `hap` reconnection (see "Temporary conditions").
+  - [x] Connect `xiaomi_02` to `hex` `ether2` (1000 Mbps full duplex).
+  - [x] Verify configuration persistence after reboot (tested configuration, two reboots).
+  - [x] Verify the `Europe/Warsaw` timezone (correct time after reboot).
+  - [x] Configuration backups with verified checksums (AD-31; restore not tested).
+  - [ ] Verify VLAN connectivity and firewall isolation. Done 2026-12-06: per-network client
+    tests for all six SSIDs (`docs/xiaomi-openwrt-migration.md` §21). Open: complete
+    inter-VLAN firewall validation matrix.
+  - [ ] Dedicated negative test of untagged frame ingress on the `xiaomi_02` trunk.
+  - [ ] Physical cable attachment test on the disabled LAN ports, if required by the
+    acceptance criteria.
+  - [ ] Verify wireless security and Management Wi-Fi roaming (no roaming, fast roaming or
+    802.11r implemented or validated).
   - [ ] Validate `radio0` (IoT, 2.4 GHz, HT20) coverage, stability and coexistence with
     `radio2`.
-  - [ ] Verify configuration persistence after reboot.
+  - [ ] Investigate the `phy0` regulatory domain display (US shown, PL applied by the driver).
+  - [ ] Investigate Wi-Fi latency spikes; RF optimization.
+  - [ ] More exhaustive same-BSS and cross-radio Guest client tests, if required.
+  - [ ] Confirm the root password rotation on `xiaomi_02`.
   - [ ] Sanitized OpenWrt configuration snapshots (no sanitizer support for OpenWrt yet).
-  - [ ] Recovery documentation and backup validation: OpenWrt configuration backup, vendor
-    recovery image, TFTP recovery test, stock backup restore assessment (`xiaomi_02` is not
+  - [ ] Recovery procedure and restore validation: configuration restore incl. service states
+    and packages (`ip-bridge`), a documented and tested recovery path for a lost Management
+    VLAN or trunk, restore verification of the configuration archives (incl. the
+    intermediate `xiaomi02-hardening.tar.gz`), vendor recovery
+    image, TFTP recovery test, stock backup restore assessment (`xiaomi_02` is not
     recovery-ready).
-  - [ ] Verify the root password change and the `Europe/Warsaw` timezone.
-- [ ] Step 7 — OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`.
+- [ ] Fresh `hap` export and binary backup after the SSID rename and Management password change
+  (2026-12-06); sanitize and check the snapshot (`hap-vlan-ready-7.24.7` is stale for SSIDs).
+- [ ] Step 7 — OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`, then move to
+  the AD-16 target topology (`xiaomi_01` on `hex` `ether2`, `xiaomi_02` via the inter-floor
+  trunk).
 - [ ] Step 8 — Migrate the ZTE MC889 WAN connectivity directly to `hex`.
 - [ ] Step 9 — Validate internet, GlobalProtect, roaming, coverage, firewall and performance.
 - [ ] Step 10 — Infrastructure Node services and AdGuard Home with automatic DNS fail-open.

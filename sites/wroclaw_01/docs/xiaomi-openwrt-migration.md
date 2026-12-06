@@ -1,9 +1,11 @@
-# wroclaw_01 — `xiaomi_02` OpenWrt migration (Milestone 8 checkpoint, 2026-12-05)
+# wroclaw_01 — `xiaomi_02` OpenWrt migration (Milestone 8 checkpoints, 2026-12-05 and 2026-12-06)
 
-Intermediate record of the OpenWrt migration of `xiaomi_02` (Xiaomi AX3600). This is an
-**implementation checkpoint, not milestone completion**. Change record: `architecture.md`
-§3.6 I13; decisions: §4 (AD-25, AD-26); recovery status: `recovery.md`; open work:
-`../TODO.md` (roadmap steps 5 and 6).
+Intermediate record of the OpenWrt migration of `xiaomi_02` (Xiaomi AX3600). It covers
+checkpoint 1 (2026-12-05: unlock, stock backup, OpenWrt installation; §2–§14) and checkpoint 2
+(2026-12-06: Layer 2 AP configuration, hardening and validation; §15–§25). Neither is
+**milestone completion**: Milestone 8 remains in progress. Change records: `architecture.md`
+§3.6 I13 and I14; decisions: §4 (AD-25 to AD-31); recovery status: `recovery.md`; open work:
+`../TODO.md` (roadmap steps 6 and 7).
 
 Evidence labels used in this document:
 
@@ -11,23 +13,33 @@ Evidence labels used in this document:
   raw output not supplied);
 - **local** — verified by Claude on the admin MacBook with read-only checksum and size
   checks of local files (file contents never inspected);
-- **agreed** — agreed design, not configured on any device;
+- **agreed** — agreed design, not configured on any device (checkpoint 1; deployed state is
+  recorded in checkpoint 2);
 - **temporary** — temporary migration state, to be reverted;
 - **pending** — not yet done.
 
-No OpenWrt configuration snapshot exists yet. Raw firmware dumps, images, tool working
-directories and device output stay outside Git (`/docs/conventions.md`).
+No sanitized OpenWrt configuration snapshot exists yet. Raw firmware dumps, images,
+configuration archives, tool working directories and device output stay outside Git
+(`/docs/conventions.md`, AD-31). Wireless credentials are never recorded; full
+`uci show wireless` output is never collected because it exposes the PSKs.
 
 ## 1. Summary
 
-**Status: in progress.** OpenWrt is installed permanently on `xiaomi_02` with its default
-configuration (owner); roadmap step 5 is in progress, step 6 (VLAN trunk, Management IP,
-wireless, validation) has not started. `xiaomi_01` still runs stock firmware and serves the
-existing home network. `xiaomi_02` is disconnected from the home network and temporarily
-connected to the Lab on `hap`, which is itself temporarily isolated from `hex` (§8).
+**Status (2026-12-06): Milestone 8 in progress.** `xiaomi_02` runs OpenWrt 25.12.6 as a
+managed, VLAN-aware Layer 2 access point (owner): tagged-only trunk (10, 20, 30, 40, 99) on its
+WAN port, Management `10.69.99.4/24`, six virtual APs on three radios with the `Zeon-` SSIDs,
+SSH-only management bound to the Management interface, a local reject-by-default firewall,
+Guest AP and bridge isolation, persistence verified after reboot, and locally stored
+configuration backups (§15–§23). It is connected directly to `hex` `ether2` (1000 Mbps full
+duplex) as an **interim** topology; the AD-16 target is unchanged (§10). The temporary Lab
+isolation on `hap` has been reverted (§8, §24).
 
-`xiaomi_02` is **not recovery-ready** (§12), and its current configuration is a temporary
-default state that must not be mistaken for the target (§9).
+Roadmap step 5 is done; step 6 is largely done for `xiaomi_02` but open (§25). `xiaomi_01`
+still runs stock firmware and serves the existing home network. `xiaomi_02` is **not
+recovery-ready**: no configuration restore has been tested (§12, §23).
+
+The checkpoint is operationally successful for `xiaomi_02`; it is not equivalent to
+completion of all Milestone 8 acceptance criteria.
 
 ## 2. Device
 
@@ -187,7 +199,7 @@ This temporary Lab topology does not replace the documented production topology;
 verified `hap` configuration remains the one in `hap-vlan-ready-7.24.7.rsc`
 (`architecture.md` §3.10). No export of the temporary `hap` state was taken.
 
-### Safe restoration order for `hap` (pending, not yet performed)
+### Safe restoration order for `hap` (planned 2026-12-05)
 
 1. Disconnect `xiaomi_02` from `hap`, **or** verify that its DHCPv4, DHCPv6 and router
    advertisement services are disabled (otherwise it acts as a rogue DHCP server and router
@@ -199,6 +211,26 @@ verified `hap` configuration remains the one in `hap-vlan-ready-7.24.7.rsc`
 4. Reconnect `hap` `ether1` to `hex` `ether3`.
 5. Verify normal Lab and Management connectivity (Lab lease from `hap`, Lab Internet egress,
    Management access to `hex` and `hap`, `infra_node` SSH path).
+
+### Actual restoration sequence (executed 2026-12-06, owner)
+
+The restoration was not executed in the exact order of the five-step plan above. Actual
+sequence:
+
+1. `xiaomi_02` DHCPv4/DHCPv6 (`dnsmasq`, `odhcpd`), DNS and RA services disabled.
+2. Temporary `xiaomi_02` `lan2` ↔ `hap` `ether2` connection removed.
+3. `xiaomi_02` WAN connected to `hex` `ether2`.
+4. MacBook DHCP restored; Management connectivity validated.
+5. `hap` `ether1` connected to `hex` `ether3`.
+6. `dhcp60-lab` re-enabled on `hap`.
+7. Lab and Management connectivity validated.
+
+The safety intent of the plan was preserved: `xiaomi_02` could no longer act as a DHCP server
+or router in Lab VLAN 60 before `dhcp60-lab` was re-enabled (steps 1–2), and the MacBook's
+static addressing was removed (step 4). Unlike the plan, `hap` was reconnected to `hex`
+before `dhcp60-lab` was re-enabled. A MacBook on `Zeon-Lab` later received `10.69.60.196` and
+reached the gateway and the Internet (§21). The `infra_node` SSH path was not separately
+re-tested in this checkpoint.
 
 ## 9. OpenWrt installation — PASS (owner)
 
@@ -219,7 +251,7 @@ Permanent installation:
 The original bootloader was retained. The installed OpenWrt uses an MTD layout different from
 the Xiaomi stock firmware.
 
-### Current OpenWrt configuration (owner, temporary defaults)
+### OpenWrt configuration at checkpoint 1 (owner, 2026-12-05; temporary defaults, superseded by §15–§20)
 
 | Item | State |
 |---|---|
@@ -233,27 +265,37 @@ the Xiaomi stock firmware.
 | Root password | setup instructed during initial hardening; **not independently verified** |
 | SSH keys | not installed yet (Block 25 pending) |
 
-**`xiaomi_02` DHCP has NOT been disabled.** Only the `hap` Lab DHCP was disabled during the
-physical isolation (§8).
+At checkpoint 1, **`xiaomi_02` DHCP had NOT been disabled**; only the `hap` Lab DHCP was
+disabled during the physical isolation (§8). Since checkpoint 2 the services are disabled
+(§20).
 
-## 10. Topology: temporary vs. production
+## 10. Topology: temporary, current and target
 
-| Aspect | Temporary (now, 2026-12-05) | Interim production (`xiaomi_02` validation) | Target (AD-16, unchanged) |
+| Aspect | Temporary (checkpoint 1, 2026-12-05) | Current, interim (checkpoint 2, 2026-12-06) | Target (AD-16, unchanged) |
 |---|---|---|---|
-| `xiaomi_02` uplink | `lan2` → `hap` `ether2` (Lab access, 100 Mbps) | `xiaomi_02` WAN → `hex` `ether2` | `xiaomi_02` via `xiaomi_01` (inter-floor gigabit trunk); `xiaomi_01` on `hex` `ether2` |
-| Tagging | untagged | tagged 10, 20, 30, 40, 99; no untagged traffic | tagged 10, 20, 30, 40, 99 |
-| `xiaomi_02` address | `192.168.1.1/24` (OpenWrt default) | Management `10.69.99.4/24` | Management `10.69.99.4/24` |
+| `xiaomi_02` uplink | `lan2` → `hap` `ether2` (Lab access, 100 Mbps) | `xiaomi_02` WAN → `hex` `ether2`, 1000 Mbps full duplex | `xiaomi_02` via `xiaomi_01` (inter-floor gigabit trunk); `xiaomi_01` on `hex` `ether2` |
+| Tagging | untagged | tagged 10, 20, 30, 40, 99; no PVID, no untagged membership | tagged 10, 20, 30, 40, 99 |
+| `xiaomi_02` address | `192.168.1.1/24` (OpenWrt default) | Management `10.69.99.4/24` on `br-trunk.99` | Management `10.69.99.4/24` |
 | `hap` uplink | disconnected from `hex` | `hex` `ether3` ↔ `hap` `ether1` | unchanged |
 | Lab DHCP (`dhcp60-lab`) | disabled | enabled | enabled (AD-12) |
-| `xiaomi_01` | stock, home router | stock, home router | OpenWrt Layer 2 AP (roadmap step 7) |
+| `xiaomi_01` | stock, home router | stock, home router (`10.69.99.3` planned) | OpenWrt Layer 2 AP (roadmap step 7) |
+
+Current physical topology (owner, 2026-12-06):
+
+```text
+ZTE MC889 -- xiaomi_01 (stock firmware, production router) -- hex ether1 (WAN)
+hex ether2 -- xiaomi_02 WAN   (interim, tagged 10, 20, 30, 40, 99)
+hex ether3 -- hap ether1      (tagged 60, 99)
+hex ether4 -- infra_node      (access VLAN 50)
+```
 
 The direct `xiaomi_02` → `hex` `ether2` connection is **exclusively an interim migration
 topology** while `xiaomi_01` remains the stock production router. The AD-16 target topology is
 unchanged. The existing addressing and DHCP ownership model is preserved: `hex` DHCP for VLANs
 10, 20, 30, 40, 50, 70 and 99, `hap` DHCP for Lab VLAN 60 only; the Xiaomi access points
-provide no DHCP, DNS, RA or routing.
+provide no DHCP, DNS, RA or routing (AD-28).
 
-## 11. Agreed wireless architecture (agreed, not deployed)
+## 11. Agreed wireless architecture (checkpoint 1; deployed on `xiaomi_02`, §17)
 
 The Xiaomi AX3600 devices operate as VLAN-aware Layer 2 access points (AD-10), using all three
 radio modules (AD-25):
@@ -276,54 +318,388 @@ radio modules (AD-25):
 
 Six SSID instances represent five logical SSIDs, consistent with `target-architecture.md` §7
 (IoT 2.4 GHz only; Guest 2.4 and 5 GHz; Work, Home and Management 5 GHz; Management visible,
-AD-23).
+AD-23). Operational SSID names use the `Zeon-` prefix (AD-27, §17).
 
 - **IoT security:** WPA2-PSK AES/CCMP; no WPA3; no 802.11r; 20 MHz channel width.
 - **`radio0` band:** the collected PHY capabilities show that `radio0` supports 2.4 GHz and
   5 GHz; it is used as the dedicated IoT radio on 2.4 GHz, HT20 (agreed). Its practical
   coverage, stability and coexistence with `radio2` are **pending validation**.
-- **Pending:** final channel allocation, regulatory configuration, transmit power, roaming
-  (802.11k/v/r, U7) and cross-AP Guest isolation (U8).
+- **Status 2026-12-06:** channels, regulatory country and transmit power are configured on
+  `xiaomi_02` (§17). Roaming (802.11k/v/r, U7) and cross-AP Guest isolation (U8) remain
+  pending.
 
 ## 12. Recovery status — not recovery-ready
 
 - The stock backup (§6) is local only, not pristine, and has never been restored.
 - TFTP recovery is untested; no vendor recovery image has been prepared.
 - The stock boot slot is not assumed recoverable after the sysupgrade.
-- No OpenWrt configuration backup or sanitized snapshot exists yet.
-- Recovery documentation and backup validation are pending (`recovery.md`).
+- OpenWrt configuration backups exist locally since 2026-12-06 (§23); **no restore has been
+  tested**. No sanitized configuration snapshot exists.
+- Since checkpoint 2 the only administrative path is SSH from the Management VLAN (§19); the
+  temporary recovery LAN has been removed and LAN1–LAN3 are administratively down (§16). No
+  documented or tested recovery path exists for a lost `xiaomi_02` Management VLAN or trunk
+  configuration.
+- Recovery documentation and restore validation are pending (`recovery.md`).
 
-## 13. Pending work
+## 13. Pending work (checkpoint 1 list, status 2026-12-06)
 
 1. Block 25: install the existing infrastructure Ed25519 public key `home_infra_wroclaw_01`.
-2. Block 26: disable SSH password authentication after verifying key-based access.
-3. Configure the VLAN-aware bridge and the tagged WAN trunk (10, 20, 30, 40, 99).
-4. Configure the static management IP `10.69.99.4/24`.
-5. Restrict management services to the authorized management network.
-6. Disable unnecessary DHCP, DNS, RA and routing services on `xiaomi_02`.
-7. Configure all three radios and six SSID instances representing five logical SSIDs.
-8. Implement Guest client isolation.
-9. Restore the temporary `hap` changes and Lab DHCP (§8 order).
-10. Reconnect `hap` to `hex`.
-11. Connect `xiaomi_02` to `hex` `ether2` (interim topology).
-12. Verify VLAN connectivity and firewall isolation.
-13. Verify wireless security and roaming.
-14. Verify configuration persistence after reboot.
-15. Create sanitized configuration snapshots.
-16. Complete recovery documentation and backup validation.
+   — **done** (§19).
+2. Block 26: disable SSH password authentication after verifying key-based access. —
+   **done** (§19).
+3. Configure the VLAN-aware bridge and the tagged WAN trunk (10, 20, 30, 40, 99). — **done**
+   (§16).
+4. Configure the static management IP `10.69.99.4/24`. — **done** (§15).
+5. Restrict management services to the authorized management network. — **done** (§19).
+6. Disable unnecessary DHCP, DNS, RA and routing services on `xiaomi_02`. — **done** (§20).
+7. Configure all three radios and six SSID instances representing five logical SSIDs. —
+   **done** (§17).
+8. Implement Guest client isolation. — **done on `xiaomi_02`**, validation limited (§18);
+   cross-AP open (U8).
+9. Restore the temporary `hap` changes and Lab DHCP (§8 order). — **done** (§8).
+10. Reconnect `hap` to `hex`. — **done** (§8).
+11. Connect `xiaomi_02` to `hex` `ether2` (interim topology). — **done** (§10).
+12. Verify VLAN connectivity and firewall isolation. — **partly done** (§21; not a complete
+    matrix).
+13. Verify wireless security and roaming. — security configured (§17); roaming **open**.
+14. Verify configuration persistence after reboot. — **done** for the tested configuration
+    (§22).
+15. Create sanitized configuration snapshots. — **open**.
+16. Complete recovery documentation and backup validation. — backups verified (§23); restore
+    and recovery procedure **open**.
 
-## 14. Open risks and missing evidence
+## 14. Open risks and missing evidence (checkpoint 1, status 2026-12-06)
 
-- **Rogue DHCP/RA:** the active OpenWrt LAN DHCPv4, DHCPv6 and RA on `lan2` would serve Lab
-  VLAN 60 if `hap` is reconnected or `dhcp60-lab` re-enabled while `xiaomi_02` is still
-  attached (§8 step 1).
-- **Address conflict:** the MacBook static `10.69.60.199` lies inside the Lab DHCP pool.
-- **SSH exposure:** password and root-password authentication are enabled; the root password
-  change is not independently verified; no SSH key installed yet.
-- **`hap` drift:** the running `hap` state temporarily differs from the verified
-  `hap-vlan-ready-7.24.7` baseline; whether the disabled `dhcp60-lab` persists across a reboot
-  is not verified.
-- **MacBook:** restoration of Internet connectivity (Wi-Fi back to DHCP) not reported.
-- **Not verified:** timezone; gigabit link (only 100 Mbps via `hap` so far); six-VAP
-  operation, roaming and Guest isolation; persistence after reboot.
-- **Not available in the checkpoint:** raw device and tool output; the vendor recovery image.
+- **Rogue DHCP/RA:** resolved — the `xiaomi_02` DHCP, DNS and RA services were disabled and
+  the `lan2` ↔ `hap` connection removed before `dhcp60-lab` was re-enabled (§8, §20).
+- **Address conflict:** resolved — the MacBook uses DHCP again (Lab lease `10.69.60.196`).
+- **SSH exposure:** password and root-password authentication are disabled and key access is
+  verified (§19). The root password change is still **not independently confirmed**.
+- **`hap` drift:** the temporary isolation is reverted, but the running `hap` configuration now
+  differs from `hap-vlan-ready-7.24.7` in its SSIDs and Management password (§24); no new
+  export has been taken.
+- **Timezone and gigabit link:** resolved — `Europe/Warsaw` with correct time after reboot
+  (§15); WAN link 1000 Mbps full duplex (link negotiation only, no throughput measured).
+- **Open:** see §25.
+
+## 15. Final configuration (checkpoint 2, owner, 2026-12-06)
+
+Platform and packages (installation evidence in §2–§9 unchanged):
+
+- OpenWrt 25.12.6, r33311-981c978eff, kernel 6.12.112, `qualcommax/ipq807x`,
+  `xiaomi,ax3600`, package manager `apk`.
+- Additionally installed: `ip-bridge` 6.18.0-r2. Package indexes downloaded with
+  `apk update`; **no general package upgrade** was performed.
+- Relevant versions: `netifd` 2026.02.26~cbb83a18-r2, `wifi-scripts` 1.0-r1,
+  `hostapd-common` 2025.08.26~ca266cc2-r6, `wpad-basic-mbedtls` 2025.08.26~ca266cc2-r6.
+- APK cache warnings after reboot were observed; they do not indicate missing installed
+  packages.
+
+Management addressing:
+
+| Device | Management IP |
+|---|---|
+| `hex` | `10.69.99.1` |
+| `hap` | `10.69.99.2` |
+| `xiaomi_01` | `10.69.99.3` (planned) |
+| `xiaomi_02` | `10.69.99.4` (active) |
+
+`xiaomi_02`: hostname `xiaomi02`; `10.69.99.4/24` on logical interface `management`
+(L3 device `br-trunk.99`); default gateway and DNS `10.69.99.1`; timezone `Europe/Warsaw`;
+NTP client enabled, NTP server disabled; correct local time confirmed after reboot.
+
+Operational role (AD-28): managed Layer 2 access point. `xiaomi_02` performs **no** IP
+routing, NAT, DHCP service, DNS service or IPv6 router advertisements. `hex` provides routing,
+firewall enforcement, DNS and DHCP for the production VLANs; Lab DHCP stays exclusively on
+`hap`.
+
+## 16. VLAN trunk and physical port policy (owner)
+
+Bridge `br-trunk`: type bridge, VLAN filtering enabled, `bridge_empty` enabled, physical
+member `wan`.
+
+| VLAN | Purpose | `wan` membership | Logical interface | Device | Protocol |
+|---:|---|---|---|---|---|
+| 10 | Work | tagged | `work` | `br-trunk.10` | none |
+| 20 | Home | tagged | `home` | `br-trunk.20` | none |
+| 30 | IoT | tagged | `iot` | `br-trunk.30` | none |
+| 40 | Guest | tagged | `guest` | `br-trunk.40` | none |
+| 99 | Management | tagged | `management` | `br-trunk.99` | static |
+
+- The default `wan` and `wan6` DHCP client interfaces were removed.
+- VLANs 50, 60 and 70 are not configured on the `xiaomi_02` trunk.
+- Runtime `bridge vlan show`: `wan` carries exactly VLANs 10, 20, 30, 40 and 99, has no PVID
+  and no untagged membership; VLAN 1 is absent; every Wi-Fi interface has its intended access
+  VLAN and PVID; the configuration persists after reboot.
+- **Not performed:** an active negative test injecting untagged frames into the trunk.
+
+Temporary recovery network removed after Management connectivity was validated: `network.lan`,
+the `br-lan` device, the LAN firewall zone and `dhcp.lan`. `192.168.1.1/24` and its route are
+absent. The removal ran under a 180-second automatic rollback safeguard; a new Management SSH
+session was established and the rollback disarmed.
+
+| Port | Role |
+|---|---|
+| WAN | tagged VLAN trunk |
+| LAN1 | unused, administratively down, outside any bridge |
+| LAN2 | unused, administratively down, outside any bridge |
+| LAN3 | unused, administratively down, outside any bridge |
+
+Verified after reboot with `ip link show` and `bridge vlan show`. **Not performed:** a
+physical cable attachment test on the disabled LAN ports. Only **unused** LAN ports are disabled (AD-28); the
+tagged inter-AP LAN trunk required on `xiaomi_01` by the AD-16 target is not affected.
+
+## 17. Wireless (owner)
+
+All default OpenWrt wireless interfaces were removed.
+
+| Radio | Band | Configured channel | Width | Country | Role |
+|---|---|---|---|---|---|
+| `radio0` | 2.4 GHz | 1 | HT20 | PL | IoT (dedicated 1x1) |
+| `radio1` | 5 GHz | 36 | HE80 | PL | Work, Home, Guest, Management (main 4x4 Wi-Fi 6) |
+| `radio2` | 2.4 GHz | 11 | HE20 | PL | Guest (additional 2x2 Wi-Fi 6) |
+
+| UCI section | Runtime interface | SSID | VLAN |
+|---|---|---|---|
+| `ap_iot` | `phy0-ap0` | `Zeon-IoT` | 30 |
+| `ap_work` | `phy1-ap0` | `Zeon-Work` | 10 |
+| `ap_home` | `phy1-ap1` | `Zeon-Home` | 20 |
+| `ap_guest5` | `phy1-ap2` | `Zeon-Guest` | 40 |
+| `ap_management` | `phy1-ap3` | `Zeon-Management` | 99 |
+| `ap_guest24` | `phy2-ap0` | `Zeon-Guest` | 40 |
+
+All six AP interfaces were observed in the correct VLANs. Runtime interface names are
+**observed** names; they are not assumed to stay stable across future firmware releases. All
+SSIDs are visible (AD-23, AD-27).
+
+**Security:** all six APs use WPA2-PSK with AES/CCMP (UCI `encryption` `psk2+ccmp`); WPS push
+button disabled. Credential policy (values never recorded anywhere in the repository):
+
+| SSID | Credential |
+|---|---|
+| `Zeon-Work` | independent 16-character password |
+| `Zeon-Home` | independent 16-character password |
+| `Zeon-IoT` | independent 8-character password |
+| `Zeon-Guest` | independent 8-character password, shared by both Guest radios |
+| `Zeon-Management` | independent, randomly generated 32-character password (AD-18, AD-23); shared with `hap` |
+
+**Regulatory observation (known, not resolved):** all three UCI radios are set to country PL.
+After reboot the global regulatory domain is PL / DFS-ETSI and `phy1` and `phy2` report PL,
+but `iw reg get` displays US for `phy0`. Kernel log lines show that the ath driver first
+loads US (EEPROM regdomain `0x0`) and then applies PL dynamically (regdomain `0x8268`,
+"dynamically updated by user"). Effective `phy0` 2.4 GHz restrictions: channels 1–13
+available, channel 14 disabled, maximum displayed power 20 dBm; IoT operates on channel 1,
+20 MHz, 20 dBm. The PL configuration is retained; EEPROM, ART, calibration data and radio
+firmware are not modified. This is a documented display discrepancy, **not** a resolved driver
+issue and **not** independently certified regulatory compliance.
+
+**Primary-channel observation:** `radio1` is configured for channel 36; after reboot the
+observed primary channel is 40 (80 MHz, center 5210 MHz, 23 dBm). hostapd logged "Switch own
+primary and secondary channel to get secondary channel with no Beacons from other BSSes". The
+occupied 80 MHz block is unchanged; the behavior is consistent with hostapd reacting to
+neighboring BSSes. No corrective change was made. `radio2` operates on channel 11, 20 MHz,
+20 dBm.
+
+## 18. Guest client isolation (owner, AD-30)
+
+Both Guest UCI sections set `isolate=1` (client isolation within each BSS) and
+`bridge_isolate=1` (Linux bridge port isolation between the Guest radio interfaces).
+
+| Interface | `isolated` | `hairpin` |
+|---|---|---|
+| `phy1-ap2` (Guest 5 GHz) | on | off |
+| `phy2-ap0` (Guest 2.4 GHz) | on | off |
+| `wan` | off | off |
+
+**Initial issue:** after the first UCI change and `wifi reload`, both Guest bridge ports
+reported `isolated=0`. Diagnostics: `bridge_isolate` is in the installed wireless schema; the
+UCI value is preserved; `ubus` `network.wireless status` shows `bridge_isolate: true`; the
+installed netifd `wireless-device.uc` maps it to device isolation; the kernel supports bridge
+port isolation. A manual runtime diagnostic (writing `1` to
+`/sys/class/net/<interface>/brport/isolated` for both ports) applied successfully. After a
+full reboot both ports reported `isolated=1` without intervention, and two later
+`wifi reload` operations preserved it. The failure is no longer reproducible in the performed
+tests; the **root cause remains undetermined**. No hotplug script, netifd patch or startup
+workaround was installed.
+
+**Practical test:**
+
+1. A first same-SSID client test gave 100% ping loss and incomplete ARP; the band of each
+   client was not verified at that time.
+2. The Guest 2.4 GHz SSID was temporarily renamed `Zeon-Guest-Test-24` to force radio
+   selection; a phone was observed on Guest 5 GHz; the MacBook joined the 2.4 GHz test SSID
+   and received `10.69.40.102`; gateway and Internet worked.
+3. Ping from the MacBook to the phone's previously observed address `10.69.40.101`: 100% loss,
+   ARP incomplete.
+4. The original SSID `Zeon-Guest` was restored; both bridge isolation flags remained 1.
+
+The cross-radio result is consistent with the intended isolation. Limits: the phone's
+current IP address and awake state were not independently recorded at the moment of the final
+test; this is **not** an exhaustive client isolation validation. Cross-physical-AP Guest
+isolation remains unresolved (U8) and must be validated after the `xiaomi_01` migration.
+
+## 19. Management plane (owner, AD-29)
+
+**SSH (Dropbear):**
+
+- Administrative user `root`; the existing project SSH public key is installed in
+  `/etc/dropbear/authorized_keys` (duplicates removed, file mode 600). No key material or
+  fingerprints are recorded here.
+- `PasswordAuth` off, `RootPasswordAuth` off; TCP port 22; key-based authentication
+  validated multiple times.
+- `DirectInterface` `management`: the runtime arguments show `-l br-trunk.99 -p 22 -s -g`,
+  and the system log confirms the interface binding. `netstat` may still show `0.0.0.0:22` and
+  `:::22`, because the binding is device-based rather than address-based.
+- The binding change ran under a 180-second rollback safeguard; a new SSH session was
+  established and the rollback disarmed. After a full reboot Dropbear started automatically
+  and bound to Management.
+- The root password change is **not independently confirmed**; no rotation is claimed.
+
+**HTTP/HTTPS:** `uhttpd` stopped and disabled; LuCI packages remain installed for possible
+future use. After reboot: no listener on TCP 80 or 443; TCP 22 is the only listening TCP
+service. From Management: TCP 22 succeeds, TCP 80 and 443 are refused. The administrative
+interface is SSH only.
+
+**Local firewall (fw4):**
+
+- Defaults: input REJECT, output ACCEPT, forward REJECT.
+- Only explicitly configured zone: `management` (network `management`; input REJECT, output
+  ACCEPT, forward REJECT).
+- Explicit allow rules from Management: TCP 22; IPv4 ICMP echo-request. No HTTP/HTTPS rule.
+  No default WAN masquerading or forwarding remains; the temporary permissive LAN zone was
+  removed.
+- Runtime nftables: input default policy drop with explicit reject handling; loopback and
+  established/related accepted; Management input dispatched from `br-trunk.99`; TCP 22 and
+  IPv4 echo-request accepted; other new input rejected; forward default drop with reject
+  handling; output accept.
+- `fw4 check` passed repeatedly, including after the final reboot.
+
+This firewall protects only `xiaomi_02` itself (Layer 3 input). Client traffic in VLANs 10,
+20, 30, 40 and 99 is bridged at Layer 2 to `hex`, which enforces the inter-VLAN and Internet
+policy.
+
+## 20. IP forwarding and services (owner, AD-28)
+
+`/etc/sysctl.d/99-l2-ap.conf` sets `net.ipv4.ip_forward=0`,
+`net.ipv6.conf.all.forwarding=0` and `net.ipv6.conf.default.forwarding=0`; all three runtime
+values are 0 after reboot.
+
+| Service | Boot state |
+|---|---|
+| `dnsmasq` | disabled (also confirmed stopped) |
+| `odhcpd` | disabled (also confirmed stopped) |
+| `uhttpd` | disabled |
+| `dropbear` | enabled |
+| `firewall` | enabled |
+
+IPv6 link-local addresses are present on bridge interfaces, so IPv6 is **not** completely
+disabled; no routed IPv6 functionality is intended on `xiaomi_02`.
+
+## 21. Functional and security validation (owner, 2026-12-06)
+
+Tests from the MacBook connected to each Wi-Fi network. Work, Home, IoT and Guest are
+broadcast only by `xiaomi_02` (`xiaomi_01` still runs stock firmware with its own SSIDs) and
+Lab only by `hap`. `Zeon-Management` is broadcast by both `hap` and `xiaomi_02`, and the serving
+access point (BSSID) was **not recorded** for every Management test; the Management results
+below therefore do not show that each Management test used `xiaomi_02` Wi-Fi. The Management
+IP, SSH and security results remain valid.
+
+| Network | VLAN | Observed client IP | Gateway | Internet ICMP | `xiaomi_02` TCP 22 | TCP 80/443 |
+|---|---:|---|---|---|---|---|
+| Management | 99 | `10.69.99.101` | PASS | previously PASS | allowed | refused |
+| Work | 10 | `10.69.10.100` | PASS | PASS | timeout | timeout |
+| Home | 20 | `10.69.20.100` | PASS | PASS | timeout | timeout |
+| IoT | 30 | `10.69.30.100` | PASS | blocked | timeout | timeout |
+| Guest | 40 | `10.69.40.100` | PASS | PASS | timeout | timeout |
+| Lab | 60 | `10.69.60.196` | PASS | PASS | timeout | timeout |
+
+All six operational logical SSIDs passed the performed test set. Additional IoT checks: TCP 443
+to `1.1.1.1` timed out; a DNS query to `10.69.30.1` returned NOERROR (34 ms). This matches the
+restricted IoT Internet policy (`target-architecture.md` §4) as observed behavior; it is not a
+complete policy test.
+
+Earlier tests also showed SSH blocked from Work, Home, IoT, Guest and Lab toward the
+Management addresses of `hex`, `hap` and `xiaomi_02` and toward `10.69.50.11`. For
+`10.69.50.11` a timeout alone does not prove firewall enforcement unless the service is known
+to be online at the time. These tests are **not** a complete inter-VLAN isolation matrix.
+
+Occasional Wi-Fi latency spikes were observed (initial ICMP RTT above 250 ms, higher spikes in
+earlier tests); the root cause was not investigated (open, §25).
+
+## 22. Reboot persistence — PASS for the tested configuration (owner)
+
+Two full reboots were performed during configuration and hardening. The final reboot
+confirmed: Management IPv4 and default route; key-based SSH; Dropbear bound to Management;
+tagged-only WAN trunk; correct Wi-Fi VLAN/PVID mapping; VLAN 1 absent; recovery network
+absent; LAN1–LAN3 administratively down; Guest bridge isolation on both ports; IPv4 and IPv6
+forwarding disabled; `dnsmasq`, `odhcpd` and `uhttpd` disabled; `dropbear` and `firewall`
+enabled; only SSH listening; `fw4 check` passed; correct system time; no uncommitted UCI
+changes.
+
+## 23. Configuration backups (AD-31)
+
+Stored locally on the admin MacBook in `~/Downloads/xiaomi_02/config-backups/`, never in Git.
+The archives are **sensitive**: they contain wireless passwords, password hashes, SSH host
+private keys and HTTPS private keys.
+
+| File | Bytes | SHA-256 | Evidence |
+|---|---:|---|---|
+| `xiaomi02-pre-reboot.tar.gz` | 9091 | `386820685d2fe8c961a7e0bfeff6a0f0a4eedb6723304a83a9165ee889668149` | owner (source = destination) and local |
+| `xiaomi02-pre-reboot-v2.tar.gz` | 9276 | `9a7b972536f86e315c18748521c5891b00b6847af1a2501239ac9128bbef4457` | owner and local |
+| `xiaomi02-installed-packages.txt` | 5535 | `eea3684ca00489c752abcf5c2a0f88cd222f1cf6e5dcc19f093e5d1827a7c1c9` | owner and local |
+| `xiaomi02-m8-final.tar.gz` (final, 2026-12-06 00:44:46 CET) | 9144 | `418822872b74093c724be91b0e29524209e6247a8fbc7b2299a5ee85d5763b78` | owner (source = destination) and local |
+| `xiaomi02-m8-packages.txt` (final) | 5535 | `eea3684ca00489c752abcf5c2a0f88cd222f1cf6e5dcc19f093e5d1827a7c1c9` | owner (source = destination) and local |
+| `xiaomi02-hardening.tar.gz` (intermediate) | 9463 | `2c69353ce8348f7da2e467a9e93136ada5cc884690c3a3c8e23c403c08691026` | local only; presumed intermediate backup after initial SSH hardening and before VLAN configuration (owner, from the configuration workflow; archive not inspected, contents unverified) |
+
+Local verification (2026-12-06): all six files have mode 600; the five supplied checksums
+match the files; both package inventories are identical. Archive contents were not
+inspected. Restore is **NOT TESTED** for every archive, including the intermediate
+`xiaomi02-hardening.tar.gz`, whose purpose is presumed from the workflow, not verified.
+
+- The first archive lacked `/etc/sysctl.d/99-l2-ap.conf`. `/etc/sysctl.d/99-l2-ap.conf` and
+  `/etc/sysupgrade.conf` were then added to `/etc/sysupgrade.conf`; their inclusion was
+  confirmed with `sysupgrade -l` and an archive listing (owner).
+- The final archive listing (owner) includes the network, firewall, wireless, DHCP, Dropbear
+  and system configuration, the authorized keys, the SSH host keys, `sysctl.conf`,
+  `sysctl.d/99-l2-ap.conf` and `sysupgrade.conf`.
+- Backup integrity and readability: **PASS**. Restore: **NOT TESTED**.
+- The package inventory is a list, not a backup of package binaries. A sysupgrade backup is
+  not assumed to preserve every service enable/disable state, every installed package (e.g.
+  `ip-bridge`) or full device recovery capability. Explicit restoration steps for service
+  states and required packages are future work.
+- The stock flash backups and their limitations (§6, §12) are unchanged.
+
+## 24. `hap` integration (owner, 2026-12-06)
+
+- Physical: `hex` `ether3` ↔ `hap` `ether1`; the temporary `xiaomi_02` `lan2` ↔ `hap` `ether2`
+  connection is removed. `hap` Management `10.69.99.2`, Lab `10.69.60.2`; `dhcp60-lab`
+  re-enabled; Lab DHCP stays exclusively on `hap`.
+- SSIDs renamed (AD-27): `wlan1` and `wlan2` `Zeon-Lab`, `wlan-mgmt` `Zeon-Management`.
+  Existing security profiles `homelab-security` and `management-security` kept; the Lab
+  password is unchanged.
+- The `hap` Management password was changed to the shared 32-character `xiaomi_02` Management
+  password (operator confirmed the change; no separate length audit recorded). The Management
+  SSID and its credential are shared by both access points.
+- Channel configuration unchanged.
+- **Not implemented or validated:** seamless roaming, fast roaming, 802.11r.
+- `hap-vlan-ready-7.24.7.rsc` predates these changes and is **stale for the SSID names**; no
+  new export or backup of `hap` has been taken.
+
+## 25. Remaining work (Milestone 8 in progress)
+
+- `xiaomi_01` OpenWrt migration (roadmap step 7) and the transition from the interim
+  topology to the AD-16 target topology.
+- Guest isolation between `xiaomi_01` and `xiaomi_02` (U8).
+- Full inter-VLAN firewall validation matrix.
+- Dedicated negative test of untagged ingress on the trunk.
+- Physical attachment test on the disabled LAN ports, if required by acceptance criteria.
+- Complete device recovery and configuration restore procedure, incl. validation of service
+  state and package restoration; recovery path for loss of the Management VLAN.
+- Management Wi-Fi roaming behavior (and 802.11k/v/r evaluation, U7).
+- Wi-Fi latency and RF optimization.
+- `phy0` regulatory domain display discrepancy.
+- Confirmation of the root password rotation.
+- More exhaustive same-BSS and cross-radio Guest client tests, if required.
+- Sanitized OpenWrt configuration snapshots (requires a reviewed approach; the sanitizer
+  handles RouterOS only).
+- Fresh `hap` export and backup after the SSID and Management password change.

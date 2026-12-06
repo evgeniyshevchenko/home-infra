@@ -9,9 +9,10 @@ existing Xiaomi home router (double NAT). Pending: the Xiaomi OpenWrt access poi
 direct ZTE WAN connection, the service-specific firewall exceptions, DNS filtering and the
 infrastructure services; several acceptance and recovery tests are open (`TODO.md`).
 
-**In progress (Milestone 8 checkpoint, 2026-12-05):** OpenWrt 25.12.6 installed on
-`xiaomi_02` with its default configuration; the Lab on `hap` is temporarily isolated from
-`hex` for the migration. See [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md).
+**In progress (Milestone 8, checkpoint 2026-12-06):** `xiaomi_02` runs OpenWrt 25.12.6 as a
+managed Layer 2 access point with the `Zeon-` SSIDs, connected directly to `hex` `ether2` as
+an interim topology (AD-16 target unchanged); `xiaomi_01` is still on stock firmware. See
+[docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md).
 
 **Target:** the network architecture (VLANs, firewall policy, OpenWrt access points,
 autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemented**; see
@@ -25,7 +26,7 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 | [docs/architecture.md](docs/architecture.md) | Current architecture, findings, hardening records, decisions, open questions |
 | [docs/target-architecture.md](docs/target-architecture.md) | Approved target network architecture and migration roadmap (partly implemented) |
 | [docs/vlan-migration.md](docs/vlan-migration.md) | VLAN segmentation and network migration record (Milestone 7, 2026-12-05) |
-| [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) | `xiaomi_02` OpenWrt migration checkpoint (Milestone 8, in progress) |
+| [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) | `xiaomi_02` OpenWrt migration and Layer 2 AP configuration (Milestone 8, in progress) |
 | [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
 | [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures |
 | [docs/infra-node.md](docs/infra-node.md) | Infrastructure Node provisioning and hardware acceptance record |
@@ -47,5 +48,7 @@ Text exports do not contain users, passwords or SSH keys (see `docs/architecture
 Raw exports and binary backups exist only locally in `network/<device>/` and are excluded
 from Git.
 
-No OpenWrt configuration snapshots exist yet (`xiaomi_02`, roadmap step 6); the
-`xiaomi_02` stock firmware dumps and OpenWrt images stay outside the repository.
+No sanitized OpenWrt configuration snapshots exist yet (`xiaomi_02`); the `xiaomi_02` stock
+firmware dumps, OpenWrt images and configuration archives (sensitive, AD-31) stay outside the
+repository. The `hap` SSIDs and Management password changed after `hap-vlan-ready-7.24.7`
+(2026-12-06); a fresh `hap` export is pending.

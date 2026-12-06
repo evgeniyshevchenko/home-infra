@@ -9,8 +9,8 @@
 # target:        approved target configuration (docs/target-architecture.md); partly
 #                implemented since 2026-12-05 (see the comments per device and
 #                docs/vlan-migration.md); values marked "proposed" are not final
-# temporary_state: temporary migration deviations (owner-reported), to be reverted; they do
-#                not replace the verified or target configuration
+# interim_state: current transitional deployment (owner-reported) that differs from the
+#                approved target; it does not replace the target configuration
 #
 # No credentials, serial numbers, software IDs or MAC addresses in this file.
 
@@ -72,7 +72,8 @@ devices:
     role: >-
       Laboratory wireless access point with VLAN filtering (Lab VLAN 60 with autonomous DHCP,
       Management virtual AP on VLAN 99; IPv4/IPv6 forwarding disabled; trunk ether1 to hex
-      ether3; 2026-12-05, I12)
+      ether3; 2026-12-05, I12); SSIDs Zeon-Lab and Zeon-Management since 2026-12-06 (I14,
+      AD-27; owner-reported, not yet in an export)
     status: available
     model: MikroTik hAP ac lite TC RB952Ui-5ac2nD-TC
     specs:
@@ -96,12 +97,9 @@ devices:
       routerboot: verified       # read-only diagnostics, 2026-12-03
       update_channel: verified   # export
     snapshots: network/hap/observed/
-    temporary_state:             # 2026-12-05, owner-reported, not exported (docs/xiaomi-openwrt-migration.md §8)
-      uplink: disconnected from hex ether3
-      dhcp60_lab: disabled
     target:
       status: approved
-      role: Laboratory AP (Lab SSID 2.4/5 GHz, visible Management SSID 2.4 GHz, DHCP for VLAN 60 only)  # implemented 2026-12-05 (AD-23)
+      role: Laboratory AP (Lab SSID 2.4/5 GHz, visible Management SSID 2.4 GHz, DHCP for VLAN 60 only)  # implemented 2026-12-05 (AD-23); Zeon- names 2026-12-06 (AD-27)
       management_ip: 10.69.99.2
       lab_dhcp_server_ip: 10.69.60.2
       dns_name: hap.wroclaw-01.home.arpa
@@ -123,9 +121,10 @@ devices:
 
   xiaomi_02:
     role: >-
-      Under OpenWrt migration (2026-12-05, I13, docs/xiaomi-openwrt-migration.md): OpenWrt
-      installed with default configuration, not yet an access point; disconnected from the
-      home network and temporarily connected to the isolated Lab on hap; not recovery-ready
+      Managed VLAN-aware Layer 2 access point on OpenWrt (2026-12-06, I13, I14,
+      docs/xiaomi-openwrt-migration.md): Zeon-Work, -Home, -IoT, -Guest, -Management; no
+      routing, NAT, DHCP, DNS or RA; interim uplink hex ether2; not recovery-ready
+      (restore not tested)
     status: available
     model: Xiaomi AX3600 / R3600
     specs:
@@ -142,26 +141,44 @@ devices:
       package_manager: apk
       rootfs: SquashFS, UBIFS overlay (174 MiB, 169.3 MiB available after installation)
       hostname: xiaomi02
-      timezone: Europe/Warsaw    # requested; not verified
+      timezone: Europe/Warsaw    # correct local time confirmed after reboot; NTP client on, NTP server off
+      extra_packages: ip-bridge 6.18.0-r2  # no general package upgrade performed
+      package_versions:
+        netifd: 2026.02.26~cbb83a18-r2
+        wifi-scripts: 1.0-r1
+        hostapd-common: 2025.08.26~ca266cc2-r6
+        wpad-basic-mbedtls: 2025.08.26~ca266cc2-r6
       bootloader: original Xiaomi U-Boot 1.0.2 (as reported by the stock firmware), retained
       original_firmware: Xiaomi stock 3.0.22 release, country code PL
     verification:
       model: reported
       specs: reported
-      firmware: reported         # owner checkpoint 2026-12-05; image checksums verified locally
-      timezone: unverified
+      firmware: reported         # owner checkpoints 2026-12-05/06; image checksums verified locally
+      timezone: reported         # owner, 2026-12-06, after reboot
+      configuration: reported    # owner runtime checks and reboot persistence, 2026-12-06; no sanitized snapshot
+      wan_link: reported         # 1000 Mbps full duplex (link negotiation; throughput not measured)
+      config_backups: verified   # local SHA-256 match, 2026-12-06; restore not tested
       root_password_change: unverified
-    temporary_state:             # 2026-12-05, to be reverted (docs/xiaomi-openwrt-migration.md §8)
-      lan_ip: 192.168.1.1/24     # OpenWrt default; LAN DHCPv4, DHCPv6 and RA still active
-      connected_to: hap ether2 via lan2 (Lab, hap uplink to hex disconnected)
-      ssh: dropbear port 22, password and root-password authentication on
+    configuration:               # 2026-12-06, owner-reported (docs/xiaomi-openwrt-migration.md §15-§20)
+      management: 10.69.99.4/24 on br-trunk.99 (interface management); gateway and DNS 10.69.99.1
+      trunk: br-trunk, VLAN filtering; wan tagged 10, 20, 30, 40, 99; no PVID, no VLAN 1
+      lan_ports: lan1-lan3 unused, administratively down, outside any bridge  # unused ports only (AD-28); the xiaomi_01 inter-AP LAN trunk (AD-16) is not affected
+      radios: radio0 ch 1 HT20 (IoT), radio1 ch 36 HE80 (Work, Home, Guest, Management), radio2 ch 11 HE20 (Guest); country PL
+      wifi_security: WPA2-PSK CCMP on all six APs; WPS off  # credentials never stored
+      guest_isolation: isolate and bridge_isolate on both Guest APs (AD-30)
+      ssh: dropbear key-only, port 22, bound to management (AD-29)
+      http: uhttpd disabled; LuCI installed, unused
+      firewall: fw4 input/forward reject; management allows TCP 22 and ICMP echo-request
+      forwarding: IPv4 and IPv6 forwarding 0 (/etc/sysctl.d/99-l2-ap.conf); dnsmasq and odhcpd disabled
+    interim_state:               # 2026-12-06; target unchanged (AD-16)
+      uplink: hex ether2 <- xiaomi_02 WAN, 1000 Mbps full duplex
     target:
       status: approved
       role: Managed Layer 2 AP on OpenWrt (trunk via xiaomi_01, inter-floor link; incl. Management SSID 5 GHz, visible per AD-23)
-      firmware: OpenWrt  # installed 2026-12-05; AP configuration and device functionality not verified
-      management_ip: 10.69.99.4
+      firmware: OpenWrt  # installed 2026-12-05, configured 2026-12-06 (I14)
+      management_ip: 10.69.99.4  # active since 2026-12-06
       interim_uplink: hex ether2, WAN port, tagged 10, 20, 30, 40, 99  # migration stage only; target unchanged (AD-16)
-      radio_allocation: agreed, not deployed (AD-25)
+      radio_allocation: implemented on xiaomi_02 (AD-25)
 
   infra_node:
     role: >-

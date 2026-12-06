@@ -6,17 +6,17 @@ Every use requires owner approval and must follow the change workflow in `/READM
 ## Constraints
 
 - The owner's MacBook has no Ethernet adapter; normal access is via the Management Wi-Fi
-  (SSID `Management` on `hap`, VLAN 99, `10.69.99.0/24`, DHCP from `hex`) since 2026-12-05.
+  (SSID `Zeon-Management` on `hap` and, since 2026-12-06, `xiaomi_02`; VLAN 99,
+  `10.69.99.0/24`, DHCP from `hex`) since 2026-12-05 (renamed from `Management`, AD-27).
 - Losing the Management Wi-Fi (e.g. a wireless or bridge change on `hap`, or a failure of the
   `hap` uplink or of `hex`) removes the normal path to both devices.
 - Lenovo mini PCs (`infra_node`, `compute_node`) have Ethernet and can serve as a wired
   maintenance station or Netinstall host. `infra_node` is connected to `hex` `ether4`
   (access VLAN 50, static `10.69.50.11/24`) and has a local monitor and keyboard; its
   recovery readiness is **partial** (see below, U1).
-- **Temporary (2026-12-05, `xiaomi_02` migration):** the `hap` uplink to `hex` is
-  disconnected and `dhcp60-lab` is disabled, so the Management Wi-Fi on `hap` currently cannot
-  reach `hex` and Lab clients get no `hap` lease. Restore in the order given in
-  `xiaomi-openwrt-migration.md` §8 (pending).
+- The temporary Lab isolation of 2026-12-05 (`hap` uplink disconnected, `dhcp60-lab`
+  disabled) was reverted on 2026-12-06 (owner; actual sequence, which differs from the
+  planned order, in `xiaomi-openwrt-migration.md` §8).
 
 ## Target management and recovery (approved, partly implemented)
 
@@ -176,30 +176,52 @@ taken after the SSH unlock (not pristine). Both `SHA256SUMS` manifests verified 
 
 ## `xiaomi_02` (OpenWrt) — recovery status: not recovery-ready
 
-State 2026-12-05 (I13): OpenWrt 25.12.6 with default configuration; original U-Boot retained;
-MTD layout changed from the stock firmware.
+State 2026-12-06 (I13, I14): OpenWrt 25.12.6 configured as a Layer 2 access point; original
+U-Boot retained; MTD layout changed from the stock firmware.
 
 - No restore of the stock backup has been tested; the backup is not a pristine factory image
   and the UBI data backup was taken from a running filesystem.
 - TFTP recovery has not been tested; no original vendor recovery image has been prepared.
 - The original stock boot slot is **not** assumed recoverable after the sysupgrade.
-- No OpenWrt configuration backup or sanitized snapshot exists yet.
-- Current access is SSH to the OpenWrt default address `192.168.1.1` from a client on the
-  same temporary segment; key-based SSH is not yet configured.
+- OpenWrt configuration backups exist locally (below, AD-31); **no restore has been tested**.
+  A sysupgrade restore is not assumed to reinstate every service enable/disable state or
+  extra package (`ip-bridge`); explicit restore steps are open. No sanitized snapshot exists.
+- The only administrative path is key-based SSH to `10.69.99.4` from the Management VLAN
+  (Dropbear bound to `br-trunk.99`, AD-29); HTTP/HTTPS is disabled. The temporary recovery LAN
+  (`192.168.1.1/24`) has been removed and LAN1–LAN3 are administratively down, so a lost
+  Management VLAN or trunk configuration has **no documented or tested recovery path**.
+- Disruptive changes used a 180-second automatic rollback safeguard that was disarmed only
+  after a new Management SSH session succeeded (owner, 2026-12-06); keep this method for
+  future network changes on `xiaomi_02`.
+
+`xiaomi_02` configuration backups (2026-12-06, local only in
+`~/Downloads/xiaomi_02/config-backups/`, mode 600, never in Git; **sensitive**: PSKs,
+password hashes, SSH host and HTTPS private keys). Checksums match the owner-supplied values
+(verified locally); contents not inspected:
+
+| File | Bytes | SHA-256 | Restore tested |
+|---|---:|---|---|
+| `xiaomi02-m8-final.tar.gz` (current, 2026-12-06 00:44:46 CET) | 9144 | `418822872b74093c724be91b0e29524209e6247a8fbc7b2299a5ee85d5763b78` | no |
+| `xiaomi02-m8-packages.txt` (package list, not binaries) | 5535 | `eea3684ca00489c752abcf5c2a0f88cd222f1cf6e5dcc19f093e5d1827a7c1c9` | n/a |
+| `xiaomi02-pre-reboot-v2.tar.gz` (previous) | 9276 | `9a7b972536f86e315c18748521c5891b00b6847af1a2501239ac9128bbef4457` | no |
+| `xiaomi02-pre-reboot.tar.gz` (previous; lacks `99-l2-ap.conf`) | 9091 | `386820685d2fe8c961a7e0bfeff6a0f0a4eedb6723304a83a9165ee889668149` | no |
+
+Further local files: `xiaomi02-installed-packages.txt` (identical to the final package list)
+and `xiaomi02-hardening.tar.gz` (9463 bytes, SHA-256
+`2c69353ce8348f7da2e467a9e93136ada5cc884690c3a3c8e23c403c08691026`; presumed intermediate
+backup after initial SSH hardening and before VLAN configuration, based on the configuration
+workflow; contents unverified; restore **not tested**; see `xiaomi-openwrt-migration.md` §23).
 
 `xiaomi_02` must not be classified as recovery-ready until a recovery procedure (TFTP or
-vendor recovery and OpenWrt configuration restore) is documented and tested. Tracked in
-`../TODO.md` (roadmap step 6).
+vendor recovery and OpenWrt configuration restore, incl. service states and packages) is
+documented and tested. Tracked in `../TODO.md` (roadmap step 6).
 
-Pending `hap` restoration after the temporary Lab isolation (order matters; not a tested
-procedure, see `xiaomi-openwrt-migration.md` §8):
-
-1. Disconnect `xiaomi_02` from `hap`, or verify that its DHCPv4, DHCPv6 and RA services are
-   disabled.
-2. Remove the temporary static addressing from the MacBook and restore DHCP.
-3. Re-enable `dhcp60-lab`.
-4. Reconnect `hap` `ether1` to `hex` `ether3`.
-5. Verify normal Lab and Management connectivity.
+The `hap` restoration after the temporary Lab isolation was performed on 2026-12-06 (owner),
+not in the exact order of the planned five steps. Actual sequence
+(`xiaomi-openwrt-migration.md` §8): `xiaomi_02` DHCP, DNS and RA disabled; `xiaomi_02` `lan2`
+↔ `hap` `ether2` removed; `xiaomi_02` WAN connected to `hex` `ether2`; MacBook DHCP restored and
+Management connectivity validated; `hap` `ether1` connected to `hex` `ether3`; `dhcp60-lab`
+re-enabled; Lab and Management connectivity validated.
 
 ## Procedure A — RouterOS Safe Mode
 
