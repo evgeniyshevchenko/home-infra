@@ -9,6 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from openwrt_ap_i2_support import (FAKE_SECRET, FakeRunner, IFCONFIG_ISOLATED, NETSTAT4_ISOLATED,  # noqa: E402
                                    NETSTAT6_ISOLATED, ROUTE_GET_RECOVERY, install_identity,
+                                   IFCONFIG_P1, NETSTAT6_P1, ROUTE6_NOT_IN_TABLE, ROUTE6_PRESENT,
+                                   ok,
                                    install_trust, ok, temp_home)
 
 from scripts.openwrt_ap import localnet as ln  # noqa: E402
@@ -212,8 +214,82 @@ class LocalnetTest(unittest.TestCase):
         local = {"/sbin/route": kw.get("route", ROUTE_GET_RECOVERY),
                  "/usr/sbin/netstat inet": kw.get("net4", NETSTAT4_ISOLATED),
                  "/usr/sbin/netstat inet6": kw.get("net6", NETSTAT6_ISOLATED),
-                 "/sbin/ifconfig": kw.get("ifc", IFCONFIG_ISOLATED)}
+                 "/sbin/ifconfig": kw.get("ifc", IFCONFIG_ISOLATED),
+                 "/sbin/route inet6": kw.get("route6", ROUTE6_NOT_IN_TABLE)}
         return ln.collect(FakeRunner(local=local), "192.168.1.1")
+
+    # ---------------------------------------------------- I2.8 practical finding P1
+    def p1(self, **kw):
+        kw.setdefault("net6", NETSTAT6_P1)
+        kw.setdefault("ifc", IFCONFIG_P1)
+        return ln.evaluate_recovery(self.facts(**kw), True)
+
+    def test_p1_scoped_tunnel_defaults_accepted_and_reported(self):
+        v = self.p1()
+        self.assertTrue(v.passed, self.failed(v))
+        text = "\n".join(v.lines())
+        self.assertIn("NOTE L-NO-DEFAULT6 exception", text)
+        self.assertIn("utun0, utun1, utun2, utun3, utun4, utun5, utun6, utun7", text)
+        self.assertNotIn("fe80", text)                      # no addresses printed
+
+    def test_p1_effective_unscoped_default_fails(self):
+        v = self.p1(route6=ok(ROUTE6_PRESENT))
+        self.assertEqual(self.failed(v), {"L-NO-DEFAULT6"})
+        self.assertEqual(v.notes, ())
+        v = self.p1(net6=NETSTAT6_ISOLATED, route6=ok(ROUTE6_PRESENT))
+        self.assertEqual(self.failed(v), {"L-NO-DEFAULT6"})
+
+    def test_p1_unscoped_tunnel_default_fails(self):
+        net6 = NETSTAT6_P1.replace(b"UGcIg               utun3", b"UGcg                utun3")
+        self.assertEqual(self.failed(self.p1(net6=net6)), {"L-NO-DEFAULT6"})
+
+    def test_p1_scoped_default_on_physical_interface_fails(self):
+        net6 = NETSTAT6_P1 + b"default    fe80::1%en0    UGcIg    en0\n"
+        self.assertEqual(self.failed(self.p1(net6=net6)), {"L-NO-DEFAULT6"})
+        ifc = IFCONFIG_P1 + (b"bridge100: flags=8863<UP> mtu 1500\n"
+                             b"\tinet6 fe80::9%bridge100 prefixlen 64 scopeid 0x20\n")
+        net6b = NETSTAT6_ISOLATED + b"default fe80::%bridge100 UGcIg bridge100\n"
+        self.assertEqual(self.failed(self.p1(net6=net6b, ifc=ifc)), {"L-NO-DEFAULT6"})
+
+    def test_p1_tunnel_with_non_link_local_address_fails(self):
+        ifc = IFCONFIG_P1.replace(b"\tnd6 options=201<PERFORMNUD,DAD>\n",
+                                  b"\tinet6 2001:db8::5 prefixlen 64\n\tnd6 options=201<PERFORMNUD,DAD>\n", 1)
+        self.assertEqual(self.failed(self.p1(ifc=ifc)), {"L-NO-DEFAULT6"})
+        ifc4 = IFCONFIG_P1.replace(b"\tnd6 options=201<PERFORMNUD,DAD>\n",
+                                   b"\tinet 169.254.7.7 netmask 0xffff0000\n\tnd6 options=201<PERFORMNUD,DAD>\n", 1)
+        self.assertIn("L-NO-DEFAULT6", self.failed(self.p1(ifc=ifc4)))
+
+    def test_p1_unknown_interface_or_scope_mismatch_fails(self):
+        missing = IFCONFIG_P1.split(b"utun7:")[0]
+        self.assertEqual(self.failed(self.p1(ifc=missing)), {"L-NO-DEFAULT6"})
+        net6 = NETSTAT6_P1.replace(b"fe80::%utun0 ", b"fe80::%utun1 ")
+        self.assertEqual(self.failed(self.p1(net6=net6)), {"L-NO-DEFAULT6"})
+        no_v6 = IFCONFIG_ISOLATED + b"utun0: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1380\n"
+        net6c = NETSTAT6_ISOLATED + b"default fe80::%utun0 UGcIg utun0\n"
+        self.assertEqual(self.failed(self.p1(net6=net6c, ifc=no_v6)), {"L-NO-DEFAULT6"})
+
+    def test_p1_non_link_local_gateway_fails(self):
+        net6 = NETSTAT6_P1.replace(b"fe80::%utun0 ", b"2001:db8::1%utun0 ")
+        self.assertEqual(self.failed(self.p1(net6=net6)), {"L-NO-DEFAULT6"})
+
+    def test_p1_ambiguous_or_unparseable_facts_refused(self):
+        bad_route6 = (ok(b"", 2, b"route: usage\n"), ok(b"garbage\n", 0),
+                      ok(ROUTE6_PRESENT, 1, b"route: writing to routing socket: not in table\n"),
+                      Result(Outcome.TIMEOUT, None, b"", b"", True, True))
+        for r6 in bad_route6:
+            with self.subTest(route6=r6.outcome.value):
+                with self.assertRaises(ln.LocalnetError):
+                    self.facts(net6=NETSTAT6_P1, ifc=IFCONFIG_P1, route6=r6)
+        with self.assertRaises(ln.LocalnetError):
+            self.facts(net6=NETSTAT6_ISOLATED + b"default not-an-address UGcIg utun0\n")
+        with self.assertRaises(ln.LocalnetError):
+            self.facts(ifc=IFCONFIG_P1 + b"utun9: flags=8051<UP> mtu 1380\n\tinet6 zz::1 prefixlen 64\n")
+
+    def test_p1_other_isolation_checks_unchanged(self):
+        net4 = NETSTAT4_ISOLATED + b"default            192.168.0.1        UGScg                 en0\n"
+        self.assertEqual(self.failed(self.p1(net4=net4)), {"L-NO-DEFAULT4"})
+        self.assertEqual(self.failed(ln.evaluate_recovery(
+            self.facts(net6=NETSTAT6_P1, ifc=IFCONFIG_P1), False)), {"L-CABLING"})
 
     def failed(self, verdict):
         return {cid for cid, okv, _ in verdict.checks if not okv}
@@ -280,7 +356,8 @@ class LocalnetTest(unittest.TestCase):
         net4 = (b"Routing tables\n\nInternet:\nDestination Gateway Flags Netif Expire\n"
                 b"default 10.69.99.1 UGScg en0\n10.69.99 link#9 UCS en0 !\n")
         local = {"/sbin/route": route, "/usr/sbin/netstat inet": net4,
-                 "/usr/sbin/netstat inet6": NETSTAT6_ISOLATED, "/sbin/ifconfig": ifc}
+                 "/usr/sbin/netstat inet6": NETSTAT6_ISOLATED, "/sbin/ifconfig": ifc,
+                 "/sbin/route inet6": ROUTE6_NOT_IN_TABLE}
         f = ln.collect(FakeRunner(local=local), "10.69.99.3")
         mgmt_net = ipaddress.IPv4Network("10.69.99.0/24")
         devices = tuple(ipaddress.IPv4Address(f"10.69.99.{i}") for i in (1, 2, 3, 4))

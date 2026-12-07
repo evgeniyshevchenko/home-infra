@@ -516,18 +516,55 @@ through the management endpoint are refused in I2: management exists only from S
 preconditions are implemented and testable with `localnet`.
 
 **Recovery preconditions (I2-C5).** Collected with fixed local commands: `route -n get`,
-`netstat -rn` and `ifconfig -a`.
+`route -n get -inet6 default`, `netstat -rn` and `ifconfig -a`.
 - The route to 192.168.1.1 is on-link through exactly one interface.
 - That interface has exactly one address in 192.168.1.0/24. The address is not .1 and not in
   the factory DHCP pool .100–.249; 192.168.1.10/24 is proposed.
 - No other interface has an address in that subnet.
-- There is no IPv4 or IPv6 default route.
+- There is no IPv4 default route and no usable IPv6 default route (L-NO-DEFAULT6). There is
+  one exception, I2.8 practical finding P1. An IPv6 default route is accepted only if all of
+  the following hold:
+  - it is interface-scoped (`I` flag);
+  - it is on a tunnel interface (`utunN`);
+  - its gateway is link-local with a scope equal to its interface;
+  - that interface is listed with only link-local IPv6 addresses (at least one) and no IPv4
+    address;
+  - `route -n get -inet6 default` finds no effective unscoped default route (`not in
+    table`).
+
+  An accepted route is reported as an explicit `NOTE L-NO-DEFAULT6 exception` naming the
+  interfaces, never addresses. The following still fail:
+  - unscoped defaults, and scoped defaults on physical interfaces;
+  - non-link-local gateways or tunnel addresses, scope mismatches and unknown interfaces;
+  - any effective unscoped default route.
+
+  Unreadable or ambiguous route facts are refused (exit 3).
 - There is no route overlapping 10.0.0.0/8.
 - No other interface has a non-loopback, non-link-local IPv4 address.
 - The owner confirms the cabling with `--owner-confirms-cabling`.
 
 The cabling confirmation is reported as "owner-confirmed (not tool-verified)", separately
 from the observed facts.
+
+**Practical finding P1 (I2.8, 2026-12-07; base commit b353939; owner-reported).**
+- The first live `localnet --endpoint recovery` run on the isolated xiaomi_01 recovery
+  network passed 9 of 10 checks. Only L-NO-DEFAULT6 failed (exit 3).
+- Facts:
+  - Wi-Fi `en0` had the static 192.168.1.10/24;
+  - there was no IPv4 default route and no DNS;
+  - ping to xiaomi_01 succeeded 5/5;
+  - IPv6 was disabled on Wi-Fi.
+- `netstat -rn -f inet6` still listed eight macOS system tunnel routes,
+  `default fe80::%utunN UGcIg utunN` (utun0–utun7). All were interface-scoped (`I`).
+- Lookups:
+  - `route -n get -inet6 default` and `route -n get -inet6 2606:4700:4700::1111` both
+    returned "not in table";
+  - `scutil --nwi` reported no IPv6 state;
+  - `scutil --nc list` reported no connected service;
+  - the utun interfaces carried only fe80::/64 addresses.
+- Fix: the scoped-tunnel exception above. It is fail-closed, utun is not blanket-ignored,
+  and all other isolation checks are unchanged. Regression tests use the observed route
+  format.
 
 **Management preconditions.** Kept separate from the recovery checks:
 - an on-link route through one interface with exactly one management-network address, which

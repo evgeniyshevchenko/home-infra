@@ -209,10 +209,29 @@ IFCONFIG_ISOLATED = (b"lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384\
                      b"\tstatus: inactive\n")
 
 
+# `route -n get -inet6 default` on macOS without an effective IPv6 default route: exit 1,
+# "not in table" on stderr (owner-reported, I2.8 finding P1).
+ROUTE6_NOT_IN_TABLE = Result(Outcome.OK, 1, b"", b"route: writing to routing socket: not in table\n",
+                             True, True)
+ROUTE6_PRESENT = (b"   route to: default\ndestination: default\n       mask: default\n"
+                  b"    gateway: fe80::1%en0\n  interface: en0\n      flags: <UP,GATEWAY,DONE>\n")
+
+# I2.8 finding P1, observed macOS format (synthetic link-local suffixes): eight
+# interface-scoped tunnel defaults with IPv6 disabled on Wi-Fi.
+NETSTAT6_P1 = NETSTAT6_ISOLATED + b"".join(
+    f"default                                 fe80::%utun{i}                           "
+    f"UGcIg               utun{i}\n".encode() for i in range(8))
+IFCONFIG_P1 = IFCONFIG_ISOLATED + b"".join(
+    (f"utun{i}: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1380\n"
+     f"\tinet6 fe80::{i + 1:x}:ab:cd:ef%utun{i} prefixlen 64 scopeid 0x{i + 16:x} \n"
+     f"\tnd6 options=201<PERFORMNUD,DAD>\n").encode() for i in range(8))
+
+
 def local_facts(route=ROUTE_GET_RECOVERY, net4=NETSTAT4_ISOLATED, net6=NETSTAT6_ISOLATED,
-                ifc=IFCONFIG_ISOLATED) -> dict:
+                ifc=IFCONFIG_ISOLATED, route6=ROUTE6_NOT_IN_TABLE) -> dict:
     return {"/sbin/route": route, "/usr/sbin/netstat inet": net4,
-            "/usr/sbin/netstat inet6": net6, "/sbin/ifconfig": ifc}
+            "/usr/sbin/netstat inet6": net6, "/sbin/ifconfig": ifc,
+            "/sbin/route inet6": route6}
 
 
 # --------------------------------------------------------------------------- fake runner
@@ -284,7 +303,10 @@ class FakeRunner:
                 raise AssertionError(f"no synthetic response for {key}")
             return r if isinstance(r, Result) else ok(r)
         name = argv[0] + ((" " + argv[-1]) if argv[0] == "/usr/sbin/netstat" else "")
+        if argv[0] == "/sbin/route" and "-inet6" in argv:
+            name = "/sbin/route inet6"
         self.calls.append((name, argv, stdin, interactive))
         if name not in self.local:
             raise AssertionError("unexpected local command")
-        return ok(self.local[name])
+        v = self.local[name]
+        return v if isinstance(v, Result) else ok(v)

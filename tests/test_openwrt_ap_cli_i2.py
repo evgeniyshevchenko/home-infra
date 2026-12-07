@@ -59,6 +59,17 @@ class Env:
 
 
 class BootstrapTest(unittest.TestCase):
+    def test_localnet_p1_scoped_tunnel_routes(self):
+        """I2.8 finding P1: macOS scoped utun defaults with IPv6 disabled pass, reported."""
+        from openwrt_ap_i2_support import IFCONFIG_P1, NETSTAT6_P1
+        e = Env(self, trusted=False, identity=False)
+        r = FakeRunner(local=local_facts(net6=NETSTAT6_P1, ifc=IFCONFIG_P1))
+        code, out, err, _ = e.run(["localnet"] + REC, runner=r)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("[PASS] L-NO-DEFAULT6", out)
+        self.assertIn("NOTE L-NO-DEFAULT6 exception", out)
+        self.assertIn("/sbin/route inet6", r.keys())
+
     def test_localnet_and_trust_status_need_nothing(self):
         e = Env(self, trusted=False, identity=False)
         self.assertEqual(e.run(["localnet"] + REC)[0], 0)
