@@ -695,9 +695,9 @@ This matches the earlier note in `sites/wroclaw_01/docs/architecture.md` (`ssh-a
 - Conclusion: enrollment succeeded on the device; the failure was the controller-side
   no-agent policy, which cannot use an encrypted key in BatchMode.
 - Fix: the agent policy above.
-- Status: implemented and tested offline with synthetic sockets only. Live KEY_ONLY
-  authentication through the tool is **not yet verified**; it is verified only when the
-  owner runs `verify-key` against xiaomi_01.
+- Status: implemented and tested offline with synthetic sockets (commit 7e51b80).
+  Practically verified by the owner on xiaomi_01 (owner-reported, 2026-12-07): with the key
+  loaded in the existing agent, `verify-key` and `preflight` both returned exit 0.
 
 **Transport (`transport.py`).**
 - Only commands from `remote_commands.REMOTE_COMMANDS` are sent: fixed strings in one
@@ -826,7 +826,8 @@ limitations; I2.8).
     wireless and the marker;
   - interface dump, port carriers, route tables, wireless status (counts only);
   - enabled flags and running services (names and counts; command lines dropped);
-  - TCP listeners (ports only), installed packages, apk version, key names and feeds;
+  - TCP listeners (ports only), installed packages (name and version; see practical
+    finding P3 in §21), apk version, key names and feeds;
   - forwarding sysctls, nftables summary, system info, `/etc/ap-txn`, clock,
     `sysupgrade.conf`, `authorized_keys` line count, residue flags.
 - Parsers are strict. JSON rejects duplicate keys and NaN and has size and depth caps. Errors
@@ -990,11 +991,48 @@ stock firmware backups are never opened.
 Package verification is incomplete until a reviewed device-side procedure is authorized (I2.8,
 otherwise before I4). `--allow-untrusted` is forbidden. Payload authenticity is not claimed.
 
+**Installed package records.** `apk --no-network list --installed` (offline, read-only)
+prints one record per line: `<name>-<version> <arch> {<origin>} (<license>) [installed]`.
+- Every non-empty line must be a complete record; a malformed record refuses the observation
+  (exit 9). Records are never skipped.
+- `<name>-<version>` is split as apk-tools splits it (`apk_pkg_parse_name`): from the end,
+  the version starts after the last `-` followed by a digit, passing at most one other `-`
+  (the `-rN` revision).
+- The name must match `[a-z0-9][a-z0-9._+-]*`. The version must match the APK version
+  grammar `digits{.digits}[letter]{_suffix[digits]}[~hexhash][-rN]`, suffixes `alpha`,
+  `beta`, `pre`, `rc`, `cvs`, `svn`, `git`, `hg`, `p`. The revision is optional.
+- Bounds: at most 4096 records and 1024 characters per line; duplicate names refuse. The
+  result is sorted. Diagnostics are fixed strings without values.
+
+**Practical finding P3 (I2.8, 2026-12-07; base commit 7e51b80; owner-reported).**
+- Device: OpenWrt 25.12.6, apk-tools 3.0.5, aarch64. P1 and P2 were verified on the device;
+  `verify-key` and `preflight` returned exit 0.
+- The first live `observe` returned exit 9, `remote/protocol: packages: unexpected line`.
+  The parser required every version to end in `-rN`. Real records include versions without
+  a revision, for example `attendedsysupgrade-common-10`, `base-files-1718~981c978eff`, and
+  names with hyphens and digits, such as `ath11k-firmware-ipq8074-2024.10.14~15f05012-r1`.
+- Format review:
+  - apk-tools 3 also offers `apk query` with selectable fields and output formats, and the
+    installed database `/lib/apk/db/installed` has separate `P:` (name) and `V:` (version)
+    fields. Either would avoid splitting `<name>-<version>`.
+  - Neither format is verified on apk-tools 3.0.5 on this device. Switching would change a
+    reviewed remote command and need device verification.
+  - Minimal correction chosen: keep the existing command and parse it with apk's own split
+    rule plus a strict version grammar. The remaining ambiguity (a name ending in
+    `-<digit>…` that is also a valid version) is resolved the same way apk itself resolves
+    it.
+  - A machine-readable format is a candidate for later review, not adopted.
+- Regression tests use the five owner-reported records verbatim, with exact expected
+  name/version pairs.
+- Status: fixed and tested offline. The next live `observe` is still to be run by the owner.
+
 **I2 limitations.**
-- No I2 command has been run against a device.
-- Probe output formats are modeled on documented OpenWrt 25.12 behavior and synthetic data.
-  The first real observation may need parser adjustments; parse failures refuse rather than
-  guess.
+- I2.8 is in progress: `localnet`, trust import, `auth-methods`, `enroll-key`, `verify-key`
+  and `preflight` have run against xiaomi_01 (owner-reported, findings P1–P3). `observe` and
+  `backup` have not yet completed against a device.
+- Probe output formats are modeled on documented OpenWrt 25.12 behavior and synthetic data,
+  corrected where real output differed (P3). Further real observations may need parser
+  adjustments; parse failures refuse rather than guess.
 - The device-side BusyBox behavior of the enrollment and backup scripts is not yet verified
   (§17).
 - OpenSSH reads `known_hosts` itself. Revalidation before and after each connection is not

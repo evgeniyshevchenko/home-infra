@@ -66,6 +66,86 @@ class ProbeParserTest(unittest.TestCase):
         self.assertEqual(probes.authorized_keys_count(b"2\n"), 2)
 
 
+# I2.8 practical finding P3: records in the format observed on OpenWrt 25.12.6 with
+# apk-tools 3.0.5 (aarch64). The lines are the owner-reported examples verbatim.
+P3_LINES = (
+    "apk-mbedtls-3.0.5-r3 aarch64_cortex-a53 {feeds/base/system/apk} (GPL-2.0-only) [installed]",
+    "attendedsysupgrade-common-10 noarch {feeds/packages/feeds/packages/utils/"
+    "attendedsysupgrade-common} (GPL-2.0) [installed]",
+    "base-files-1718~981c978eff aarch64_cortex-a53 {feeds/base/base-files} (GPL-2.0) [installed]",
+    "busybox-1.37.0-r6 aarch64_cortex-a53 {feeds/base/utils/busybox} (GPL-2.0) [installed]",
+    "ath11k-firmware-ipq8074-2024.10.14~15f05012-r1 aarch64_cortex-a53 "
+    "{feeds/base/firmware/ath11k-firmware} () [installed]",
+)
+P3_EXPECTED = (
+    ("apk-mbedtls", "3.0.5-r3"),
+    ("ath11k-firmware-ipq8074", "2024.10.14~15f05012-r1"),
+    ("attendedsysupgrade-common", "10"),
+    ("base-files", "1718~981c978eff"),
+    ("busybox", "1.37.0-r6"),
+)
+
+
+class PackagesP3Test(unittest.TestCase):
+    def parse(self, lines):
+        return probes.packages(("\n".join(lines) + "\n").encode())
+
+    def test_observed_records_exact_pairs_sorted(self):
+        self.assertEqual(self.parse(P3_LINES), P3_EXPECTED)
+        self.assertEqual(self.parse(reversed(P3_LINES)), P3_EXPECTED)   # deterministic
+
+    def test_each_record_individually(self):
+        for line in P3_LINES:
+            (pair,) = self.parse([line])
+            with self.subTest(name=pair[0]):
+                self.assertIn(pair, P3_EXPECTED)
+                self.assertTrue(line.startswith(f"{pair[0]}-{pair[1]} "))
+
+    def test_name_version_split(self):
+        cases = {"kmod-nf-ipt6-6.12.30-r1": ("kmod-nf-ipt6", "6.12.30-r1"),
+                 "libubox20240329-2024.03.29~eb9bcb64-r1": ("libubox20240329", "2024.03.29~eb9bcb64-r1"),
+                 "openssl-util-3.0.16_p1-r1": ("openssl-util", "3.0.16_p1-r1"),
+                 "foo-1.1.1w": ("foo", "1.1.1w"),
+                 "foo-2-r0": ("foo", "2-r0")}
+        for token, pair in cases.items():
+            with self.subTest(token=token):
+                self.assertEqual(probes.split_name_version(token), pair)
+
+    def test_malformed_records_refused_not_skipped(self):
+        good = P3_LINES[3]
+        bad = (
+            "busybox aarch64_cortex-a53 {feeds/base/utils/busybox} (GPL-2.0) [installed]",
+            "busybox-r6 aarch64 {x} (GPL-2.0) [installed]",
+            "busybox-1.37.0-r6-r1 aarch64 {x} (GPL-2.0) [installed]",
+            "busybox-1.37.0-x-r6 aarch64 {x} (GPL-2.0) [installed]",
+            "busybox-1.37..0 aarch64 {x} (GPL-2.0) [installed]",
+            "busybox-1.37.0~XYZ aarch64 {x} (GPL-2.0) [installed]",
+            "Busybox-1.37.0-r6 aarch64 {x} (GPL-2.0) [installed]",
+            "-1.37.0 aarch64 {x} (GPL-2.0) [installed]",
+            "busybox-1.37.0-r6 aarch64_cortex-a53 {x} (GPL-2.0)",
+            "busybox-1.37.0-r6 aarch64_cortex-a53 {x} (GPL-2.0) [installed] extra",
+            "busybox-1.37.0-r6 aarch64_cortex-a53 (GPL-2.0) [installed]",
+            "busybox-1.37.0-r6 aarch64_cortex-a53 {x} (GPL-2.0) [upgradable]",
+            "WARNING: something",
+        )
+        for line in bad:
+            with self.subTest(line=line):
+                with self.assertRaises(probes.ObservationError) as cm:
+                    self.parse([good, line])
+                self.assertEqual(str(cm.exception), "packages: unexpected line")   # value-free
+
+    def test_duplicates_and_bounds(self):
+        with self.assertRaisesRegex(probes.ObservationError, "^packages: duplicate package$"):
+            self.parse([P3_LINES[3], P3_LINES[3].replace("1.37.0-r6", "1.36.1-r2")])
+        with self.assertRaisesRegex(probes.ObservationError, "^packages: line too long$"):
+            self.parse([P3_LINES[0].replace("(GPL-2.0-only)", "(" + "L" * 1100 + ")")])
+        many = [f"p{i}-1.0 noarch {{x}} () [installed]" for i in range(probes.MAX_PACKAGES + 1)]
+        with self.assertRaisesRegex(probes.ObservationError, "^packages: too many packages$"):
+            self.parse(many)
+        self.assertEqual(len(self.parse(many[:-1])), probes.MAX_PACKAGES)
+        self.assertEqual(probes.packages(b""), ())
+
+
 class ObservationTest(unittest.TestCase):
     def test_stable_observation(self):
         obs = ob.observe(runner_from(device_outputs()))

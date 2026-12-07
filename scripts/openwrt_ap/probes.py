@@ -309,18 +309,56 @@ def listeners(data: bytes) -> tuple[tuple[str, int], ...]:
     return tuple(sorted(out))
 
 
-_PKG = re.compile(r"^([a-z0-9][a-z0-9._+-]*)-([0-9][A-Za-z0-9._+~-]*-r[0-9]+) \S+ \{")
+# ``apk --no-network list --installed`` (apk-tools 3.x), one record per line:
+#   <name>-<version> <arch> {<origin>} (<license>) [installed]
+# I2.8 practical finding P3: versions need not carry a ``-rN`` revision (e.g. ``10``,
+# ``1718~981c978eff``) and names may contain hyphens and digits (``ath11k-firmware-ipq8074``).
+_PKG_LINE = re.compile(r"^(\S+) ([A-Za-z0-9_.+-]+) \{([^{}\s]*)\} \(([^()]*)\) \[installed\]$")
+_PKG_NAME = re.compile(r"^[a-z0-9][a-z0-9._+-]*$")
+# APK version grammar: digits{.digits}[letter]{_suffix[digits]}[~hash][-rN].
+_PKG_VERSION = re.compile(r"^[0-9]+(\.[0-9]+)*[a-z]?"
+                          r"(_(alpha|beta|pre|rc|cvs|svn|git|hg|p)[0-9]*)*"
+                          r"(~[0-9a-f]+)?(-r[0-9]+)?$")
+MAX_PACKAGES = 4096
+MAX_PACKAGE_LINE = 1024
+
+
+def split_name_version(token: str) -> tuple[str, str]:
+    """Split ``<name>-<version>`` as apk-tools does (``apk_pkg_parse_name``): scanning from
+    the end, the version starts after the last ``-`` that is followed by a digit; at most
+    one other ``-`` (the ``-rN`` revision) may be passed on the way. The result is then
+    validated strictly against the APK version grammar; anything else is refused."""
+    dashes = 0
+    for i in range(len(token) - 2, 0, -1):
+        if token[i] != "-":
+            continue
+        if token[i + 1].isdigit():
+            name, version = token[:i], token[i + 1:]
+            if _PKG_NAME.fullmatch(name) and _PKG_VERSION.fullmatch(version):
+                return name, version
+            break
+        dashes += 1
+        if dashes >= 2:
+            break
+    raise ObservationError("packages: unexpected line")
 
 
 def packages(data: bytes) -> tuple[tuple[str, str], ...]:
+    """Sorted (name, version) pairs. Every non-empty line must be a complete installed
+    record; malformed records, duplicates and excessive output are refused (fail closed,
+    value-free diagnostics)."""
     out = []
     for line in text(data, "packages").splitlines():
         if not line.strip():
             continue
-        m = _PKG.match(line)
+        if len(line) > MAX_PACKAGE_LINE:
+            raise ObservationError("packages: line too long")
+        m = _PKG_LINE.fullmatch(line)
         if not m:
             raise ObservationError("packages: unexpected line")
-        out.append((m.group(1), m.group(2)))
+        out.append(split_name_version(m.group(1)))
+        if len(out) > MAX_PACKAGES:
+            raise ObservationError("packages: too many packages")
     if len({n for n, _ in out}) != len(out):
         raise ObservationError("packages: duplicate package")
     return tuple(sorted(out))
