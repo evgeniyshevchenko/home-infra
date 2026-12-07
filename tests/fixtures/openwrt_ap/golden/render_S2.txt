@@ -1,7 +1,7 @@
 # OFFLINE DESIRED-STATE PREVIEW -- not a live-device diff, not an approved deployment script
 # site=wroclaw_01 device=xiaomi_01 stage=S2 phase=network transition=S1->S2 view=phase-delta
 # desired_sha256=811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740 tool_version=0.1.0-i1
-# overlays: recovery_lan, recovery_zone, recovery_ssh, radios_off
+# overlays: recovery_lan, recovery_zone, recovery_ssh, vaps_off
 # groups: PREREQUISITE (mandatory) / changes (one future transaction) / VERIFY / CONFIRM_MARKER; line order is presentation, not an executable sequence
 # status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
 UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
@@ -9,7 +9,7 @@ PREREQUISITE              P-BRLAN-UNIQUE: exactly one anonymous device section w
 PREREQUISITE              P-FW-DEFAULTS: anonymous firewall zones, forwardings and rules match the approved S0 baseline exactly; any extra section refuses the phase [MANDATORY; establish in I2; NOT VERIFIED]
 PREREQUISITE              P-FW-DEFAULTS-UNIQUE: exactly one firewall defaults section exists [MANDATORY; establish in I2; NOT VERIFIED]
 PREREQUISITE              P-WAN-SECTIONS: named sections network.wan, network.wan6 and dhcp.wan are observed before deletion (deleted only if present) [MANDATORY; establish in I2; NOT VERIFIED]
-PREREQUISITE              P-RADIOS-OFF: all radios are observed disabled (E-WIFI-RADIOS); the network phase writes no wireless configuration; refuse otherwise [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-VAPS-OFF: no active VAP: every wifi-iface is one of default_radio0..2 with disabled=1 (E-WIFI-IFACES) and runtime wireless status reports zero interfaces on every radio (a radio that is up without interfaces does not broadcast; radio state alone is not evidence of an active VAP); the network phase writes no wireless configuration; refuse otherwise [MANDATORY; establish in I2; NOT VERIFIED]
 PREREQUISITE              P-IP-BRIDGE-READY: ip-bridge prepared offline from a trusted source with verified integrity (I2) and installed on the isolated device only in an authorized I4 operation; nothing is downloaded or installed in I1 [MANDATORY; establish in I2/I4; NOT VERIFIED]
 SET                       dropbear.main.DirectInterface = 'management'
 DELETE_OPTION             dropbear.main.Interface (deleted only if present)
@@ -72,8 +72,8 @@ CLAIM_UNIQUE              network anonymous device[name='br-lan'] -> br_lan (exa
 REPLACE_LIST              network.br_lan.ports = ['lan2'] (complete list; replaces all existing entries)
 SET                       network.lan.device = 'br-lan'
 SET                       network.lan.proto = 'static'
-SET                       network.lan.ipaddr = '192.168.1.1'
-SET                       network.lan.netmask = '255.255.255.0'
+REPLACE_LIST              network.lan.ipaddr = ['192.168.1.1/24'] (complete list; replaces all existing entries)
+DELETE_OPTION             network.lan.netmask (deleted only if present)
 DELETE_SECTION            dhcp.wan (deleted only if present)
 DELETE_OBSERVED_DEFAULTS  firewall anonymous zone, forwarding, rule sections: every anonymous zone, forwarding and rule section must match the S0 baseline approved in I2 (P-FW-DEFAULTS); otherwise refuse
 SET_UNIQUE                firewall.@defaults.input = 'REJECT'

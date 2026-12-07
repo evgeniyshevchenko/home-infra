@@ -33,8 +33,8 @@ from types import MappingProxyType
 from . import model as m
 from . import render
 from . import stages as st
-from .observed import (UNEXPECTED_OPTION, Observation, ObservedState, known_names, known_types,
-                       safe_ident, safe_value)
+from .observed import (UNEXPECTED_OPTION, UNEXPECTED_TYPE, Observation, ObservedState,
+                       known_names, known_types, safe_ident, safe_value)
 
 NOT_COMPARED = "NOT_COMPARED"
 
@@ -250,6 +250,15 @@ def compare_stage(state: ObservedState, model: m.DesiredModel, spec, stage: str)
 
     rest_obs = tuple(o for i, o in enumerate(observed) if i not in consumed_obs)
     rest_spec = tuple(b for i, b in enumerate(spec) if i not in consumed_spec)
+    # A leftover observed section of a package whose spec entries are all consumed (e.g. a
+    # second dropbear instance from S1, an extra firewall section from S2) is unexpected. It
+    # was previously reported only as X-PACKAGE and then dropped (fail-open, found in I2.8 P4).
+    rest_packages = {b.package for b in rest_spec}
+    for o in rest_obs:
+        if o.package not in rest_packages:
+            kind = "named" if o.name is not None else "anonymous"
+            dev.append(("X-UNEXPECTED", f"{o.package}: unexpected {kind} "
+                                        f"{safe_ident(o.type, types, UNEXPECTED_TYPE)} section"))
     dev += [(k, t) for k, t in st._exact_deviations(rest_obs, rest_spec, types=types,
                                                     options=opts)
             if k != "X-PACKAGE"]
@@ -287,23 +296,20 @@ _CREDENTIAL_OPTIONS = ("key", "password", "sae_password", "auth_secret", "acct_s
 
 # Explicitly approved comparison exclusions (final review F4): per (package, section type),
 # the options a baseline may list by name only (NOT_COMPARED). They are exactly the name-only
-# entries of the reviewed I1 S0 baseline (stages.synthetic_s0_baseline; tested). Hardware-
-# specific options (stages.HARDWARE_SPECIFIC_OPTIONS) and credential options are excluded for
-# every section. Any other value the presentation allowlist cannot print is NOT excluded: it
-# makes the proposal refuse until the owner reviews it (and the allowlists are extended).
+# entries of the reviewed reference S0 shape (stages.reference_s0_baseline; tested). Since
+# I2.8 P4 every other S0 value is compared:
+# - system.ntp server: the NTP server list is unmanaged while O3 is unresolved;
+# - wifi-iface ssid: the default SSID is free text and never printed.
+# Hardware- or device-specific options (stages.HARDWARE_SPECIFIC_OPTIONS: path, macaddr,
+# ula_prefix, cell_density, dhcp_default_duid) and credential options are excluded for every
+# section; their values stay on the device and are never printed or committed. Any other
+# value the presentation allowlist cannot print is NOT excluded: it makes the proposal refuse
+# until the owner reviews it (and the allowlists are extended).
 APPROVED_EXCLUSIONS = MappingProxyType({
-    ("network", "globals"): frozenset({"packet_steering", "ula_prefix"}),
-    ("network", "device"): frozenset({"macaddr"}),
-    ("network", "interface"): frozenset({"ip6assign"}),
-    ("dhcp", "dnsmasq"): frozenset({"domainneeded", "localise_queries", "local", "domain"}),
-    ("dhcp", "dhcp"): frozenset({"start", "limit", "leasetime"}),
-    ("dhcp", "odhcpd"): frozenset({"maindhcp"}),
-    ("system", "system"): frozenset({"hostname", "timezone", "zonename"}),
+    ("network", "globals"): frozenset({"dhcp_default_duid", "ula_prefix"}),
     ("system", "timeserver"): frozenset({"server"}),
-    ("wireless", "wifi-device"): frozenset({"channel", "htmode", "country", "path", "cell_density"}),
+    ("wireless", "wifi-device"): frozenset({"path"}),
     ("wireless", "wifi-iface"): frozenset({"ssid"}),
-    ("firewall", "defaults"): frozenset({"synflood_protect"}),
-    ("firewall", "zone"): frozenset({"mtu_fix"}),
 })
 
 

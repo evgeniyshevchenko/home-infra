@@ -158,7 +158,8 @@ class ObservationTest(unittest.TestCase):
     def test_committed_change_between_brackets_detected(self):
         """I2-R6: no reboot, no pending changes, but a committed config change."""
         out = device_outputs()
-        changed = out["export_network"].replace(b"'192.168.1.1'", b"'192.168.1.2'")
+        changed = out["export_network"].replace(b"'192.168.1.1/24'", b"'192.168.1.2/24'")
+        self.assertNotEqual(changed, out["export_network"])
         obs = ob.observe(runner_from(out, {"export_network": changed}))
         self.assertFalse(obs.stable)
         self.assertEqual(obs.changed, ("uci export network",))
@@ -243,7 +244,10 @@ class PresentationTest(unittest.TestCase):
 
     def test_expected_values_printed(self):
         text = "\n".join(od.present(ob.observe(runner_from(device_outputs())), MODEL))
-        self.assertIn("option ipaddr 192.168.1.1", text)
+        self.assertIn("list ipaddr [192.168.1.1/24]", text)            # P4: list with CIDR
+        self.assertIn("option dhcp_default_duid <value withheld>", text)
+        self.assertNotIn("SYNTHETICDUID", text)
+        self.assertIn("active VAPs (wireless interfaces): 0", text)
         self.assertIn("option PasswordAuth on", text)
         self.assertIn("STABLE", text)
         self.assertIn("not atomic", text)

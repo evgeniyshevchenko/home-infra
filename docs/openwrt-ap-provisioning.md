@@ -175,14 +175,15 @@ overlays defined in reviewed code (`stages.OVERLAYS`):
 | `recovery_lan` | `network.lan` `192.168.1.1/24` on `br-lan` with `lan2` only | S2–S3 (in S1 the original, untouched factory LAN is the recovery path) |
 | `recovery_zone` | firewall zone `recovery` with an SSH-only rule | S2–S3 |
 | `recovery_ssh` | second Dropbear instance `dropbear.recovery` on `lan`, key-only | S2–S3 |
-| `radios_off` | all radios disabled | S2 (asserted, not written: P-RADIOS-OFF), S3–S4 (written) |
+| `vaps_off` | no active VAP: the default `wifi-iface` sections are `disabled '1'` and no wireless interface exists (on the real S0 the radios themselves are **not** disabled, I2.8 P4) | S2 (asserted, not written: P-VAPS-OFF) |
+| `radios_off` | all radios disabled | S3–S4 (written, before any production VAP exists) |
 
 | Stage | Phase | Content of the phase delta |
 |---|---|---|
 | S0 | — | expected factory baseline; not a target; no operations |
-| S1 | base | hostname and time zone; `system.ntp` client on and server off, with no server list (O3); Dropbear claimed as `dropbear.main` with password login off; sysctl file, sysupgrade list, marker package file; service states. The factory LAN is untouched |
-| S2 | network | `br-trunk` (`wan`, `lan1`; `vlan_filtering`, `bridge_empty`); `bridge-vlan` 10/20/30/40/99 tagged on `wan` and `lan1`; VLAN interfaces with management `10.69.99.3/24`; `lan3` disabled; `wan`, `wan6` and `dhcp.wan` deleted; `br-lan` claimed as `br_lan` with `lan2` only; firewall defaults, default zones, forwardings and rules replaced by the management zone and rules plus the recovery overlay; `dropbear.main` bound to management (`DirectInterface`, `Interface` required absent); `dropbear.recovery` |
-| S3 | wireless | default `wifi-iface` sections deleted; channel, width and country per radio, radios disabled; the six `ap_*` VAPs with credential references |
+| S1 | base | hostname and time zone; `system.ntp` client on and server off, with no server list (O3); the existing named `dropbear.main` set in place (never renamed; I2.8 P4) with password login off; sysctl file, sysupgrade list, marker package file; service states. The factory LAN is untouched |
+| S2 | network | `br-trunk` (`wan`, `lan1`; `vlan_filtering`, `bridge_empty`); `bridge-vlan` 10/20/30/40/99 tagged on `wan` and `lan1`; VLAN interfaces with management `10.69.99.3/24`; `lan3` disabled; `wan`, `wan6` and `dhcp.wan` deleted; `br-lan` claimed as `br_lan` with `lan2` only; `network.lan` `ipaddr` owned as the exact list `['192.168.1.1/24']` (`REPLACE_LIST`, unchanged from S0) and `netmask` required absent; firewall defaults, default zones, forwardings and rules replaced by the management zone and rules plus the recovery overlay; `dropbear.main` bound to management (`DirectInterface`, `Interface` required absent); `dropbear.recovery` |
+| S3 | wireless | default `wifi-iface` sections deleted; band, channel, width and country per radio (radio0 changes from the S0 default 5g to 2g), radios disabled; the six `ap_*` VAPs with credential references |
 | S4 | finalize | recovery LAN, `br_lan`, `dhcp.lan`, recovery zone, rule and listener deleted and **required absent** from now on; `lan2` disabled |
 | S5 | radios | `disabled` removed from the three radios (required absent). No credential operation, no recovery operation (R16, I1-R2) |
 
@@ -190,7 +191,17 @@ overlays defined in reviewed code (`stages.OVERLAYS`):
 - the owned sections and options that must be present;
 - the named sections that must be absent (`absent`, e.g. all recovery sections in S4 and S5);
 - the options that must be absent (`Section.absent_options`): `dropbear.main.Interface` from
-  S2, `disabled` on the radios in S5, and `isolate`/`bridge_isolate` on non-Guest VAPs.
+  S2, `network.lan.netmask` in S2–S3, `disabled` on the radios in S5, and
+  `isolate`/`bridge_isolate` on non-Guest VAPs.
+
+**List and scalar options (I2.8 P4).** The real S0 holds `list ipaddr '192.168.1.1/24'` on
+`network.lan` (CIDR, no `netmask`). `REPLACE_LIST` means: delete the option whatever its
+current form (list or scalar of the same name), then add the items in order, so no stale
+address survives a form change. `SET` replaces a list of the same name completely. The S2
+recovery address is the exact existing S0 address, so recovery access is unchanged; an extra
+or different address, a scalar `ipaddr` or a remaining `netmask` is a stage deviation.
+`network.lan` is deleted and required absent from S4. The management interface is created by
+the tool with scalar `ipaddr`/`netmask` (no prior form).
 
 Everything else is **unmanaged**, for example the NTP server list while O3 is unresolved. The
 renderer refuses a target in which a previously owned section or option disappears without a
@@ -280,6 +291,13 @@ not verified" unless equality was actually checked.
   unoptimized.
 - No DFS, HE160, WPA3 or 802.11r.
 - RF measurement and channel planning are future work.
+- Real S0 (I2.8 P4, owner-reported): `radio0` 5g channel 36 VHT80, `radio1` 5g channel 36
+  HE80, `radio2` 2g channel 1 HE20; no `disabled` option on the radios; the three default
+  `wifi-iface` sections `disabled '1'`. Runtime: all radios up, zero wireless interfaces. phy0
+  supports 2.4 and 5 GHz, phy1 5 GHz HE, phy2 2.4 GHz HE. The approved assignment is kept:
+  `radio0` 2g HT20 channel 1 (IoT), `radio1` 5g HE80 channel 36, `radio2` 2g HE20 channel 11.
+  `band` is therefore owned from S3. The observed radio-to-PHY mapping is consistent with these
+  roles; final verification is the practical gate P-RADIO-MAPPING (S3, I4).
 
 **O3 (NTP server selection) is unresolved.**
 - The `hex` baseline uses `0.pl.pool.ntp.org` and `1.pl.pool.ntp.org` as an NTP client only.
@@ -299,22 +317,25 @@ not verified" unless equality was actually checked.
 | Provenance | Meaning | I1 |
 |---|---|---|
 | `EXPECTED_DOCUMENTED` | `stages.EXPECTED_S0`: partial expected-property assertions from documented OpenWrt 25.12 defaults | printed by `render --stage S0` |
-| `SYNTHETIC_TEST` | `tests/fixtures/openwrt_ap/synthetic_s0_uci_export.txt`, hand-written | compared in tests |
+| `RECONSTRUCTED_TEST` | `tests/fixtures/openwrt_ap/s0_reference_uci_export.txt`: the reference S0 shape reconstructed from the owner-reported live exports (I2.8 P4), withheld identifiers replaced by synthetic values; not an observed export, not approved | compared in tests |
+| `SYNTHETIC_TEST` | `tests/fixtures/openwrt_ap/synthetic_s0_uci_export.txt`, hand-written from documented defaults; superseded by P4 and kept only as a negative fixture | refused shape in tests |
 | `OBSERVED` | a real device export (I2, owner review required) | **refused** |
 
 `check_expected_s0` reports two separate results:
 
 1. **Expected-property match** (layer 1, partial): the `EXPECTED_S0` assertions. For example,
    firewall rule names must come from the documented default list.
-2. **Exact synthetic match** (layer 2): an exact comparison with
-   `stages.synthetic_s0_baseline()`, a clearly labelled synthetic and abridged baseline. It
-   reports:
+2. **Exact reference match** (layer 2): an exact comparison with
+   `stages.reference_s0_baseline()`, the complete reference S0 shape (I2.8 P4). Every section,
+   option and list is listed and every value is compared, except hardware- or device-specific
+   options, the NTP server list (O3) and the default SSID (names only). It reports:
    - missing sections and rules;
    - unexpected sections (including additional `system` sections) and unexpected packages;
    - duplicates;
    - missing or different security-relevant options (firewall policies and rule
      source/protocol/target, zone networks, masquerading, Dropbear authentication and port,
-     DHCP `ignore`, NTP server mode, radio `disabled` and band, default interface encryption);
+     DHCP `ignore`, NTP server mode, radio band, default interface encryption and
+     `disabled`, LED sections);
    - any option that the baseline does not list.
 
 Neither result is an **approved baseline match**. That requires the owner-approved observation
@@ -324,23 +345,21 @@ automatically. `S0Result.authorizes_mutation` is always false.
 Deviations name sections and option names, never values, and are never normalized away. The
 properties that remain unknown until I2 are listed in `stages.UNKNOWN_UNTIL_I2` and printed by
 `render --stage S0`:
-- the complete default firewall rule set;
-- default channel and width;
-- the NTP server list;
-- dnsmasq, odhcpd and DHCP pool options;
-- default hostname and time zone;
-- further Dropbear options;
-- hardware-specific options;
-- extra package sections.
+- the exact S0 baseline itself: only the owner-approved observation (I2.9) is
+  authoritative;
+- the NTP server list (O3);
+- hardware- and device-specific values and the default SSID (never compared);
+- the final radio-to-PHY mapping (P-RADIO-MAPPING);
+- the exact APK feed list.
 
 **PREREQUISITE gates are mandatory.** They are recorded in the offline model, and enforcement
 against the actual device state belongs to I2/I3.
 
 | Stage | Prerequisites |
 |---|---|
-| S1 | approved real S0 baseline; exactly one anonymous `dropbear` and `system` section; `system.ntp` present; key-only login verified before password login is disabled (R5) |
-| S2 | exactly one `br-lan` device; firewall defaults exactly as approved; `wan`/`wan6`/`dhcp.wan` observed; radios observed disabled; `ip-bridge` prepared offline from a trusted source with verified integrity in I2, and installed on the isolated device only in an authorized I4 operation (P-IP-BRIDGE-READY) |
-| S3 | default `wifi-iface` names observed |
+| S1 | approved real S0 baseline; exactly one `dropbear` section, the named `dropbear.main` (P-DROPBEAR-UNIQUE); exactly one anonymous `system` section; `system.ntp` present; key-only login verified before password login is disabled (R5) |
+| S2 | exactly one `br-lan` device; firewall defaults exactly as approved; `wan`/`wan6`/`dhcp.wan` observed; no active VAP (P-VAPS-OFF: default `wifi-iface` sections disabled and zero wireless interfaces; a radio that is up is not evidence of broadcasting); `ip-bridge` prepared offline from a trusted source with verified integrity in I2, and installed on the isolated device only in an authorized I4 operation (P-IP-BRIDGE-READY) |
+| S3 | default `wifi-iface` names observed; radio-to-PHY mapping verified (P-RADIO-MAPPING) |
 | S4 | **P-TRUNK-VLAN-VERIFIED** (V-BRIDGE-VLAN passed while isolated); **P-FAILSAFE-TEST** (AD-37, R17, before the production cutover); **P-TOPOLOGY** (approved AD-16 cabling, authorized cutover M8e); **P-MGMT-ACCESS-VERIFIED**, a fresh SSH connection to `10.69.99.3` through Management VLAN 99 with the trusted host identity and the administrative key, independent of the `lan2` recovery connection |
 | S5 | **P-S4-CONFIRMED**, **P-MGMT-ACCESS-VERIFIED**, **P-TOPOLOGY** |
 
@@ -356,7 +375,8 @@ against the actual device state belongs to I2/I3.
 **VERIFY gates** are runtime effects that the offline preview cannot establish. They are
 printed as `NOT VERIFIED; runtime effect not claimed`:
 - port disabling via device `enabled=0` (`lan3` in S2, `lan2` in S4);
-- renaming of claimed anonymous sections (Dropbear, `br-lan`);
+- renaming of the claimed anonymous `br-lan` section, and a single key-only Dropbear
+  instance after S1 (V-DROPBEAR-SINGLE; `dropbear.main` is not renamed);
 - the firewall state after the defaults are removed;
 - bridge VLAN membership (isolated and after the cutover);
 - recovery and management Dropbear listener binding, and key-only methods (R18.4);
@@ -896,8 +916,14 @@ values are not compared.
 - An option or list becomes a name-only `other` entry (NOT_COMPARED) only if it is an
   explicitly approved exclusion (final review F4). The exclusions are:
   - `compare.APPROVED_EXCLUSIONS`: per section type, exactly the name-only entries of the
-    reviewed I1 S0 baseline (pinned by a test);
-  - hardware-specific options;
+    reviewed reference S0 shape (pinned by a test). Since I2.8 P4 these are only the NTP
+    server list (O3) and the default SSID, plus the hardware/device-specific names below;
+    all other S0 values (dnsmasq, odhcpd, DHCP pool and RA, hostname and time zone, LED
+    sections, radio channel and width, every firewall option) are compared;
+  - hardware- or device-specific options (`path`, `macaddr`, `ula_prefix`, `cell_density`,
+    `dhcp_default_duid`): their values stay on the device and are never printed, compared
+    or committed. `dhcp_default_duid` is the device-generated DHCP unique identifier in
+    `network.globals` (P4);
   - credential options.
 - Any other comparison-relevant value the allowlists cannot print makes the proposal
   refuse ("not proposable until reviewed"). The diagnostic names the section and option
@@ -1024,14 +1050,72 @@ prints one record per line: `<name>-<version> <arch> {<origin>} (<license>) [ins
   - A machine-readable format is a candidate for later review, not adopted.
 - Regression tests use the five owner-reported records verbatim, with exact expected
   name/version pairs.
-- Status: fixed and tested offline. The next live `observe` is still to be run by the owner.
+- Status: fixed (770152b) and practically verified by the owner: the next live `observe`
+  returned exit 0 (STABLE; 183 installed packages parsed).
+
+**Practical finding P4 (I2.8, 2026-12-07; base commit 770152b; owner-reported).**
+- Live results: `verify-key` and `preflight` exit 0; `observe` exit 0, STABLE, 14.4 s.
+  Platform `xiaomi,ax3600`, OpenWrt 25.12.6 r33311-981c978eff, `qualcommax/ipq807x`;
+  apk-tools 3.0.5, 183 installed packages, `ip-bridge` absent. Pending UCI changes 0;
+  `/etc/ap-txn`, stage marker, enrollment and backup residue absent; `authorized_keys` one
+  entry. `baseline propose` correctly refused (exit 3, unexpected option names);
+  `APPROVED_S0` remains empty.
+- Port mapping: the cable was on logical `lan1`; the owner moved it to `lan2` (the recovery
+  port). Verified afterwards: carriers `lan1=0`, `lan2=1`, `lan3=0`, `wan=0`. The target
+  topology is unchanged.
+- The real S0 configuration (owner-executed read-only UCI exports, identifiers withheld)
+  differs from the documented-default model:
+  - `network`: `list ipaddr` with CIDR on `loopback` and `lan` (no `netmask`);
+    `globals` holds `dhcp_default_duid` and `ula_prefix`;
+  - `dhcp`: complete dnsmasq, odhcpd, DHCP pool and RA options;
+  - `dropbear`: one section, already **named** `main`, with `enable '1'`;
+  - `system`: `ttylogin`, `log_size`, `urandom_seed`, time zone `GMT0`, four pool NTP servers
+    and five LED sections;
+  - `wireless`: radios without `disabled` (radio0 5g VHT80), default `wifi-iface` sections
+    `disabled '1'`;
+  - `firewall`: `syn_flood`, wan zone `forward DROP`, nine default rules including ICMPv6,
+    MLD, IPsec ESP and ISAKMP.
+- Runtime facts: no wireless interfaces (radios up, `disabled=no`, interfaces 0); LAN
+  `192.168.1.1/24`; no default routes; dnsmasq, odhcpd, dropbear, sysntpd and uhttpd enabled
+  and running; firewall enabled with `inet fw4` (28 chains, 47 rules; a zero procd
+  running-instance count does not by itself show a firewall failure); TCP listeners 22, 53,
+  80, 443 (IPv4 and IPv6); forwarding sysctls all 1; desired `sysupgrade.conf` entries absent;
+  device clock stale (no upstream). APK: 8 feeds, 1 official-shaped.
+- Corrections (offline, tested):
+  - reference S0 shape `stages.reference_s0_baseline()` and fixture
+    `s0_reference_uci_export.txt` (reconstructed; synthetic replacements for withheld
+    identifiers; not approved);
+  - exact value allowlists for the new options (no new exclusions except
+    `dhcp_default_duid`, a device-specific identifier);
+  - `dropbear.main` is used in place (`Origin.EXISTING`), never renamed;
+    P-DROPBEAR-UNIQUE requires exactly that one section; V-CLAIM-RENAME replaced by
+    V-DROPBEAR-SINGLE; all authentication gates unchanged;
+  - `network.lan` list semantics as described in §5;
+  - LED sections and unrelated system options are compared unchanged in every stage and
+    never owned;
+  - S2 asserts `vaps_off` (P-VAPS-OFF) instead of disabled radios; radios are disabled in
+    S3 before production VAPs are created, which become active only in S5; `band` owned;
+    P-RADIO-MAPPING added;
+  - firewall: every stock zone, forwarding and rule (including masquerading and the wan
+    rules) is removed by the S2 default deletion and its absence is compared in S2–S5;
+  - a pre-existing fail-open in `compare_stage` was fixed: an extra section of a package whose
+    S0 entries are all owned (for example a second Dropbear instance from S1 or an extra
+    firewall section from S2) was dropped as `X-PACKAGE`; it is now `X-UNEXPECTED`.
+- APK feed classification (`observed.FEED_RE`) is reviewed but **not changed**. The pattern
+  does not allow `-` or `.` in the path segment before the last directory, so architecture
+  feeds such as `.../packages/aarch64_cortex-a53/<feed>/packages.adb` and versioned kmod feeds
+  cannot be classified as official-shaped. The exact feed URLs were not reported, so the
+  format is not guessed. Needed evidence: the owner-reported list of the 8 feed URLs
+  (public; sanitized if needed). "Official-shaped" never implies authenticity, and no
+  repository compromise is inferred.
+- Status: `APPROVED_S0` stays empty; I2.9 approval and binding remain separate owner actions.
 
 **I2 limitations.**
-- I2.8 is in progress: `localnet`, trust import, `auth-methods`, `enroll-key`, `verify-key`
-  and `preflight` have run against xiaomi_01 (owner-reported, findings P1–P3). `observe` and
-  `backup` have not yet completed against a device.
+- I2.8 is in progress: `localnet`, trust import, `auth-methods`, `enroll-key`, `verify-key`,
+  `preflight` and `observe` have run against xiaomi_01 (owner-reported, findings P1–P4).
+  A live `baseline propose` with the P4 corrections and `backup` have not yet run.
 - Probe output formats are modeled on documented OpenWrt 25.12 behavior and synthetic data,
-  corrected where real output differed (P3). Further real observations may need parser
+  corrected where real output differed (P3, P4). Further real observations may need parser
   adjustments; parse failures refuse rather than guess.
 - The device-side BusyBox behavior of the enrollment and backup scripts is not yet verified
   (§17).

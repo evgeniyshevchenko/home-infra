@@ -6,17 +6,21 @@
 # status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
 UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
 PREREQUISITE              P-DEFAULT-IFACES: default wifi-iface section names default_radio0..2 are observed before deletion (deleted only if present) [MANDATORY; establish in I2; NOT VERIFIED]
+PREREQUISITE              P-RADIO-MAPPING: radio-to-PHY mapping practically verified before radios are configured: radio0 (dual-band PHY, configured 2g for IoT), radio1 (5 GHz HE), radio2 (2.4 GHz HE); the observed mapping is consistent but not final [MANDATORY; establish in I4; NOT VERIFIED]
 DELETE_SECTION            wireless.default_radio0 (deleted only if present)
 DELETE_SECTION            wireless.default_radio1 (deleted only if present)
 DELETE_SECTION            wireless.default_radio2 (deleted only if present)
+SET                       wireless.radio0.band = '2g'
 SET                       wireless.radio0.channel = '1'
 SET                       wireless.radio0.htmode = 'HT20'
 SET                       wireless.radio0.country = 'PL'
 SET                       wireless.radio0.disabled = '1'
+SET                       wireless.radio1.band = '5g'
 SET                       wireless.radio1.channel = '36'
 SET                       wireless.radio1.htmode = 'HE80'
 SET                       wireless.radio1.country = 'PL'
 SET                       wireless.radio1.disabled = '1'
+SET                       wireless.radio2.band = '2g'
 SET                       wireless.radio2.channel = '11'
 SET                       wireless.radio2.htmode = 'HE20'
 SET                       wireless.radio2.country = 'PL'

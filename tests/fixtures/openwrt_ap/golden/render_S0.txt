@@ -7,27 +7,24 @@ UNRESOLVED                O3: NTP server selection unresolved: system.ntp server
 # provenance: EXPECTED_DOCUMENTED = expected (documented OpenWrt 25.12.6 defaults; not observed)
 # other provenances: SYNTHETIC_TEST = synthetic unit-test fixture (not an observed device export); OBSERVED = observed device export (I2; requires owner review)
 # no operations: S0 is the state before S1; live S0 validation is not claimed
-# layer 1: partial expected-property assertions (EXPECT); layer 2: exact comparison with the synthetic, abridged baseline (26 sections; tests only)
+# layer 1: partial expected-property assertions (EXPECT); layer 2: exact comparison with the reference S0 shape reconstructed from owner-reported exports (37 sections; tests only; not approved)
 # approved device baseline: NONE -- observed and approved by the owner in I2; the first observation is never trusted automatically
 EXPECT                    E-NET-SECTIONS: network holds exactly: interface loopback, globals globals, one anonymous device br-lan, interfaces lan, wan, wan6
-EXPECT                    E-NET-LAN: network.lan: proto static, device br-lan, ipaddr 192.168.1.1, netmask 255.255.255.0
+EXPECT                    E-NET-LAN: network.lan: proto static, device br-lan, list ipaddr exactly 192.168.1.1/24, no netmask
 EXPECT                    E-NET-BRLAN: exactly one device named br-lan, type bridge, ports lan1 lan2 lan3
 EXPECT                    E-NET-WAN: network.wan proto dhcp on device wan; network.wan6 proto dhcpv6
 EXPECT                    E-DHCP: dhcp holds exactly: one anonymous dnsmasq, dhcp lan, dhcp wan, odhcpd odhcpd
-EXPECT                    E-DROPBEAR: exactly one anonymous dropbear section, no named instances
-EXPECT                    E-SYSTEM: system holds exactly one anonymous system section and the named timeserver ntp, nothing else
-EXPECT                    E-WIFI-RADIOS: wifi-device radio0, radio1, radio2 with disabled=1 and the platform band; no other wifi-device
-EXPECT                    E-WIFI-IFACES: wifi-iface default_radio0..2 only, encryption none, on their own radio; no other wifi-iface
+EXPECT                    E-DROPBEAR: exactly one dropbear section, the named dropbear.main; no anonymous or other named instance
+EXPECT                    E-SYSTEM: system holds exactly one anonymous system section, the named timeserver ntp and the five named led sections led_wan_port_link, led_lan1_port_link, led_lan2_port_link, led_lan3_port_link, led_wan; nothing else
+EXPECT                    E-WIFI-RADIOS: wifi-device radio0, radio1, radio2 with the S0 default bands 5g, 5g, 2g; no other wifi-device; radios are not required to be disabled
+EXPECT                    E-WIFI-IFACES: wifi-iface default_radio0..2 only, each disabled=1, encryption none, on its own radio; no other wifi-iface (no active VAP)
 EXPECT                    E-FW-DEFAULTS: firewall: one defaults section, zones named lan and wan only, one forwarding lan->wan, rules named only from the documented default list
 EXPECT                    E-NO-MARKER: no ap_provision package
-UNKNOWN_UNTIL_I2          the complete default firewall rule set and every rule option (the synthetic baseline is abridged)
-UNKNOWN_UNTIL_I2          default radio channel and width values, and any country setting
-UNKNOWN_UNTIL_I2          the default NTP server list (unmanaged while O3 is unresolved)
-UNKNOWN_UNTIL_I2          dnsmasq, odhcpd and dhcp lan pool options
-UNKNOWN_UNTIL_I2          default hostname, time zone and zone name
-UNKNOWN_UNTIL_I2          Dropbear options beyond Port, PasswordAuth and RootPasswordAuth defaults
-UNKNOWN_UNTIL_I2          hardware-specific options (path, macaddr, ula_prefix, cell_density)
-UNKNOWN_UNTIL_I2          whether additional packages ship UCI sections in the installed image
-IGNORED                   hardware-specific options are never asserted, copied or rendered: path, macaddr, ula_prefix, cell_density
+UNKNOWN_UNTIL_I2          the exact S0 baseline: the reference shape is reconstructed from owner-reported exports (I2.8 P4); only the owner-approved observation (I2.9) is authoritative
+UNKNOWN_UNTIL_I2          the NTP server list (unmanaged while O3 is unresolved)
+UNKNOWN_UNTIL_I2          hardware- and device-specific values (path, macaddr, ula_prefix, cell_density, dhcp_default_duid) and the default SSID: never compared
+UNKNOWN_UNTIL_I2          the final radio-to-PHY mapping (practical gate P-RADIO-MAPPING)
+UNKNOWN_UNTIL_I2          the exact APK feed list (official-shaped classification is not authenticity)
+IGNORED                   hardware- or device-specific options are never asserted, copied or rendered: path, macaddr, ula_prefix, cell_density, dhcp_default_duid
 # credentials: references only; presence / policy compliance / exact equality / cross-AP parity NOT VERIFIED (offline)
 # expected and synthetic baselines never authorize device mutations; PREREQUISITE and VERIFY gates are unverified

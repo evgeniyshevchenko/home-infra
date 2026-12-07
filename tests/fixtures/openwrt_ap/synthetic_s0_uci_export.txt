@@ -2,6 +2,10 @@
 # configuration. NOT an observed device export: it was not read from xiaomi_01 or any other
 # device. It contains no hardware identifiers (no path, macaddr, ula_prefix) and no
 # credentials. Matching it never authorizes a device mutation.
+# SUPERSEDED (I2.8 practical finding P4): the documented-default shape below differs from the
+# real S0 (anonymous dropbear, scalar ipaddr/netmask, disabled radios, abridged sections). It is
+# kept only as a NEGATIVE fixture: it must not match the reference S0 shape
+# (s0_reference_uci_export.txt).
 package network
 
 config interface 'loopback'

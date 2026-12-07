@@ -17,10 +17,15 @@ order:
 
 Operation semantics (I1-C5):
 
-- ``SET`` / ``SET_UNIQUE``  scalar option set (named section / single anonymous section);
+- ``SET`` / ``SET_UNIQUE``  scalar option set (named section / single anonymous section); a
+                            list of the same name is replaced completely (uci set
+                            semantics), never merged;
 - ``REPLACE_LIST``          complete, ordered, duplicate-free replacement of a list option.
-                            A future applier deletes the list and adds the items in order;
-                            applying it twice yields the same result;
+                            A future applier deletes the option first, whatever its current
+                            form (list or scalar of the same name), and adds the items in
+                            order, so no stale entry survives a scalar/list form change
+                            (I2.8 P4, network.lan ipaddr); applying it twice yields the same
+                            result;
 - ``ADD_LIST_ITEM``         optional single-item addition. Never emitted for an owned list
                             (bridge ports, VLAN ports, firewall networks, DNS, NTP servers);
                             ``check_ops`` rejects it there;
@@ -361,14 +366,15 @@ def render_s0(model: m.DesiredModel) -> list[str]:
                  f"OBSERVED = {st.Provenance.OBSERVED.value}")
     lines.append("# no operations: S0 is the state before S1; live S0 validation is not claimed")
     lines.append("# layer 1: partial expected-property assertions (EXPECT); layer 2: exact "
-                 f"comparison with the synthetic, abridged baseline "
-                 f"({len(st.synthetic_s0_baseline(model.platform.radios))} sections; tests only)")
+                 f"comparison with the reference S0 shape reconstructed from owner-reported "
+                 f"exports ({len(st.reference_s0_baseline(model.platform.radios))} sections; "
+                 f"tests only; not approved)")
     lines.append("# approved device baseline: NONE -- observed and approved by the owner in I2; "
                  "the first observation is never trusted automatically")
     lines += [f"{'EXPECT':<25} {e.id}: {e.text}" for e in st.EXPECTED_S0]
     lines += [f"{'UNKNOWN_UNTIL_I2':<25} {text}" for text in st.UNKNOWN_UNTIL_I2]
-    lines.append(f"{'IGNORED':<25} hardware-specific options are never asserted, copied or "
-                 f"rendered: {', '.join(st.HARDWARE_SPECIFIC_OPTIONS)}")
+    lines.append(f"{'IGNORED':<25} hardware- or device-specific options are never asserted, "
+                 f"copied or rendered: {', '.join(st.HARDWARE_SPECIFIC_OPTIONS)}")
     lines += _footer()
     return lines
 

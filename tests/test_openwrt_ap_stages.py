@@ -18,7 +18,9 @@ from scripts.openwrt_ap import uci  # noqa: E402
 
 SITE_TOML = REPO_ROOT / "sites" / "wroclaw_01" / "network" / "openwrt-ap.toml"
 DEVICE_TOML = REPO_ROOT / "sites" / "wroclaw_01" / "network" / "xiaomi_01" / "desired" / "ap.toml"
-FIXTURE = REPO_ROOT / "tests" / "fixtures" / "openwrt_ap" / "synthetic_s0_uci_export.txt"
+FIXTURE = REPO_ROOT / "tests" / "fixtures" / "openwrt_ap" / "s0_reference_uci_export.txt"
+# superseded documented-default shape, kept as a negative fixture (I2.8 P4)
+OLD_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "openwrt_ap" / "synthetic_s0_uci_export.txt"
 FAKE_PSK = "Zz9SyntheticPskValue01"
 
 
@@ -56,6 +58,9 @@ class TargetTest(unittest.TestCase):
     def test_overlays(self):
         self.assertEqual(self.t["S1"].overlays, ())
         self.assertIn("recovery_lan", self.t["S2"].overlays)
+        self.assertIn("vaps_off", self.t["S2"].overlays)          # asserted, not written (P4)
+        self.assertNotIn("radios_off", self.t["S2"].overlays)
+        self.assertIn("radios_off", self.t["S3"].overlays)
         self.assertIn("recovery_lan", self.t["S3"].overlays)
         self.assertEqual(self.t["S4"].overlays, ("radios_off",))
         self.assertEqual(self.t["S5"].overlays, ())
@@ -69,8 +74,13 @@ class TargetTest(unittest.TestCase):
     def test_recovery_lan_only_in_s2_s3_and_only_on_lan2(self):
         for s in ("S2", "S3"):
             smap = self.t[s].section_map()
-            lan = smap[("network", "lan")].option_map()
-            self.assertEqual((lan["ipaddr"], lan["netmask"]), ("192.168.1.1", "255.255.255.0"))
+            lan_sec = smap[("network", "lan")]
+            lan = lan_sec.option_map()
+            # I2.8 P4: exact complete list with CIDR; no scalar netmask may remain
+            self.assertEqual(lan["ipaddr"], st.ListValue(("192.168.1.1/24",)))
+            self.assertNotIn("netmask", lan)
+            self.assertEqual(lan_sec.absent_options, ("netmask",))
+            self.assertIs(lan_sec.origin, st.Origin.EXISTING)
             self.assertEqual(smap[("network", "br_lan")].option_map()["ports"].items, ("lan2",))
             self.assertIn(("dropbear", "recovery"), smap)
             self.assertIn(("firewall", "recovery_zone"), smap)
@@ -112,9 +122,12 @@ class TargetTest(unittest.TestCase):
         self.assertEqual(set(radios), {"radio0", "radio1", "radio2"})
         for opts in radios.values():
             self.assertNotIn("disabled", opts)
-        self.assertEqual((radios["radio0"]["channel"], radios["radio0"]["htmode"]), ("1", "HT20"))
-        self.assertEqual((radios["radio1"]["channel"], radios["radio1"]["htmode"]), ("36", "HE80"))
-        self.assertEqual((radios["radio2"]["channel"], radios["radio2"]["htmode"]), ("11", "HE20"))
+        for radio, want in {"radio0": ("2g", "1", "HT20"), "radio1": ("5g", "36", "HE80"),
+                            "radio2": ("2g", "11", "HE20")}.items():
+            o = radios[radio]
+            self.assertEqual((o["band"], o["channel"], o["htmode"]), want)
+        # radio0 changes band (5g on the real S0, 2g IoT role): owned from S3 on
+        self.assertEqual(st.S0_RADIO_BANDS["radio0"], "5g")
 
     def test_vap_mapping(self):
         smap = self.t["S5"].section_map()
@@ -277,10 +290,10 @@ class GatesTest(unittest.TestCase):
     def test_required_runtime_gates(self):
         ids = {g.id for gates in st.PHASE_GATES.values() for g in gates}
         for required in ("V-PORT-DISABLE", "V-PORT-DISABLE-LAN2", "V-RADIO-ACTIVATION",
-                         "V-RECOVERY-LISTENER", "V-CLAIM-RENAME", "V-BRLAN-CLAIM",
+                         "V-RECOVERY-LISTENER", "V-DROPBEAR-SINGLE", "V-BRLAN-CLAIM",
                          "V-FW-DEFAULTS-REMOVED", "V-BRIDGE-VLAN", "P-DROPBEAR-UNIQUE",
-                         "P-BRLAN-UNIQUE", "P-FW-DEFAULTS", "P-S0-BASELINE", "P-RADIOS-OFF",
-                         "V-MARKER-PACKAGE"):
+                         "P-BRLAN-UNIQUE", "P-FW-DEFAULTS", "P-S0-BASELINE", "P-VAPS-OFF",
+                         "P-RADIO-MAPPING", "P-KEY-ONLY", "V-MARKER-PACKAGE"):
             self.assertIn(required, ids)
 
     def ids(self, stage, kind):
@@ -319,24 +332,44 @@ class GatesTest(unittest.TestCase):
 
 
 class ExpectedBaselineTest(unittest.TestCase):
-    """R18.5 / I1-C6: expected vs synthetic vs observed baselines."""
+    """R18.5 / I1-C6: expected vs reference vs observed baselines (reference S0 shape, P4)."""
 
     def setUp(self):
         self.text = FIXTURE.read_text(encoding="utf-8")
         self.parsed = uci.parse_export(self.text)
 
     def check(self, text):
-        return st.check_expected_s0(uci.parse_export(text), st.Provenance.SYNTHETIC_TEST)
+        return st.check_expected_s0(uci.parse_export(text), st.Provenance.RECONSTRUCTED_TEST)
 
-    def test_fixture_is_labelled_synthetic(self):
-        self.assertTrue(self.text.startswith("# SYNTHETIC"))
-        self.assertIn("NOT an observed device export", self.text)
-        for sec in self.parsed:
-            for name, _ in sec.options + tuple((k, None) for k, _ in sec.lists):
-                self.assertNotIn(name, st.HARDWARE_SPECIFIC_OPTIONS)
+    def test_fixture_provenance_label(self):
+        self.assertTrue(self.text.startswith("# RECONSTRUCTED"))
+        for phrase in ("owner-reported read-only UCI exports", "replaced by SYNTHETIC values",
+                       "NOT an observed device export", "NOT an approved S0"):
+            self.assertIn(phrase, self.text)
+
+    def test_withheld_identifiers_never_compared(self):
+        """Synthetic replacements (duid, ULA prefix, path, SSID) are name-only, never values."""
+        withheld = {"dhcp_default_duid", "ula_prefix", "path", "ssid"}
+        for b in st.reference_s0_baseline():
+            self.assertFalse(withheld & {k for k, _ in b.options + b.lists + b.match}, b.label())
+        self.assertIn("dhcp_default_duid", st.HARDWARE_SPECIFIC_OPTIONS)
+        changed = (self.text.replace("SYNTHETICDUID0000", "OTHERDUID")
+                   .replace("fd00:0:0::/48", "fd11::/48")
+                   .replace("platform/synthetic-radio0", "platform/other")
+                   .replace("SyntheticSsid1", "Other"))
+        self.assertNotEqual(changed, self.text)
+        self.assertTrue(self.check(changed).matches)
+
+    def test_superseded_documented_shape_refused(self):
+        r = st.check_expected_s0(uci.parse_export(OLD_FIXTURE.read_text(encoding="utf-8")),
+                                 st.Provenance.SYNTHETIC_TEST)
+        ids = {d[0] for d in r.expected_property_deviations}
+        self.assertTrue({"E-NET-LAN", "E-DROPBEAR", "E-SYSTEM", "E-WIFI-IFACES",
+                         "E-WIFI-RADIOS"} <= ids, ids)
+        self.assertFalse(r.exact_synthetic_match)
 
     def test_fixture_matches_but_never_authorizes(self):
-        r = st.check_expected_s0(self.parsed, st.Provenance.SYNTHETIC_TEST)
+        r = st.check_expected_s0(self.parsed, st.Provenance.RECONSTRUCTED_TEST)
         self.assertTrue(r.matches)
         self.assertTrue(r.expected_property_match)
         self.assertTrue(r.exact_synthetic_match)
@@ -404,9 +437,17 @@ class ExpectedBaselineTest(unittest.TestCase):
             ("option PasswordAuth 'on'", "option PasswordAuth 'off'", "option PasswordAuth"),
             ("option Port '22'\n", "option Port '22'\n\toption GatewayPorts 'on'\n",
              "unexpected option GatewayPorts"),
-            ("option input 'REJECT'\n\toption output 'ACCEPT'\n\toption forward 'REJECT'\n"
-             "\toption synflood_protect", "option input 'ACCEPT'\n\toption output 'ACCEPT'\n"
-             "\toption forward 'REJECT'\n\toption synflood_protect", "option input"),
+            ("option syn_flood '1'\n\toption input 'REJECT'",
+             "option syn_flood '1'\n\toption input 'ACCEPT'", "option input"),
+            ("option syn_flood '1'", "option syn_flood '0'", "option syn_flood"),
+            ("option forward 'DROP'", "option forward 'ACCEPT'", "zone name=wan: option forward"),
+            ("option enable '1'", "option enable '0'", "dropbear.main: option enable"),
+            ("option rebind_protection '1'", "option rebind_protection '0'",
+             "option rebind_protection"),
+            ("option ttylogin '0'", "option ttylogin '1'", "option ttylogin"),
+            ("list ra_flags 'other-config'", "list ra_flags 'none'", "dhcp.lan: list ra_flags"),
+            ("option src_ip 'fe80::/10'", "option src_ip '::/0'",
+             "rule name=Allow-MLD: option src_ip"),
             ("list network 'wan6'\n\toption input 'REJECT'", "list network 'wan6'\n"
              "\toption input 'ACCEPT'", "zone name=wan: option input"),
             ("option masq '1'", "option masq '0'", "option masq"),
@@ -435,12 +476,14 @@ class ExpectedBaselineTest(unittest.TestCase):
     def test_unknown_properties_documented(self):
         self.assertTrue(st.UNKNOWN_UNTIL_I2)
         joined = " ".join(st.UNKNOWN_UNTIL_I2)
-        for phrase in ("firewall rule set", "channel", "NTP server list"):
+        for phrase in ("NTP server list", "radio-to-PHY mapping", "feed", "I2.9"):
             self.assertIn(phrase, joined)
 
     def test_observed_and_expected_provenance_refused(self):
         with self.assertRaises(st.StageError):
             st.check_expected_s0(self.parsed, st.Provenance.OBSERVED)
+        with self.assertRaises(st.StageError):
+            st.check_expected_s0(self.parsed, st.Provenance.APPROVED_OBSERVED)
         with self.assertRaises(st.StageError):
             st.check_expected_s0(self.parsed, st.Provenance.EXPECTED_DOCUMENTED)
 
@@ -464,10 +507,31 @@ class ExpectedBaselineTest(unittest.TestCase):
     def test_br_lan_ports_differ(self):
         self.assertDeviation(self.text.replace("\tlist ports 'lan3'\n", ""), "E-NET-BRLAN")
 
-    def test_radio_enabled(self):
-        text = self.text.replace("option htmode 'HE80'\n\toption disabled '1'",
-                                 "option htmode 'HE80'\n\toption disabled '0'")
+    def test_active_default_vap(self):
+        """P4: radios are enabled on S0; the guarantee is that no default VAP is active."""
+        text = self.text.replace("option ssid 'SyntheticSsid1'\n\toption encryption 'none'\n"
+                                 "\toption disabled '1'",
+                                 "option ssid 'SyntheticSsid1'\n\toption encryption 'none'\n"
+                                 "\toption disabled '0'")
+        self.assertNotEqual(text, self.text)
+        self.assertDeviation(text, "E-WIFI-IFACES")
+        removed = self.text.replace("\toption encryption 'none'\n\toption disabled '1'\n\n"
+                                    "config wifi-device 'radio2'",
+                                    "\toption encryption 'none'\n\nconfig wifi-device 'radio2'")
+        self.assertNotEqual(removed, self.text)
+        self.assertDeviation(removed, "E-WIFI-IFACES")
+
+    def test_radio_band_differs_from_s0_default(self):
+        text = self.text.replace("option band '5g'\n\toption channel '36'\n\toption htmode 'VHT80'",
+                                 "option band '2g'\n\toption channel '36'\n\toption htmode 'VHT80'")
+        self.assertNotEqual(text, self.text)
         self.assertDeviation(text, "E-WIFI-RADIOS")
+
+    def test_radio_without_disabled_option_is_expected(self):
+        for sec in self.parsed:
+            if sec.type == "wifi-device":
+                self.assertIsNone(sec.option("disabled"))
+        self.assertTrue(self.check(self.text).matches)
 
     def test_unexpected_radio_not_normalized_away(self):
         text = self.text.replace("config wifi-iface 'default_radio0'",
@@ -488,8 +552,30 @@ class ExpectedBaselineTest(unittest.TestCase):
                              "\toption stage 'S1'\n", "E-NO-MARKER")
 
     def test_lan_address_differs(self):
-        self.assertDeviation(self.text.replace("option ipaddr '192.168.1.1'",
-                                               "option ipaddr '192.168.2.1'"), "E-NET-LAN")
+        self.assertDeviation(self.text.replace("list ipaddr '192.168.1.1/24'",
+                                               "list ipaddr '192.168.2.1/24'"), "E-NET-LAN")
+        # scalar form, or an extra stale address, is not the S0 shape
+        self.assertDeviation(self.text.replace("list ipaddr '192.168.1.1/24'",
+                                               "option ipaddr '192.168.1.1'\n"
+                                               "\toption netmask '255.255.255.0'"), "E-NET-LAN")
+        self.assertDeviation(self.text.replace("list ipaddr '192.168.1.1/24'",
+                                               "list ipaddr '192.168.1.1/24'\n"
+                                               "\tlist ipaddr '10.0.0.9/24'"), "E-NET-LAN")
+
+    def test_extra_or_anonymous_dropbear_instance(self):
+        self.assertDeviation(self.text.replace("config dropbear 'main'", "config dropbear"),
+                             "E-DROPBEAR")
+        self.assertDeviation(self.text.replace(
+            "package system\n", "config dropbear\n\toption Port '2222'\n\npackage system\n"),
+            "E-DROPBEAR")
+
+    def test_led_sections_required_and_exact(self):
+        r = self.assertExact(self.drop_section("config led 'led_wan'"),
+                             "system.led_wan: missing section")
+        self.assertIn("E-SYSTEM", [d[0] for d in r.expected_property_deviations])
+        self.assertExact(self.text.replace("option sysfs 'blue:network'",
+                                           "option sysfs 'green:network'"),
+                         "system.led_wan: option sysfs missing or different")
 
     def test_parser_rejects_bad_input(self):
         for bad in ("config interface 'x'\n", "package network\noption a 'b'\n",

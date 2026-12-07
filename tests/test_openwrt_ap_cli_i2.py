@@ -25,7 +25,7 @@ REC = ["--endpoint", "recovery", "--owner-confirms-cabling"]
 LABEL = ["--label", "s0-test"]
 COVERED = "LIST /etc/config/network\nLIST /etc/dropbear/authorized_keys\nLIST /etc/sysupgrade.conf\n"
 DENIED = ok(b"", 255, b"root@192.168.1.1: Permission denied (publickey,password).\r\n")
-SPEC = st.synthetic_s0_baseline({"radio0": "2g", "radio1": "5g", "radio2": "2g"})
+SPEC = st.reference_s0_baseline({"radio0": "2g", "radio1": "5g", "radio2": "2g"})
 
 
 def tree(path: Path) -> dict:
@@ -168,6 +168,12 @@ class BootstrapTest(unittest.TestCase):
         code, out, err, _ = e.run(["baseline", "propose"] + REC)
         self.assertEqual(code, 0, err)
         self.assertIn("NOT approved", out)
+        # I2.8 P4: the reference S0 shape is proposable; withheld values never printed
+        for withheld in ("SYNTHETICDUID", "fd00:0:0::", "synthetic-radio", "SyntheticSsid",
+                         "pool.ntp.org"):
+            self.assertNotIn(withheld, out + err)
+        self.assertIn("'dhcp_default_duid'", out)          # name only, in other=(...)
+        self.assertEqual(st.APPROVED_S0, ())
 
     def test_validate_plan_bind_refuse_without_approved_baseline(self):
         e = Env(self)
@@ -322,7 +328,8 @@ class ApprovedBaselineFlowTest(unittest.TestCase):
     def test_inconsistent_observation_refused(self):
         e = Env(self)
         out = device_outputs()
-        changed = out["export_network"].replace(b"'192.168.1.1'", b"'192.168.1.2'")
+        changed = out["export_network"].replace(b"'192.168.1.1/24'", b"'192.168.1.2/24'")
+        self.assertNotEqual(changed, out["export_network"])
         with mock.patch.object(st, "APPROVED_S0", SPEC):
             code, _, err, _ = e.run(["validate", "--stage", "S0"] + REC,
                                     export_network=lambda n, s: out["export_network"] if n == 1 else changed)

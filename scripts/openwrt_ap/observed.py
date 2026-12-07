@@ -33,14 +33,44 @@ SAFE_ENUMS = {
     "mode": {"ap", "sta", "monitor", "mesh"},
     "encryption": {"none", "psk2", "psk2+ccmp", "psk-mixed", "sae", "sae-mixed", "owe"},
     "family": {"ipv4", "ipv6", "any"},
-    "icmp_type": {"echo-request", "echo-reply", "destination-unreachable"},
+    "icmp_type": set(st.ICMPV6_INPUT_TYPES) | set(st.MLD_TYPES),
     "proto_fw": {"tcp", "udp", "icmp", "igmp", "esp", "all"},
+    # dhcp lan service modes and RA flags (I2.8 P4)
+    "dhcpv4": {"server", "relay", "hybrid", "disabled"},
+    "dhcpv6": {"server", "relay", "hybrid", "disabled"},
+    "ra": {"server", "relay", "hybrid", "disabled"},
+    "ra_flags": {"managed-config", "other-config", "home-agent", "none"},
 }
-BOOL_OPTIONS = {"disabled", "enabled", "enable_server", "masq", "mtu_fix", "ignore",
+BOOL_OPTIONS = {"disabled", "enabled", "enable", "enable_server", "masq", "mtu_fix", "ignore",
                 "vlan_filtering", "bridge_empty", "hidden", "isolate", "bridge_isolate",
-                "wps_pushbutton", "ieee80211r", "synflood_protect", "packet_steering",
-                "domainneeded", "localise_queries", "maindhcp"}
-NUMERIC_OPTIONS = {"Port", "dest_port", "vlan", "ip6assign", "start", "limit"}
+                "wps_pushbutton", "ieee80211r", "synflood_protect", "syn_flood",
+                "packet_steering", "maindhcp", "ra_slaac", "ttylogin", "urandom_seed",
+                # dnsmasq switches (I2.8 P4)
+                "domainneeded", "boguspriv", "filterwin2k", "localise_queries",
+                "rebind_protection", "rebind_localhost", "expandhosts", "nonegcache",
+                "authoritative", "readethers", "nonwildcard", "localservice", "filter_aaaa",
+                "filter_a"}
+NUMERIC_OPTIONS = {"Port", "dest_port", "vlan", "ip6assign", "start", "limit", "cachesize",
+                   "ednspacket_max", "loglevel", "log_size"}
+# Exact constant values of the reference S0 shape (I2.8 P4): printed and compared only when
+# equal to one of these; anything else is withheld (and refuses a proposal).
+CONSTANT_VALUES = {
+    "local": {"/lan/"}, "domain": {"lan"},
+    "leasefile": {"/tmp/dhcp.leases", "/tmp/odhcpd.leases"},
+    "resolvfile": {"/tmp/resolv.conf.d/resolv.conf.auto"},
+    "leasetrigger": {"/usr/sbin/odhcpd-update"}, "piodir": {"/tmp/odhcpd-piodir"},
+    "hostsdir": {"/tmp/hosts"}, "src_ip": {"fe80::/10"},
+}
+# LED sections (system.led_*): preserved, never owned; values are board constants.
+LED_VALUES = {
+    "name": {"WAN-PORT-LINK", "LAN1-PORT-LINK", "LAN2-PORT-LINK", "LAN3-PORT-LINK", "WAN"},
+    "sysfs": {"90000.mdio-1:01:green:wan", "90000.mdio-1:02:green:lan",
+              "90000.mdio-1:03:green:lan", "90000.mdio-1:04:green:lan", "blue:network"},
+    "trigger": {"netdev"},
+    "mode": {"tx rx link_10 link_100 link_1000", "link tx rx"},
+    "dev": {"wan", "lan1", "lan2", "lan3"},
+}
+_FW_LIMIT = re.compile(r"^\d{1,6}/(sec|second|min|minute|hour|day)$")
 IPV4_OPTIONS = {"ipaddr", "netmask", "gateway", "dns"}
 NAME_OPTIONS = {"device", "network", "ports", "interface", "name", "src", "dest",
                 "DirectInterface", "Interface"}
@@ -115,7 +145,7 @@ class Observation:
 def known_names(model: m.DesiredModel) -> tuple[set, set]:
     """Section names and option names the presentation may print."""
     sec, opt = set(), set()
-    for b in st.synthetic_s0_baseline(dict(model.platform.radios)):
+    for b in st.reference_s0_baseline(dict(model.platform.radios)):
         if b.name:
             sec.add(b.name)
         opt.update(k for k, _ in b.options)
@@ -135,7 +165,7 @@ def known_names(model: m.DesiredModel) -> tuple[set, set]:
 def known_types(model: m.DesiredModel) -> set:
     """Section types the presentation and diagnostics may print: the reviewed S0 baseline
     types, the I1 target types of S1-S5 and the reviewed default-deletion types."""
-    types = {b.type for b in st.synthetic_s0_baseline(dict(model.platform.radios))}
+    types = {b.type for b in st.reference_s0_baseline(dict(model.platform.radios))}
     for stage in st.STAGES[1:]:
         t = st.build_target(model, stage)
         types.update(s.type for s in t.sections)
@@ -154,6 +184,19 @@ def safe_value(option: str, value: str, model: m.DesiredModel, section_type: str
     if option in ("key", "ssid", "server") or option.endswith("_key") or (
             "pass" in option.lower() and option not in SAFE_ENUMS):
         return WITHHELD
+    if section_type == "led":
+        return value if value in LED_VALUES.get(option, ()) else WITHHELD
+    if option in CONSTANT_VALUES:
+        return value if value in CONSTANT_VALUES[option] else WITHHELD
+    if option == "limit" and section_type == "rule":
+        return value if _FW_LIMIT.fullmatch(value) else WITHHELD
+    if option == "dest" and section_type == "rule" and value == "*":
+        return value
+    if option == "ipaddr" and "/" in value:
+        try:                                  # list ipaddr with CIDR (I2.8 P4)
+            return value if ipaddress.IPv4Interface(value).with_prefixlen == value else WITHHELD
+        except ValueError:
+            return WITHHELD
     if option == "leasetime":
         return value if re.fullmatch(r"\d{1,6}[smhd]?", value) else WITHHELD
     if option == "hostname":
@@ -264,6 +307,9 @@ def present(obs: Observation, model: m.DesiredModel) -> list[str]:
     for radio, w in sorted(s.wireless.items()):
         out.append(f"  {radio}: up={'yes' if w['up'] else 'no'} disabled={'yes' if w['disabled'] else 'no'} "
                    f"interfaces={w['interfaces']}")
+    vaps = sum(w["interfaces"] for w in s.wireless.values())
+    out.append(f"  active VAPs (wireless interfaces): {vaps} (a radio that is up without "
+               "wireless interfaces does not broadcast)")
     out.append("  services enabled: " + ", ".join(
         f"{k}={'-' if v is None else int(v)}" for k, v in sorted(s.services_enabled.items())))
     known_svc = {k: v for k, v in s.service_list.items() if k in probes_services()}

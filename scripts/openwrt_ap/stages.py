@@ -6,12 +6,16 @@ lifecycle overlays defined here, in reviewed code:
 - ``recovery_lan``   temporary LAN on the recovery port (lan2) with 192.168.1.1/24 (S2-S3);
 - ``recovery_zone``  firewall zone and SSH rule for that LAN (S2-S3);
 - ``recovery_ssh``   second Dropbear listener on that LAN, key-only (S2-S3);
-- ``radios_off``     all radios disabled while isolated (S2-S4).
+- ``vaps_off``       no active VAP (S2; asserted, not written: gate P-VAPS-OFF);
+- ``radios_off``     all radios disabled (S3-S4; written).
 
-In S1 the factory default LAN is untouched and is itself the recovery path. In S2 (network
-phase) ``radios_off`` is an asserted precondition (the documented default is disabled radios,
-gate P-RADIOS-OFF); wireless sections are first written in S3 so that every phase delta only
-contains operations of its own phase (I1-C6).
+In S1 the factory default LAN is untouched and is itself the recovery path. On the real S0
+(I2.8 practical finding P4) the radios are NOT disabled; the default wifi-iface sections
+are (``disabled '1'``), so no VAP broadcasts. In S2 (network phase) this is asserted as
+``vaps_off`` (gate P-VAPS-OFF; a radio that is up is not broadcasting, and an up radio is
+not evidence of an active VAP). Wireless sections are first written in S3, where every
+radio is disabled before the production VAPs are created, so that every phase delta only
+contains operations of its own phase (I1-C6). Production VAPs become active only in S5.
 
 A stage target states what must be present (``sections``), which named sections must be
 absent (``absent``), which options must be absent (``Section.absent_options``) and the stage
@@ -20,7 +24,7 @@ Everything else on the device is unmanaged.
 
 ``build_target(model, stage)`` is a pure function: it builds new immutable objects on every
 call and never mutates the model. S0 is not a target: it is an *expected* baseline
-(``EXPECTED_S0`` and ``synthetic_s0_baseline``) that a real observation must be compared with
+(``EXPECTED_S0`` and ``reference_s0_baseline``) that a real observation must be compared with
 and approved by the owner in I2.
 """
 
@@ -39,7 +43,7 @@ PHASES = MappingProxyType(
     {"S1": "base", "S2": "network", "S3": "wireless", "S4": "finalize", "S5": "radios"})
 OVERLAYS = MappingProxyType({
     "S1": (),
-    "S2": ("recovery_lan", "recovery_zone", "recovery_ssh", "radios_off"),
+    "S2": ("recovery_lan", "recovery_zone", "recovery_ssh", "vaps_off"),
     "S3": ("recovery_lan", "recovery_zone", "recovery_ssh", "radios_off"),
     "S4": ("radios_off",),
     "S5": (),
@@ -100,6 +104,7 @@ class Origin(Enum):
     CREATE = "create"      # named section created by the tool (must not pre-exist)
     EXISTING = "existing"  # named section expected from the baseline; owned options only
     CLAIM = "claim"        # single anonymous section renamed by the tool (observation needed)
+    # (dropbear.main is EXISTING: it is already named 'main' on the real S0, I2.8 P4)
     UNIQUE = "unique"      # single anonymous section, options set without renaming
 
 
@@ -269,7 +274,9 @@ def build_target(model: m.DesiredModel, stage: str) -> StageTarget:
     if n >= 2:
         main.append(("DirectInterface", mgmt_iface))
         main_absent = ("Interface",)
-    secs.append(_sec("dropbear", "main", "dropbear", Origin.CLAIM, *main,
+    # I2.8 P4: the real S0 already names the section dropbear.main; it is used in place and
+    # never renamed. Exactly one dropbear section must exist (P-DROPBEAR-UNIQUE).
+    secs.append(_sec("dropbear", "main", "dropbear", Origin.EXISTING, *main,
                      absent_options=main_absent))
     if "recovery_ssh" in overlays:
         secs.append(_sec("dropbear", "recovery", "dropbear", Origin.CREATE,
@@ -309,12 +316,14 @@ def build_target(model: m.DesiredModel, stage: str) -> StageTarget:
             secs.append(_sec("network", "br_lan", "device", Origin.CLAIM,
                              ("ports", ListValue((prov.recovery_port,))),
                              claim_match=(("name", "br-lan"),)))
-            rnet = ipaddress.IPv4Network(f"{prov.recovery_address}/{prov.recovery_prefix}",
-                                         strict=False)
+            # I2.8 P4: the real S0 holds 'list ipaddr' with CIDR. The recovery address is
+            # owned as the exact complete list (REPLACE_LIST deletes the option in either
+            # form first, so no stale address survives); a scalar netmask must be absent.
+            rif = ipaddress.IPv4Interface(f"{prov.recovery_address}/{prov.recovery_prefix}")
             secs.append(_sec("network", "lan", "interface", Origin.EXISTING,
                              ("device", "br-lan"), ("proto", "static"),
-                             ("ipaddr", str(prov.recovery_address)),
-                             ("netmask", str(rnet.netmask))))
+                             ("ipaddr", ListValue((rif.with_prefixlen,))),
+                             absent_options=("netmask",)))
         absent += [("network", "wan"), ("network", "wan6")]
         if n >= 4:
             absent += [("network", "lan"), ("network", "br_lan")]
@@ -366,7 +375,8 @@ def build_target(model: m.DesiredModel, stage: str) -> StageTarget:
         radio_off = "radios_off" in overlays
         by_role = {r.role: r for r in model.radios}
         for r in model.radios:  # sorted by UCI radio name in the model
-            pairs = [("channel", str(r.channel)), ("htmode", r.htmode),
+            # band is owned (I2.8 P4): the real S0 radio0 is 5g, its approved role is 2g.
+            pairs = [("band", r.band), ("channel", str(r.channel)), ("htmode", r.htmode),
                      ("country", model.security.country)]
             off = radio_off or not r.enabled
             if off:
@@ -418,8 +428,9 @@ PHASE_GATES = MappingProxyType({
         Gate("P-S0-BASELINE", "PREREQUISITE", "the real xiaomi_01 baseline is observed and "
              "approved by the owner as the exact S0 baseline (synthetic or expected baselines "
              "and the first observation are never trusted automatically)", "I2"),
-        Gate("P-DROPBEAR-UNIQUE", "PREREQUISITE", "exactly one anonymous dropbear section exists "
-             "before it is claimed as dropbear.main", "I2"),
+        Gate("P-DROPBEAR-UNIQUE", "PREREQUISITE", "exactly one dropbear section exists and it is "
+             "the named dropbear.main (no anonymous or additional named instance); it is used in "
+             "place, never renamed", "I2"),
         Gate("P-SYSTEM-UNIQUE", "PREREQUISITE", "exactly one anonymous system section exists", "I2"),
         Gate("P-NTP-SECTION", "PREREQUISITE", "named section system.ntp (type timeserver) exists", "I2"),
         Gate("P-KEY-ONLY", "PREREQUISITE", "key-only SSH login independently verified before "
@@ -429,8 +440,9 @@ PHASE_GATES = MappingProxyType({
         Gate("V-MARKER-PACKAGE", "VERIFY", "the UCI package file /etc/config/ap_provision "
              "created by the change set exists before the confirmed stage marker is written; "
              "the marker is refused otherwise", "I3"),
-        Gate("V-CLAIM-RENAME", "VERIFY", "renaming the anonymous dropbear section to "
-             "dropbear.main keeps a single working listener; not established offline", "I4"),
+        Gate("V-DROPBEAR-SINGLE", "VERIFY", "exactly one Dropbear instance (dropbear.main) runs "
+             "after the change set and offers public key authentication only; not established "
+             "offline", "I4"),
         Gate("V-SYSCTL", "VERIFY", "runtime forwarding sysctls are 0 after all reloads (R18.3)", "I4"),
         Gate("V-SERVICES", "VERIFY", "dnsmasq, odhcpd, uhttpd disabled and stopped; "
              "dropbear, firewall, sysntpd enabled and running", "I4"),
@@ -443,8 +455,11 @@ PHASE_GATES = MappingProxyType({
         Gate("P-FW-DEFAULTS-UNIQUE", "PREREQUISITE", "exactly one firewall defaults section exists", "I2"),
         Gate("P-WAN-SECTIONS", "PREREQUISITE", "named sections network.wan, network.wan6 and "
              "dhcp.wan are observed before deletion (deleted only if present)", "I2"),
-        Gate("P-RADIOS-OFF", "PREREQUISITE", "all radios are observed disabled (E-WIFI-RADIOS); "
-             "the network phase writes no wireless configuration; refuse otherwise", "I2"),
+        Gate("P-VAPS-OFF", "PREREQUISITE", "no active VAP: every wifi-iface is one of "
+             "default_radio0..2 with disabled=1 (E-WIFI-IFACES) and runtime wireless status "
+             "reports zero interfaces on every radio (a radio that is up without interfaces does "
+             "not broadcast; radio state alone is not evidence of an active VAP); the network "
+             "phase writes no wireless configuration; refuse otherwise", "I2"),
         Gate("P-IP-BRIDGE-READY", "PREREQUISITE", "ip-bridge prepared offline from a trusted "
              "source with verified integrity (I2) and installed on the isolated device only in "
              "an authorized I4 operation; nothing is downloaded or installed in I1", "I2/I4"),
@@ -467,6 +482,9 @@ PHASE_GATES = MappingProxyType({
     "S3": (
         Gate("P-DEFAULT-IFACES", "PREREQUISITE", "default wifi-iface section names "
              "default_radio0..2 are observed before deletion (deleted only if present)", "I2"),
+        Gate("P-RADIO-MAPPING", "PREREQUISITE", "radio-to-PHY mapping practically verified before "
+             "radios are configured: radio0 (dual-band PHY, configured 2g for IoT), radio1 (5 GHz "
+             "HE), radio2 (2.4 GHz HE); the observed mapping is consistent but not final", "I4"),
         Gate("V-RADIOS-OFF", "VERIFY", "no production SSID is broadcast while radios are "
              "disabled", "I4"),
     ),
@@ -517,6 +535,9 @@ def gates(model: m.DesiredModel, stage: str) -> tuple[Gate, ...]:
 class Provenance(Enum):
     EXPECTED_DOCUMENTED = "expected (documented OpenWrt 25.12.6 defaults; not observed)"
     SYNTHETIC_TEST = "synthetic unit-test fixture (not an observed device export)"
+    RECONSTRUCTED_TEST = ("reference S0 shape reconstructed from owner-reported live exports "
+                          "(I2.8 P4), withheld identifiers replaced by synthetic values; not an "
+                          "observed export, not an approved baseline")
     OBSERVED = "observed device export (I2; requires owner review)"
     APPROVED_OBSERVED = "owner-approved observed baseline (reviewed in Git; I2.9)"
 
@@ -532,8 +553,18 @@ DOCUMENTED_DEFAULT_FW_RULES = (
     "Allow-ICMPv6-Input", "Allow-ICMPv6-Forward", "Allow-IPSec-ESP", "Allow-ISAKMP",
 )
 
-# Options that are hardware-specific: never asserted, never copied, never rendered.
-HARDWARE_SPECIFIC_OPTIONS = ("path", "macaddr", "ula_prefix", "cell_density")
+# Options that are hardware- or device-specific: never asserted, never copied, never rendered
+# (their values stay on the device). dhcp_default_duid (network.globals, I2.8 P4) is a
+# device-generated DHCP unique identifier, like ula_prefix a per-device value.
+HARDWARE_SPECIFIC_OPTIONS = ("path", "macaddr", "ula_prefix", "cell_density", "dhcp_default_duid")
+
+# Default radio bands of the real S0 (I2.8 P4, owner-reported exports). They differ from the
+# approved target bands (model.platform.radios): radio0 is 5g on S0 and becomes 2g in S3.
+S0_RADIO_BANDS = MappingProxyType({"radio0": "5g", "radio1": "5g", "radio2": "2g"})
+
+# The five LED sections of the real S0: preserved, never claimed or modified (I2.8 P4).
+S0_LED_SECTIONS = ("led_wan_port_link", "led_lan1_port_link", "led_lan2_port_link",
+                   "led_lan3_port_link", "led_wan")
 
 
 @dataclass(frozen=True)
@@ -546,18 +577,20 @@ class Expectation:
 EXPECTED_S0: tuple[Expectation, ...] = (
     Expectation("E-NET-SECTIONS", "network holds exactly: interface loopback, globals globals, "
                 "one anonymous device br-lan, interfaces lan, wan, wan6"),
-    Expectation("E-NET-LAN", "network.lan: proto static, device br-lan, ipaddr 192.168.1.1, "
-                "netmask 255.255.255.0"),
+    Expectation("E-NET-LAN", "network.lan: proto static, device br-lan, list ipaddr exactly "
+                "192.168.1.1/24, no netmask"),
     Expectation("E-NET-BRLAN", "exactly one device named br-lan, type bridge, ports lan1 lan2 lan3"),
     Expectation("E-NET-WAN", "network.wan proto dhcp on device wan; network.wan6 proto dhcpv6"),
     Expectation("E-DHCP", "dhcp holds exactly: one anonymous dnsmasq, dhcp lan, dhcp wan, odhcpd odhcpd"),
-    Expectation("E-DROPBEAR", "exactly one anonymous dropbear section, no named instances"),
-    Expectation("E-SYSTEM", "system holds exactly one anonymous system section and the named "
-                "timeserver ntp, nothing else"),
-    Expectation("E-WIFI-RADIOS", "wifi-device radio0, radio1, radio2 with disabled=1 and the "
-                "platform band; no other wifi-device"),
-    Expectation("E-WIFI-IFACES", "wifi-iface default_radio0..2 only, encryption none, on "
-                "their own radio; no other wifi-iface"),
+    Expectation("E-DROPBEAR", "exactly one dropbear section, the named dropbear.main; no "
+                "anonymous or other named instance"),
+    Expectation("E-SYSTEM", "system holds exactly one anonymous system section, the named "
+                "timeserver ntp and the five named led sections " + ", ".join(S0_LED_SECTIONS)
+                + "; nothing else"),
+    Expectation("E-WIFI-RADIOS", "wifi-device radio0, radio1, radio2 with the S0 default bands "
+                "5g, 5g, 2g; no other wifi-device; radios are not required to be disabled"),
+    Expectation("E-WIFI-IFACES", "wifi-iface default_radio0..2 only, each disabled=1, encryption "
+                "none, on its own radio; no other wifi-iface (no active VAP)"),
     Expectation("E-FW-DEFAULTS", "firewall: one defaults section, zones named lan and wan only, "
                 "one forwarding lan->wan, rules named only from the documented default list"),
     Expectation("E-NO-MARKER", "no ap_provision package"),
@@ -566,14 +599,13 @@ EXPECTED_S0: tuple[Expectation, ...] = (
 # Properties that cannot be known offline; they are established only by the owner-approved
 # observation in I2 and are deliberately not asserted by EXPECTED_S0.
 UNKNOWN_UNTIL_I2 = (
-    "the complete default firewall rule set and every rule option (the synthetic baseline is abridged)",
-    "default radio channel and width values, and any country setting",
-    "the default NTP server list (unmanaged while O3 is unresolved)",
-    "dnsmasq, odhcpd and dhcp lan pool options",
-    "default hostname, time zone and zone name",
-    "Dropbear options beyond Port, PasswordAuth and RootPasswordAuth defaults",
-    "hardware-specific options (path, macaddr, ula_prefix, cell_density)",
-    "whether additional packages ship UCI sections in the installed image",
+    "the exact S0 baseline: the reference shape is reconstructed from owner-reported exports "
+    "(I2.8 P4); only the owner-approved observation (I2.9) is authoritative",
+    "the NTP server list (unmanaged while O3 is unresolved)",
+    "hardware- and device-specific values (path, macaddr, ula_prefix, cell_density, "
+    "dhcp_default_duid) and the default SSID: never compared",
+    "the final radio-to-PHY mapping (practical gate P-RADIO-MAPPING)",
+    "the exact APK feed list (official-shaped classification is not authenticity)",
 )
 
 
@@ -598,61 +630,113 @@ class BaselineSection:
         return f"{self.package} anonymous {self.type}{cond}"
 
 
-def synthetic_s0_baseline(platform_radios=None) -> tuple[BaselineSection, ...]:
-    """Layer 2: the exact baseline the synthetic fixture is compared with.
+ICMPV6_INPUT_TYPES = ("echo-request", "echo-reply", "destination-unreachable", "packet-too-big",
+                      "time-exceeded", "bad-header", "unknown-header-type", "router-solicitation",
+                      "neighbour-solicitation", "router-advertisement", "neighbour-advertisement")
+MLD_TYPES = ("130/0", "131/0", "132/0", "143/0")
 
-    SYNTHETIC and abridged. It encodes the security-relevant options of the documented
-    defaults; it is not an approved device baseline. The real baseline is observed and
-    approved by the owner in I2 (P-S0-BASELINE).
+
+def reference_s0_baseline(platform_radios=None) -> tuple[BaselineSection, ...]:
+    """Layer 2: the reference S0 shape (I2.8 practical finding P4).
+
+    Reconstructed from the owner-reported read-only UCI exports of xiaomi_01 (OpenWrt 25.12.6,
+    r33311-981c978eff). Every section, option and list is listed; values are compared except
+    hardware- or device-specific options (``HARDWARE_SPECIFIC_OPTIONS``), the NTP server list
+    (O3) and the default SSID, which are listed by name only (``other``). It is NOT an
+    approved baseline: ``APPROVED_S0`` stays empty until the owner approves an observation
+    (I2.9, P-S0-BASELINE). ``platform_radios`` only names the radios; the S0 bands are
+    ``S0_RADIO_BANDS``.
     """
-    radios = dict(platform_radios or {"radio0": "2g", "radio1": "5g", "radio2": "2g"})
+    radios = list(platform_radios or S0_RADIO_BANDS)
     B = BaselineSection
     spec = [
-        B("network", "interface", "loopback", options=(("device", "lo"), ("proto", "static"),
-          ("ipaddr", "127.0.0.1"), ("netmask", "255.0.0.0"))),
-        B("network", "globals", "globals", other=("packet_steering", "ula_prefix")),
+        B("network", "interface", "loopback", options=(("device", "lo"), ("proto", "static")),
+          lists=(("ipaddr", ("127.0.0.1/8",)),)),
+        B("network", "globals", "globals", other=("dhcp_default_duid", "ula_prefix")),
         B("network", "device", None, match=(("name", "br-lan"),), options=(("type", "bridge"),),
-          lists=(("ports", ("lan1", "lan2", "lan3")),), other=("macaddr",)),
+          lists=(("ports", ("lan1", "lan2", "lan3")),)),
         B("network", "interface", "lan", options=(("device", "br-lan"), ("proto", "static"),
-          ("ipaddr", "192.168.1.1"), ("netmask", "255.255.255.0")), other=("ip6assign",)),
+          ("ip6assign", "60")), lists=(("ipaddr", ("192.168.1.1/24",)),)),
         B("network", "interface", "wan", options=(("device", "wan"), ("proto", "dhcp"))),
         B("network", "interface", "wan6", options=(("device", "wan"), ("proto", "dhcpv6"))),
-        B("dhcp", "dnsmasq", None, other=("domainneeded", "localise_queries", "local", "domain")),
-        B("dhcp", "dhcp", "lan", options=(("interface", "lan"),),
-          other=("start", "limit", "leasetime")),
+        B("dhcp", "dnsmasq", None, options=(
+            ("domainneeded", "1"), ("boguspriv", "1"), ("filterwin2k", "0"),
+            ("localise_queries", "1"), ("rebind_protection", "1"), ("rebind_localhost", "1"),
+            ("local", "/lan/"), ("domain", "lan"), ("expandhosts", "1"), ("nonegcache", "0"),
+            ("cachesize", "1000"), ("authoritative", "1"), ("readethers", "1"),
+            ("leasefile", "/tmp/dhcp.leases"),
+            ("resolvfile", "/tmp/resolv.conf.d/resolv.conf.auto"), ("nonwildcard", "1"),
+            ("localservice", "1"), ("ednspacket_max", "1232"), ("filter_aaaa", "0"),
+            ("filter_a", "0"))),
+        B("dhcp", "dhcp", "lan", options=(
+            ("interface", "lan"), ("start", "100"), ("limit", "150"), ("leasetime", "12h"),
+            ("dhcpv4", "server"), ("dhcpv6", "server"), ("ra", "server"), ("ra_slaac", "1")),
+          lists=(("ra_flags", ("managed-config", "other-config")),)),
         B("dhcp", "dhcp", "wan", options=(("interface", "wan"), ("ignore", "1"))),
-        B("dhcp", "odhcpd", "odhcpd", other=("maindhcp",)),
-        B("dropbear", "dropbear", None, options=(("PasswordAuth", "on"),
+        B("dhcp", "odhcpd", "odhcpd", options=(
+            ("maindhcp", "0"), ("leasefile", "/tmp/odhcpd.leases"),
+            ("leasetrigger", "/usr/sbin/odhcpd-update"), ("loglevel", "4"),
+            ("piodir", "/tmp/odhcpd-piodir"), ("hostsdir", "/tmp/hosts"))),
+        B("dropbear", "dropbear", "main", options=(("enable", "1"), ("PasswordAuth", "on"),
           ("RootPasswordAuth", "on"), ("Port", "22"))),
-        B("system", "system", None, other=("hostname", "timezone", "zonename")),
+        B("system", "system", None, options=(
+            ("hostname", "OpenWrt"), ("timezone", "GMT0"), ("zonename", "UTC"),
+            ("ttylogin", "0"), ("log_size", "128"), ("urandom_seed", "0"))),
         B("system", "timeserver", "ntp", options=(("enabled", "1"), ("enable_server", "0")),
           other=("server",)),
     ]
-    for radio, band in radios.items():
-        spec.append(B("wireless", "wifi-device", radio, options=(("type", "mac80211"),
-                      ("band", band), ("disabled", "1")),
-                      other=("channel", "htmode", "country", "path", "cell_density")))
+    leds = (("led_wan_port_link", "WAN-PORT-LINK", "90000.mdio-1:01:green:wan",
+             "tx rx link_10 link_100 link_1000", "wan"),
+            ("led_lan1_port_link", "LAN1-PORT-LINK", "90000.mdio-1:02:green:lan",
+             "tx rx link_10 link_100 link_1000", "lan1"),
+            ("led_lan2_port_link", "LAN2-PORT-LINK", "90000.mdio-1:03:green:lan",
+             "tx rx link_10 link_100 link_1000", "lan2"),
+            ("led_lan3_port_link", "LAN3-PORT-LINK", "90000.mdio-1:04:green:lan",
+             "tx rx link_10 link_100 link_1000", "lan3"),
+            ("led_wan", "WAN", "blue:network", "link tx rx", "wan"))
+    for name, label, sysfs, mode, dev in leds:
+        spec.append(B("system", "led", name, options=(("name", label), ("sysfs", sysfs),
+                      ("trigger", "netdev"), ("mode", mode), ("dev", dev))))
+    s0_radio = {"radio0": ("36", "VHT80"), "radio1": ("36", "HE80"), "radio2": ("1", "HE20")}
     for radio in radios:
+        channel, htmode = s0_radio[radio]
+        spec.append(B("wireless", "wifi-device", radio, options=(
+            ("type", "mac80211"), ("band", S0_RADIO_BANDS[radio]), ("channel", channel),
+            ("htmode", htmode)), other=("path",)))
         spec.append(B("wireless", "wifi-iface", f"default_{radio}", options=(
-            ("device", radio), ("network", "lan"), ("mode", "ap"), ("encryption", "none")),
-            other=("ssid",)))
+            ("device", radio), ("network", "lan"), ("mode", "ap"), ("encryption", "none"),
+            ("disabled", "1")), other=("ssid",)))
+    rule = lambda name, *opts, lists=(): B("firewall", "rule", None,  # noqa: E731
+                                          match=(("name", name),), options=opts, lists=lists)
     spec += [
-        B("firewall", "defaults", None, options=(("input", "REJECT"), ("output", "ACCEPT"),
-          ("forward", "REJECT")), other=("synflood_protect",)),
+        B("firewall", "defaults", None, options=(("syn_flood", "1"), ("input", "REJECT"),
+          ("output", "ACCEPT"), ("forward", "REJECT"))),
         B("firewall", "zone", None, match=(("name", "lan"),), options=(("input", "ACCEPT"),
           ("output", "ACCEPT"), ("forward", "ACCEPT")), lists=(("network", ("lan",)),)),
         B("firewall", "zone", None, match=(("name", "wan"),), options=(("input", "REJECT"),
-          ("output", "ACCEPT"), ("forward", "REJECT"), ("masq", "1")),
-          lists=(("network", ("wan", "wan6")),), other=("mtu_fix",)),
+          ("output", "ACCEPT"), ("forward", "DROP"), ("masq", "1"), ("mtu_fix", "1")),
+          lists=(("network", ("wan", "wan6")),)),
         B("firewall", "forwarding", None, match=(("src", "lan"), ("dest", "wan"))),
-        B("firewall", "rule", None, match=(("name", "Allow-DHCP-Renew"),), options=(
-            ("src", "wan"), ("proto", "udp"), ("dest_port", "68"), ("target", "ACCEPT"),
-            ("family", "ipv4"))),
-        B("firewall", "rule", None, match=(("name", "Allow-Ping"),), options=(
-            ("src", "wan"), ("proto", "icmp"), ("icmp_type", "echo-request"),
-            ("family", "ipv4"), ("target", "ACCEPT"))),
-        B("firewall", "rule", None, match=(("name", "Allow-IGMP"),), options=(
-            ("src", "wan"), ("proto", "igmp"), ("family", "ipv4"), ("target", "ACCEPT"))),
+        rule("Allow-DHCP-Renew", ("src", "wan"), ("proto", "udp"), ("dest_port", "68"),
+             ("target", "ACCEPT"), ("family", "ipv4")),
+        rule("Allow-Ping", ("src", "wan"), ("proto", "icmp"), ("icmp_type", "echo-request"),
+             ("family", "ipv4"), ("target", "ACCEPT")),
+        rule("Allow-IGMP", ("src", "wan"), ("proto", "igmp"), ("family", "ipv4"),
+             ("target", "ACCEPT")),
+        rule("Allow-DHCPv6", ("src", "wan"), ("proto", "udp"), ("dest_port", "546"),
+             ("family", "ipv6"), ("target", "ACCEPT")),
+        rule("Allow-MLD", ("src", "wan"), ("proto", "icmp"), ("src_ip", "fe80::/10"),
+             ("family", "ipv6"), ("target", "ACCEPT"), lists=(("icmp_type", MLD_TYPES),)),
+        rule("Allow-ICMPv6-Input", ("src", "wan"), ("proto", "icmp"), ("limit", "1000/sec"),
+             ("family", "ipv6"), ("target", "ACCEPT"),
+             lists=(("icmp_type", ICMPV6_INPUT_TYPES),)),
+        rule("Allow-ICMPv6-Forward", ("src", "wan"), ("dest", "*"), ("proto", "icmp"),
+             ("limit", "1000/sec"), ("family", "ipv6"), ("target", "ACCEPT"),
+             lists=(("icmp_type", ICMPV6_INPUT_TYPES[:7]),)),
+        rule("Allow-IPSec-ESP", ("src", "wan"), ("dest", "lan"), ("proto", "esp"),
+             ("target", "ACCEPT")),
+        rule("Allow-ISAKMP", ("src", "wan"), ("dest", "lan"), ("dest_port", "500"),
+             ("proto", "udp"), ("target", "ACCEPT")),
     ]
     return tuple(spec)
 
@@ -664,7 +748,7 @@ class S0Result:
 
     provenance: Provenance
     expected_property_deviations: tuple[tuple[str, str], ...]  # layer 1 (partial)
-    exact_deviations: tuple[tuple[str, str], ...]              # layer 2 (exact, synthetic)
+    exact_deviations: tuple[tuple[str, str], ...]              # layer 2 (exact, reference)
 
     @property
     def deviations(self) -> tuple[tuple[str, str], ...]:
@@ -747,8 +831,8 @@ def check_expected_s0(sections: tuple[ParsedSection, ...], provenance: Provenanc
                       platform_radios=None) -> S0Result:
     """Compare a parsed export with the S0 expectations.
 
-    Layer 1 checks the partial documented assertions (EXPECTED_S0). Layer 2 compares the
-    export exactly with the synthetic baseline: missing and unexpected sections, missing or
+    Layer 1 checks the partial assertions (EXPECTED_S0). Layer 2 compares the export exactly
+    with the reference S0 shape (``reference_s0_baseline``): missing and unexpected sections, missing or
     different security-relevant options and unexpected options are deviations. Unexpected
     content is reported, never normalized away (C6). OBSERVED input is refused in I1: real
     observations are collected and approved by the owner in I2; the first observation is
@@ -756,11 +840,11 @@ def check_expected_s0(sections: tuple[ParsedSection, ...], provenance: Provenanc
     """
     if provenance is Provenance.OBSERVED:
         raise StageError("observed baselines are collected and reviewed in I2; refused in I1")
-    if provenance is not Provenance.SYNTHETIC_TEST:
-        raise StageError("only synthetic fixtures can be checked offline")
-    radios = dict(platform_radios or {"radio0": "2g", "radio1": "5g", "radio2": "2g"})
+    if provenance not in (Provenance.SYNTHETIC_TEST, Provenance.RECONSTRUCTED_TEST):
+        raise StageError("only offline test fixtures can be checked offline")
+    radios = dict(platform_radios or S0_RADIO_BANDS)
     dev = expected_property_deviations(sections, radios)
-    exact = _exact_deviations(sections, synthetic_s0_baseline(radios))
+    exact = _exact_deviations(sections, reference_s0_baseline(radios))
     return S0Result(provenance=provenance, expected_property_deviations=tuple(dev),
                     exact_deviations=tuple(exact))
 
@@ -786,8 +870,9 @@ def expected_property_deviations(sections: tuple[ParsedSection, ...],
     if sig != expected_sig:
         dev.append(("E-NET-SECTIONS", "network sections differ from the expected set"))
     lan = named("network", "lan")
-    if lan is None or (lan.option("proto"), lan.option("device"), lan.option("ipaddr"),
-                       lan.option("netmask")) != ("static", "br-lan", "192.168.1.1", "255.255.255.0"):
+    if lan is None or (lan.option("proto"), lan.option("device"), lan.list("ipaddr"),
+                       lan.option("ipaddr"), lan.option("netmask")) != \
+            ("static", "br-lan", ("192.168.1.1/24",), None, None):
         dev.append(("E-NET-LAN", "network.lan differs from the expected recovery address"))
     brlan = [s for s in net if s.type == "device" and s.name is None and s.option("name") == "br-lan"]
     if len(brlan) != 1 or brlan[0].option("type") != "bridge" or brlan[0].list("ports") != ("lan1", "lan2", "lan3"):
@@ -802,27 +887,31 @@ def expected_property_deviations(sections: tuple[ParsedSection, ...],
         dev.append(("E-DHCP", "dhcp sections differ from the expected set"))
 
     dropbear = pkg("dropbear")
-    if len(dropbear) != 1 or dropbear[0].name is not None or dropbear[0].type != "dropbear":
-        dev.append(("E-DROPBEAR", "dropbear sections differ (expected exactly one anonymous)"))
+    if len(dropbear) != 1 or dropbear[0].name != "main" or dropbear[0].type != "dropbear":
+        dev.append(("E-DROPBEAR", "dropbear sections differ (expected exactly one, the named "
+                                  "dropbear.main)"))
 
     system_sig = sorted((s.type, s.name or "@") for s in pkg("system"))
-    if system_sig != [("system", "@"), ("timeserver", "ntp")]:
-        dev.append(("E-SYSTEM", "system sections differ (expected one anonymous system and "
-                                "system.ntp only)"))
+    if system_sig != sorted([("system", "@"), ("timeserver", "ntp")]
+                            + [("led", n) for n in S0_LED_SECTIONS]):
+        dev.append(("E-SYSTEM", "system sections differ (expected one anonymous system, "
+                                "system.ntp and the five LED sections only)"))
 
     wifi = pkg("wireless")
     devices = [s for s in wifi if s.type == "wifi-device"]
     if sorted(s.name or "" for s in devices) != sorted(radios):
         dev.append(("E-WIFI-RADIOS", "wifi-device set differs from the platform radios"))
     for s in devices:
-        if s.name in radios and (s.option("disabled") != "1" or s.option("band") != radios[s.name]):
-            dev.append(("E-WIFI-RADIOS", f"wireless.{s.name} not disabled or band differs"))
+        if s.name in radios and s.option("band") != S0_RADIO_BANDS.get(s.name):
+            dev.append(("E-WIFI-RADIOS", f"wireless.{s.name} band differs from the S0 default"))
     ifaces = [s for s in wifi if s.type == "wifi-iface"]
     if sorted(s.name or "" for s in ifaces) != sorted(f"default_{r}" for r in radios):
         dev.append(("E-WIFI-IFACES", "wifi-iface set differs from the expected defaults"))
     for s in ifaces:
         if s.option("encryption") != "none" or s.option("device") != (s.name or "").removeprefix("default_"):
             dev.append(("E-WIFI-IFACES", "a default wifi-iface differs in encryption or radio"))
+        if s.option("disabled") != "1":
+            dev.append(("E-WIFI-IFACES", "a default wifi-iface is not disabled (active VAP)"))
     if [s for s in wifi if s.type not in ("wifi-device", "wifi-iface")]:
         dev.append(("E-WIFI-IFACES", "unexpected wireless section types"))
 

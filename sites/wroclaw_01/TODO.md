@@ -278,8 +278,10 @@ change with owner approval, backup, acceptance criteria and rollback.
       - [ ] I2.8 — practical bootstrap on the isolated recovery link (localnet, trust import,
         auth-methods, enroll-key, verify-key, preflight, observe, backup; device-side
         BusyBox and APK checks). In progress (owner-run, 2026-12-07): localnet, trust
-        import, auth-methods, enroll-key, verify-key and preflight done; findings P1–P3
-        fixed (`docs/openwrt-ap-provisioning.md` §14, §15, §21); observe and backup open.
+        import, auth-methods, enroll-key, verify-key, preflight and observe done; findings
+        P1–P4 fixed offline (`docs/openwrt-ap-provisioning.md` §14, §15, §21); recovery cable
+        moved from `lan1` to `lan2` (carriers lan1=0, lan2=1, lan3=0, wan=0). Open: live
+        `baseline propose` with the P4 corrections, exact APK feed list review, backup.
       - [ ] I2.9 — owner approval of the real S0 baseline (`stages.APPROVED_S0`) and local
         binding. Not authorized.
     - [ ] I3 — transactions, snapshots, watchdog and rollback (R13, R14 and R15 first).

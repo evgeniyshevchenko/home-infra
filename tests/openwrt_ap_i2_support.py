@@ -55,7 +55,9 @@ def agent_environ() -> dict:
 
 NO_AGENT: dict = {}
 FAKE_SSH = FIXTURES / "fake_ssh.py"
-S0_EXPORT = FIXTURES / "synthetic_s0_uci_export.txt"
+# I2.8 P4: the reference S0 shape (reconstructed from owner-reported exports; synthetic
+# replacements for withheld identifiers; not approved).
+S0_EXPORT = FIXTURES / "s0_reference_uci_export.txt"
 BASE = ["--site", "wroclaw_01", "--device", "xiaomi_01"]
 FAKE_SECRET = "Zz9SyntheticSecretValue77"   # synthetic marker for leak tests
 
@@ -177,8 +179,9 @@ def device_outputs() -> dict[str, bytes]:
                    "br-lan\t0001A8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n---\n"
                    "fe800000000000000000000000000000 40 00000000000000000000000000000000 00 "
                    "00000000000000000000000000000000 00000100 00000001 00000000 00000001 br-lan\n"),
-        "wireless_status": json.dumps({r: {"up": False, "pending": False, "autostart": True,
-                                           "disabled": True, "config": {}, "interfaces": []}
+        # I2.8 P4 runtime shape: radios up and not disabled, zero interfaces (no active VAP)
+        "wireless_status": json.dumps({r: {"up": True, "pending": False, "autostart": True,
+                                           "disabled": False, "config": {}, "interfaces": []}
                                        for r in ("radio0", "radio1", "radio2")}),
         "services_enabled": "dnsmasq 1\nodhcpd 1\nuhttpd 1\ndropbear 1\nfirewall 1\nsysntpd 1\n",
         "service_list": json.dumps({"dropbear": {"instances": {"instance1": {
