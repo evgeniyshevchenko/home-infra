@@ -1,0 +1,8 @@
+# Controller (transport) settings for scripts/openwrt_ap -- NOT desired device state.
+# Read only by device-facing commands (I2); never by check/render; never part of
+# desired_sha256. Paths only: no key material, fingerprints or credentials.
+schema = 1
+site = "wroclaw_01"
+device = "xiaomi_01"
+admin_identity = "~/.ssh/home_infra_wroclaw_01"
+admin_key_type = "ssh-ed25519"

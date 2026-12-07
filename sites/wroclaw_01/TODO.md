@@ -267,7 +267,19 @@ change with owner approval, backup, acceptance criteria and rollback.
       from the extended I6 client acceptance tests; all R13–R18 obligations remain.
     - [ ] I2 — SSH transport, trust enrollment, read-only probes, observed and
       owner-approved S0 baseline, configuration backup and offline `ip-bridge` preparation
-      from a trusted source (R15).
+      from a trusted source (R15). Plan approved with amendments I2-R1 to I2-R12 and
+      I2-C1 to I2-C7.
+      - [x] I2.1–I2.7 — offline implementation (runner, SSH transport, trust store,
+        enrollment, probes and observation, comparisons, binding, plan, backup, package
+        manifest; `docs/openwrt-ap-provisioning.md` §13–§21): implemented and tested with
+        synthetic data and local fake executables only; reviewed and approved offline by the
+        owner in the I2 final review, including corrections F1–F5 (2026-12-07). Offline
+        only; not run against a device.
+      - [ ] I2.8 — practical bootstrap on the isolated recovery link (localnet, trust import,
+        auth-methods, enroll-key, verify-key, preflight, observe, backup; device-side
+        BusyBox and APK checks). Not authorized.
+      - [ ] I2.9 — owner approval of the real S0 baseline (`stages.APPROVED_S0`) and local
+        binding. Not authorized.
     - [ ] I3 — transactions, snapshots, watchdog and rollback (R13, R14 and R15 first).
     - [ ] I4 — isolated rollback acceptance tests and isolated configuration (S1–S3);
       authorized `ip-bridge` installation and kernel bridge VLAN verification

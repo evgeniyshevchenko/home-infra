@@ -213,8 +213,17 @@ class InternalErrorTest(unittest.TestCase):
 
 
 class NoSideEffectsTest(unittest.TestCase):
+    # D-I2-9: the scan covers the offline (I1 and pure I2) modules. Device-facing I2 modules
+    # are covered by tests/test_openwrt_ap_boundary.py (only runner.py imports subprocess;
+    # check/render never import runner, transport, subprocess, socket, threading or select).
+    OFFLINE_MODULES = ("__init__.py", "__main__.py", "model.py", "stages.py", "uci.py",
+                       "render.py", "output.py", "cli_args.py", "sshargs.py", "paths.py",
+                       "controller.py", "remote_commands.py", "probes.py", "observed.py",
+                       "observe.py", "compare.py", "binding.py", "trust.py", "enroll.py",
+                       "packages.py")
+
     def test_no_network_or_process_modules_in_source(self):
-        for path in PACKAGE_DIR.glob("*.py"):
+        for path in (PACKAGE_DIR / n for n in self.OFFLINE_MODULES):
             source = path.read_text(encoding="utf-8")
             for module in ("socket", "subprocess", "ssl", "urllib", "http", "paramiko", "getpass"):
                 with self.subTest(file=path.name, module=module):

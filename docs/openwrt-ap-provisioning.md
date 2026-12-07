@@ -1,6 +1,14 @@
 # OpenWrt AP provisioning tool (`scripts/openwrt_ap`)
 
-Status (2026-12-06): **milestone I1 completed and reviewed: offline foundation only.** It was
+Status (2026-12-07): **I2.1–I2.7 implemented offline; reviewed and approved offline by the
+owner** (I2 final review, including the targeted corrections F1–F5 and the F2 follow-up). The
+approval covers the offline implementation only. The I2 device commands (§13–§21) were built
+and tested with synthetic data and local fake executables only.
+**No I2 command has been run against a device.** I2.8 (practical bootstrap on the isolated
+recovery link) and I2.9 (owner approval and binding of the real S0 baseline) are not authorized
+and have not started. I2 is not closed.
+
+Previous status (2026-12-06): **milestone I1 completed and reviewed: offline foundation only.** It was
 corrected after the I1 full code review (I1-R1 to I1-R11) and approved in the I1 final review.
 AD-34 to AD-37 (`sites/wroclaw_01/docs/architecture.md` §4) are approved as architectural
 decisions; their implementation and runtime verification statuses are recorded there.
@@ -12,10 +20,11 @@ I1 test evidence:
 | Repository test suite, run locally by Claude Code (`python3 -m unittest discover -s tests`, Python 3.12) | 217/217 passed (60 sanitizer + 157 tool tests) |
 | Owner's independent review: the 22 new files reconstructed in a separate Python 3.13 environment | 157/157 tool tests passed |
 
-**No live device validation has occurred.** O3 (NTP server selection) remains unresolved. The tool has **no
-device capability**: it does not connect to devices, does not open SSH, does not read device
-configuration and installs nothing. Apart from Python bytecode caches (§4), it writes no files.
-M8d, M8e and M8 remain open.
+**No live device validation has occurred.** O3 (NTP server selection) remains unresolved.
+`check` and `render` still have no device capability. They do not import the runner, the
+transport or `subprocess`, and that is tested. The I2 commands can reach a device only over
+the system OpenSSH client under the policy in §15, and only after the preconditions in §14
+are met. M8d, M8e and M8 remain open.
 
 ## 1. Scope
 
@@ -26,7 +35,8 @@ AX3600 used as a Layer 2 access point (AD-28 to AD-31).
 |---|---|
 | Approved design (AD-34) | Manual, owner-run, one device at a time; Python standard library only; no unattended, CI or GitOps deployment; credentials entered interactively and never stored in Git, persistent controller state, logs or review artifacts (they necessarily exist in the device's protected wireless configuration and in sensitive backups under AD-31) |
 | Implemented (I1) | Strict configuration model; site-architecture validation; S0–S5 stage model with lifecycle overlays and mandatory gates; deterministic offline previews; `check` and `render` CLI; unit tests |
-| Not implemented | SSH transport, trust enrollment, probes, observed baselines, backups, `ip-bridge` preparation (I2); transactions, watchdog, rollback, marker writing (I3); any device change (I4–I6) |
+| Implemented offline (I2.1–I2.7, not run on a device) | Bounded runner and SSH transport; tool-local trust store; key enrollment; read-only probes and bracketed observation; safe presentation; expected, approved and stage comparisons; baseline proposal and binding; read-only plan; configuration backup; local package manifest (§13–§21) |
+| Not implemented | Device-side APK verification procedure (I2.8 or before I4); transactions, watchdog, rollback, marker writing (I3); any configuration change on a device (I4–I6) |
 | Pending validation | Every runtime effect listed in §10; nothing in this document is validated on a device |
 
 ## 2. Files
@@ -38,7 +48,15 @@ AX3600 used as a Layer 2 access point (AD-28 to AD-31).
 | `scripts/openwrt_ap/uci.py` | UCI name/value validation, quoting, narrow `uci export` parser (fixtures only in I1) |
 | `scripts/openwrt_ap/render.py` | Operation model, phase deltas, ownership, preview formatting |
 | `scripts/openwrt_ap/output.py` | The only stdout/stderr writer; redaction registry; control-character escaping |
-| `scripts/openwrt_ap/__main__.py` | CLI, sanitized argument errors, exit codes |
+| `scripts/openwrt_ap/__main__.py` | CLI, sanitized argument errors, exit codes; I2 commands dispatched lazily |
+| `scripts/openwrt_ap/cli_args.py`, `cli_i2.py` | I2 argument definitions (pure); I2 command handlers |
+| `scripts/openwrt_ap/runner.py` | The only `subprocess` user: bounded, timed child execution (§15) |
+| `scripts/openwrt_ap/sshargs.py`, `transport.py`, `remote_commands.py` | SSH argument policy and `ssh -G` check; sessions and failure classification; every fixed remote command (§15) |
+| `scripts/openwrt_ap/paths.py`, `trust.py`, `controller.py` | Safe local paths; trust store; controller settings (§16) |
+| `scripts/openwrt_ap/localnet.py`, `enroll.py` | Endpoint network preconditions (§14); key enrollment (§17) |
+| `scripts/openwrt_ap/probes.py`, `observed.py`, `observe.py`, `compare.py`, `binding.py` | Probe parsers, observed model and presentation, bracketed observation, comparisons and plan, baseline binding (§18, §19) |
+| `scripts/openwrt_ap/backup.py`, `packages.py` | Configuration backups (§20); local package manifests (§21) |
+| `sites/<site>/network/openwrt-ap-controller.toml` | Controller (transport) settings: identity path and key type. Not desired state; not part of `desired_sha256` |
 | `sites/<site>/network/openwrt-ap.toml` | Site profile: platform, VLANs, SSIDs, VAPs, credential policies, security, SSH, firewall, services, sysctl, ownership, packages, sysupgrade |
 | `sites/<site>/network/<device>/desired/ap.toml` | Device final state: hostname, port roles, radios, recovery port |
 | `tests/test_openwrt_ap_*.py`, `tests/fixtures/openwrt_ap/` | Unit tests, synthetic S0 fixture, golden previews |
@@ -356,7 +374,7 @@ printed as `NOT VERIFIED; runtime effect not claimed`:
 |---|---|---|
 | I0 | documentation checkpoint | done (`fadc3cb`) |
 | I1 | offline model, stages, previews, CLI | completed and reviewed 2026-12-06 (I1 final review); offline only |
-| I2 | SSH transport, trust enrollment from the owner-accepted `known_hosts`, read-only probes, observed and owner-approved S0, configuration backup, offline `ip-bridge` preparation | R15 (strictly read-only commands); R18.1, R18.5, R18.9 |
+| I2 | SSH transport, trust enrollment from the owner-accepted `known_hosts`, read-only probes, observed and owner-approved S0, configuration backup, offline `ip-bridge` preparation | R15 (strictly read-only commands); R18.1, R18.5, R18.9. I2.1–I2.7 implemented offline and reviewed and approved offline by the owner 2026-12-07; I2.8 and I2.9 not authorized; O3 open |
 | I3 | transactions, snapshots (`/etc/ap-txn/`), 300 s watchdog, rollback, marker confirmation | **R13** (serialized mutations) and **R14** (crash-safe cleanup) before I3; R15; R18.2, R18.6–R18.8 |
 | I4 | isolated rollback acceptance tests, then S1–S3 while isolated; `ip-bridge` installation (authorized) and V-BRIDGE-VLAN; practical Failsafe test (AD-37, R17) | R17 and V-BRIDGE-VLAN before cutover |
 | I5 | AD-16 cutover (M8e), S4, S5; VLAN verification repeated | S4/S5 prerequisites; runtime VERIFY gates (§10) |
@@ -404,3 +422,480 @@ Further limitations:
 - The secret-material heuristic in the TOML loader is defense in depth, not a secret
   scanner. Manual review and leak scans remain mandatory.
 - `xiaomi_02` has no desired file and is not managed by the tool.
+
+## 13. I2 commands and exit codes
+
+All I2 commands take `--site SITE --device DEVICE`.
+
+**Mutating-command authorization (I2 plan §8, I2-C6).** Every mutating command requires all
+four of the following, in every run. Nothing is stored, so there is no retry state.
+1. The flag `--confirm`. Without it the command refuses with exit 3 before doing anything.
+2. An interactive terminal on stdin. Without one: exit 3.
+3. A printed summary of what will change. It is printed after the read-only preconditions
+   and immediately before the mutation, and it contains no key material.
+4. The typed phrase, entered exactly. A wrong phrase refuses with exit 3; nothing was
+   changed.
+
+| Command | Phrase |
+|---|---|
+| `trust import` | `trust <device> <last 8 characters of the displayed fingerprint>` |
+| `enroll-key` | `enroll <device>` |
+| `baseline bind` | `bind <device>` |
+| `backup create` | `backup <device>` |
+| `backup discard-remote-temp` | `discard <device>` |
+| `package manifest` | `manifest <device>` |
+
+Correction (2026-12-07): an earlier I2.1–I2.7 draft used a single flag,
+`--authorize-mutation`, and a two-step `--confirm-fingerprint` import. It was replaced by
+the approved mechanics above (I2 plan §8, I2-C6).
+
+| Command | Contacts device | Writes | Notes |
+|---|---|---|---|
+| `localnet --endpoint E [--owner-confirms-cabling]` | no | nothing | local preconditions of an endpoint (§14) |
+| `trust show` | no | nothing | trust store state; key and fingerprint not printed |
+| `trust import --endpoint recovery --from PATH --confirm` | no | local trust store | prints alias, key type and fingerprint for comparison with the independent I0 record; the same key reports `already-trusted` without the phrase; a different key refuses (exit 6) |
+| `auth-methods --endpoint E` | yes, no credentials | nothing | offered methods; success without credentials is unsafe (exit 10); only approved method names (`publickey`, `password`, `keyboard-interactive`, `hostbased`, `gssapi-with-mic`, `gssapi-keyex`) are ever printed, and any other offered token is withheld and refused (exit 10) |
+| `enroll-key --endpoint recovery --confirm` | yes, password once | device `authorized_keys` | §17 |
+| `verify-key --endpoint E` | yes, key only, plus one probe without credentials | nothing | four separate properties (a)–(d), §17 |
+| `preflight --endpoint E` | yes, key only | nothing | trust, `ssh -G` policy, platform identity, pending changes, transaction and residue; baseline and binding reported, missing is not an error (I2-C2) |
+| `observe --endpoint E` | yes, key only | nothing | bracketed observation and presentation (§18) |
+| `baseline propose --endpoint E` | yes, key only | nothing | proposal text for owner review (§19) |
+| `baseline bind --endpoint E --confirm` | yes, key only | local binding | needs an approved baseline (§19) |
+| `validate --endpoint E --stage Sn` | yes, key only | nothing | needs approved baseline, binding and a stable observation; refuses any `/etc/ap-txn` residue (R18.2) |
+| `plan --endpoint E --stage Sn` | yes, key only | nothing | read-only plan to the adjacent next stage; never executed |
+| `backup create --endpoint E --label L --confirm` | yes, key only | device `/tmp` file (removed after transfer); local backup set | §20; `L` matches `[a-z0-9-]{1,32}` |
+| `backup discard-remote-temp --endpoint E --confirm` | yes, key only | removes the fixed device `/tmp` archive | only after type, owner, size and SHA-256 are re-verified (§20) |
+| `backup status` | no | nothing | local sets |
+| `package manifest --dir D --manifest M --confirm` | no | manifest file | §21 |
+| `package verify --dir D --manifest M` | no | nothing | §21 |
+
+Exit codes: 0 ok; 2 usage/configuration; 3 refused (authorization or precondition; nothing
+changed); 4 internal; 5 transport; 6 identity/trust/binding; 7 valid desired-state result with
+unresolved owner decisions (`check`, `render`, `validate` S1+, `plan` only, never observation
+commands); 8 authentication; 9 remote, protocol or inconsistent observation; 10 deviation or
+unsafe condition; 11 indeterminate; 130 interrupted.
+
+**Indeterminate (I2-C1).**
+- A remote mutation "may have started" from the moment the tool is about to spawn `ssh` for
+  a mutating command (`enroll`, `backup_create`, `backup_remove`).
+- From then on, the following all end with exit 11, never 130 or 4:
+  - every outcome that does not prove the command never ran;
+  - Ctrl-C, and internal errors;
+  - an `ssh` 255 caused by anything other than a host-key or authentication rejection;
+  - a trust-store change, or an unreadable trust store, detected by the revalidation after
+    each connection (final review F3). After a mutation may have run, this is reported as
+    "host identity and mutation outcome are both uncertain" and is never an ordinary
+    identity failure (exit 6). The same applies to a failed identity or trust check on the
+    key-only verification that follows an enrollment reported as ADDED.
+- Read-only commands keep normal identity-failure semantics: a trust-store change detected
+  after a read-only session is exit 6.
+- There is no persistent retry journal. A retry is a new invocation: it runs the operation's
+  fresh precondition checks (preflight, residue, observation) and needs a new explicit
+  authorization. It is not refused because of a previous run.
+
+## 14. Bootstrap order, endpoints and local network preconditions
+
+**Bootstrap order (I2-R2).** No step depends on a later one:
+
+1. `localnet`
+2. `trust import`
+3. `auth-methods`
+4. `enroll-key`
+5. `verify-key`
+6. `preflight`
+
+`observe` and `baseline propose` follow. Initial `preflight`, `observe` and `baseline propose`
+work without an approved baseline or binding (I2-C2).
+
+**Endpoints** come from the reviewed desired model, never from the command line:
+- recovery: 192.168.1.1, the factory LAN;
+- management: the device's management address, 10.69.99.3.
+
+Each device command checks the preconditions of its endpoint first. Device connections
+through the management endpoint are refused in I2: management exists only from S2. Its
+preconditions are implemented and testable with `localnet`.
+
+**Recovery preconditions (I2-C5).** Collected with fixed local commands: `route -n get`,
+`netstat -rn` and `ifconfig -a`.
+- The route to 192.168.1.1 is on-link through exactly one interface.
+- That interface has exactly one address in 192.168.1.0/24. The address is not .1 and not in
+  the factory DHCP pool .100–.249; 192.168.1.10/24 is proposed.
+- No other interface has an address in that subnet.
+- There is no IPv4 or IPv6 default route.
+- There is no route overlapping 10.0.0.0/8.
+- No other interface has a non-loopback, non-link-local IPv4 address.
+- The owner confirms the cabling with `--owner-confirms-cabling`.
+
+The cabling confirmation is reported as "owner-confirmed (not tool-verified)", separately
+from the observed facts.
+
+**Management preconditions.** Kept separate from the recovery checks:
+- an on-link route through one interface with exactly one management-network address, which
+  is not a device address;
+- no address or route in 192.168.1.0/24;
+- a default route is allowed.
+
+**Topology for I2.8 (I2-R1).** Owner-reported, not tool-verified:
+- ZTE → hex `ether1`;
+- hex `ether2` → xiaomi_02 WAN;
+- the hex `ether3` ↔ hap `ether1` link is disconnected;
+- hap `ether2` → xiaomi_01 `lan2`;
+- xiaomi_01 WAN is disconnected;
+- hap Lab DHCP is disabled.
+
+The controller (MacBook, no Ethernet adapter) reaches xiaomi_01 only over its Wi-Fi:
+MacBook Wi-Fi → hap `Zeon-Lab` → hap `ether2` → xiaomi_01 `lan2`.
+- The MacBook Wi-Fi interface has the static address `192.168.1.10/24`, with no gateway and
+  no DNS.
+- Unrelated network paths are disabled: other interfaces, VPNs, tethering and Thunderbolt
+  bridges. The Wi-Fi interface itself is required and stays enabled.
+
+Never reconnect hap to hex while xiaomi_01 is attached. `localnet` observes the route,
+addresses and default routes of the Wi-Fi interface. The path through hap, hap's disabled
+Lab DHCP and the absence of DNS servers are owner-confirmed (`--owner-confirms-cabling`),
+not tool-verified.
+
+## 15. SSH transport and runner
+
+**Runner (`runner.py`, I2-R4).** It is the only module that imports `subprocess`.
+- **Process start:** absolute executable, `close_fds`, scrubbed environment
+  (`PATH=/usr/bin:/bin`, `LC_ALL=C`, no agent or askpass variables), `cwd=/`.
+- **Process groups:**
+  - batch children run in a new session and are terminated as a process group;
+  - the interactive enrollment child stays in the terminal's group and only its PID is
+    signalled, never the owner's terminal process group.
+- **I/O:** bounded stdout, stderr and stdin through reader and writer threads.
+- **Cancellation:** timeout, output overflow, thread failure and Ctrl-C share one locked
+  cancellation path. SIGTERM is followed by SIGKILL after 2 s.
+- **Cleanup:**
+  - joins are bounded;
+  - a descendant holding a pipe is killed with the group while the group still exists, and is
+    otherwise reported as PIPE_HELD;
+  - the child is always reaped;
+  - descriptors are closed by their owning threads only.
+- **Status:** the local outcome (`ok`, `timeout`, `output-limit`, `thread-failed`,
+  `interrupted`, `pipe-held`, `spawn-failed`) is separate from the exit status.
+  `Result.remote_status()` is `None` unless the outcome is `ok` and the child was reaped. The
+  transport never reads `exit_code` otherwise.
+
+**SSH policy (`sshargs.py`).**
+- `/usr/bin/ssh -F /dev/null -T -e none`, with the following options:
+  - host key: `StrictHostKeyChecking=yes`, `UserKnownHostsFile=<tool known_hosts>`,
+    `GlobalKnownHostsFile=/dev/null`, `HostKeyAlias=<device>.<site>.home-infra`,
+    `HostKeyAlgorithms=<pinned>`, `CheckHostIP=no`, `UpdateHostKeys=no`;
+  - agent and multiplexing: `IdentityAgent=none`, `ControlMaster=no`, `ControlPath=none`;
+  - proxies and forwarding: `ProxyCommand=none`, `ProxyJump=none`, `ClearAllForwardings=yes`,
+    `PermitLocalCommand=no`;
+  - destination: explicit port 22, user `root`, `--`, and the IPv4 literal.
+- Profiles:
+  - KEY_ONLY: BatchMode, IdentitiesOnly, the configured identity, public key only;
+  - PASSWORD_ENROLL: `PreferredAuthentications=password`, keyboard-interactive off, one
+    prompt, public key off;
+  - METHOD_PROBE: no credentials at all.
+- Before the first connection of each profile, `ssh -G` (which does not connect) prints the
+  effective configuration. It is checked against the policy, and any violation refuses
+  (exit 10).
+
+**Transport (`transport.py`).**
+- Only commands from `remote_commands.REMOTE_COMMANDS` are sent: fixed strings in one
+  reviewed module, split into READ_ONLY and MUTATING sets.
+- Data a script needs (the public key line, the expected backup digest and size) goes on
+  stdin and is validated by the script.
+- `ssh` exit status 255 is classified from bounded stderr into identity (6), authentication
+  (8) or transport (5). Stderr is never printed.
+- The trust store is validated before and re-read after each connection; a change gives
+  exit 6.
+
+## 16. Local state, trust store and controller settings
+
+**Controller settings (I2-R11).** `sites/<site>/network/openwrt-ap-controller.toml` (schema 1)
+holds `admin_identity = "~/.ssh/<name>"` and `admin_key_type = "ssh-ed25519"`.
+- It is read only by device commands, never by `check` or `render`, and it does not affect
+  `desired_sha256`, the desired TOMLs, `SCHEMA_VERSION` or the golden previews.
+- The private key is only checked with `stat`: regular file, owned by the user, no group or
+  other access. It is never opened.
+
+**Local state.** `~/.local/state/home-infra/<site>/<device>/` with `home-infra` and below at
+mode 0700.
+
+Path safety (I2-R3):
+- The home directory comes from the password database.
+- Ancestors above home must be root- or user-owned and not group/other writable. Home and
+  every component below must be user-owned, not symlinks and not group/other writable.
+- Access is directory-relative: `O_DIRECTORY|O_NOFOLLOW`, `fstat` on each descriptor,
+  `O_CREAT|O_EXCL` for new 0600 files, and links and renames relative to directory
+  descriptors.
+- Nothing is chmodded, repaired or deleted.
+- Residual risk: a process running as the same user already controls the account and is
+  out of scope.
+
+**Trust store (I2-R3, I2-C4).**
+- `trust.json` is the authoritative record: alias, algorithm, base64 blob, source and time.
+  `known_hosts` is derived from it as exactly one line.
+- The store is CONSISTENT only if both files exist with mode 0600, both parse strictly,
+  they correspond, and there is no residue (`*.new` or `trust-import.lock`). Otherwise it is
+  INCONSISTENT and every device command refuses with exit 6. Read-only commands never
+  repair it.
+- Import:
+  1. Create `trust-import.lock` exclusively. A held or stale lock refuses and is never
+     removed by the tool.
+  2. Refuse a different existing key. The same key reports `already-trusted`.
+  3. Write `known_hosts.new` and `trust.json.new` exclusively, rename `known_hosts` first
+     and `trust.json` second, then fsync the directory.
+  4. Remove the lock only if it is still the lock this import created.
+- Candidates come only from an owner known_hosts file (owner-owned, not group/other
+  writable). Plain and hashed entries are supported. Wildcard, negated and marker entries for
+  the host refuse.
+- **Manual recovery** after an interrupted import:
+  1. Inspect the directory.
+  2. Remove `*.new`, the lock and any partial `trust.json`/`known_hosts`.
+  3. Import again.
+
+## 17. Administrative key enrollment (I2-R5, I2-C3)
+
+**Local side.**
+- The public key `<admin_identity>.pub` is read only by an authorized `enroll-key`. It must
+  be exactly one `ssh-ed25519` line, and the blob is parsed strictly: the type string, a
+  32-byte key and nothing after it.
+- The line sent is `ssh-ed25519 <blob> home-infra-<site>`, built in memory. The source
+  comment is ignored, and no file is modified locally.
+- `password` must be offered (method probe). OpenSSH prompts for the root password on the
+  terminal; the tool never handles it.
+
+**Remote side.** A fixed POSIX `sh` script (BusyBox) receives the line on stdin.
+1. Lock: `mkdir /tmp/home-infra-enroll.lock`. It is cooperative only, and removed only if it
+   holds the script's PID.
+2. Refuse when:
+   - the directory or the file is a symlink, foreign-owned or group/other writable (checked
+     also when the key is already present), or the file is not a regular file;
+   - a temp file exists (residue, never removed);
+   - any line contains CR or is neither blank, a comment nor `<known type> <base64>
+     [comment]` (lines with options are UNSUPPORTED).
+3. If the blob is already present on an option-free line: ALREADY_PRESENT.
+4. Otherwise create the temp file exclusively (`set -C`), copy the original with checked
+   steps, add a newline if the original lacks one, append the line and `chmod 600`.
+   Whether the original existed is recorded once, before validation, and every later step
+   uses that record.
+5. Immediately before replacement, re-check the recorded state (final review F5):
+   - if the original existed, it must still be a regular file, not a symlink, with the
+     same size and copied prefix (`cmp`);
+   - if it was absent, it must still be absent.
+   A disappearance, an unexpected appearance or a change refuses before the commit point
+   with `ENROLL_FAILED` (a symlink: `ENROLL_UNSAFE`). Our temp file is removed, and
+   whatever is at the path is left untouched. The cooperative lock covers only cooperating
+   enrollments; an external writer between this check and `mv` remains a documented
+   limitation.
+6. Print `ENROLL_COMMITTING`, then `mv` (the commit point), then `sync`.
+
+**Outcomes.**
+
+| Outcome | Exit | Meaning |
+|---|---|---|
+| ADDED | 0 | committed and synced, then verified with a key-only no-op |
+| ALREADY_PRESENT | 0 | no change |
+| BUSY | 3 | lock held; no change |
+| RESIDUE, UNSUPPORTED, UNSAFE | 10 | no change |
+| FAILED | 9 | before the commit point; original untouched; temp file removed |
+| ENROLLED_UNVERIFIED | 8 | committed, but `sync` or key-only access not confirmed |
+| INDETERMINATE | 11 | the commit point may have been reached; the original file is **not** claimed unchanged |
+
+**Verification (`verify-key`, R5).** Four properties are reported separately. Success of
+BatchMode is never reported as the server's key-only policy.
+- (a) Key-based authentication: a KEY_ONLY session runs the identity probe, and the host key
+  is verified against the tool trust store.
+- (b) The client is configured key-only: argv construction plus the `ssh -G` self-check.
+- (c) The server is configured to reject passwords: from UCI dropbear `PasswordAuth` and
+  `RootPasswordAuth`. Expected NO at S0, because password login stays enabled until the S1
+  transaction.
+- (d) The methods the server actually offers: a method probe without credentials. Expected
+  `publickey, password` at S0 and `publickey` alone after S1.
+
+The script was tested locally with `/bin/sh` and macOS userland. Not yet verified on the
+device's BusyBox: `ls -ldn` field layout, `head -c`, `tail -c`, `cmp` and `wc` (§21
+limitations; I2.8).
+
+## 18. Observation, presentation and comparison
+
+**Probes (I2.3).**
+- They are read-only commands from the READ_ONLY set:
+  - board and release identity, boot id and uptime, `/etc/config` listing;
+  - `uci changes` (count only) and `uci export` of network, dhcp, firewall, system, dropbear,
+    wireless and the marker;
+  - interface dump, port carriers, route tables, wireless status (counts only);
+  - enabled flags and running services (names and counts; command lines dropped);
+  - TCP listeners (ports only), installed packages, apk version, key names and feeds;
+  - forwarding sysctls, nftables summary, system info, `/etc/ap-txn`, clock,
+    `sysupgrade.conf`, `authorized_keys` line count, residue flags.
+- Parsers are strict. JSON rejects duplicate keys and NaN and has size and depth caps. Errors
+  carry fixed, value-free categories.
+
+**Bracketed observation (I2-R6).**
+- These items are read at the start and again at the end:
+  - boot id;
+  - `uci changes` output;
+  - `/etc/ap-txn`;
+  - every managed export and the marker.
+- Their SHA-256 digests are held only in memory for the run. Any difference makes the
+  observation INCONSISTENT (exit 9).
+- The overall deadline is 300 s.
+- The result is a "stable observed snapshot, not atomic": a change made and reverted between
+  the brackets is not detected.
+- **Pending changes:** non-empty `uci changes` block every operation that needs a clean
+  state (eligibility, bind, plan, backup), even when identical at both brackets.
+
+**Presentation (I2-R7)** has four layers: parse, internal state (`repr` withheld),
+allowlisted presentation, eligibility.
+- A value is printed only if its section name, option name and value pass allowlists (known
+  names; fixed enums; strict IPv4, number or `htmode` shapes). Otherwise `<unexpected-name>`,
+  `<unexpected-option>` or `<value withheld>` is printed.
+- Section types are printed only from the approved list: the reviewed S0 baseline types,
+  the I1 target types and the default-deletion types. Any other type is printed as
+  `<unexpected-section-type>` (final review F2). The same placeholders are used in every
+  comparison diagnostic (approved and stage blocks).
+- Hostnames are printed only when they equal `OpenWrt` or the desired hostname.
+- Keys, SSIDs, NTP servers, command lines, feed URLs and unknown packages are counted, never
+  printed.
+
+**Comparisons (I2-R12).** Three blocks, never merged:
+- expected: documented defaults, partial;
+- approved S0: exact;
+- stage E(Sn): the approved S0 with the I1 target of Sn applied.
+
+NOT_COMPARED properties are hardware-specific options, credential values and
+baseline-`other` names. They are listed and never count as equal. Unowned baseline options
+**and lists** must still be present at every stage (a missing unowned list is a deviation,
+final review F4).
+
+Every comparison block states its scope: a structural configuration comparison only, **not**
+a full device validation. Runtime state, hardware-specific, credential and approved-excluded
+values are not compared.
+
+**Effect on source-stage detection.**
+- Detection needs a unique exact match on compared properties.
+- Stages that differed only in excluded properties would be ambiguous and refused. S0–S5
+  differ from their neighbours in compared properties.
+- The marker is a cross-check only.
+- Runtime facts are a separate block and never decide the stage.
+
+**`plan`.**
+- Requirements: an approved S0, a valid binding, a stable observation, a clean state and a
+  detected source stage.
+- `--stage` must be the adjacent next stage.
+- The output is the I1 operation format marked "NOT EXECUTED; not deployment authorization",
+  with UNRESOLVED O3 and unverified gates.
+
+## 19. S0 baseline approval and binding (I2-R8)
+
+- `stages.APPROVED_S0` is empty. Approval is a reviewed Git change by the owner (I2.9) that
+  fills it with the structural specification from `baseline propose`.
+- The proposal carries values where the presentation allowlist prints them unchanged.
+- An option or list becomes a name-only `other` entry (NOT_COMPARED) only if it is an
+  explicitly approved exclusion (final review F4). The exclusions are:
+  - `compare.APPROVED_EXCLUSIONS`: per section type, exactly the name-only entries of the
+    reviewed I1 S0 baseline (pinned by a test);
+  - hardware-specific options;
+  - credential options.
+- Any other comparison-relevant value the allowlists cannot print makes the proposal
+  refuse ("not proposable until reviewed"). The diagnostic names the section and option
+  with approved identifiers only, never the value. Such a value is reviewed by the owner,
+  and the allowlists or exclusions are extended in a reviewed change before a proposal is
+  possible.
+- Unexpected section types, section names or option names also make the observation not
+  proposable, with a fixed, value-free diagnostic.
+- The local binding `baselines/S0.binding.json` (0600, in the state directory) holds the
+  approved baseline digest, the SHA-256 of the trusted host-key blob (local only, never
+  printed, never in Git), identity facts and the creation time.
+- Only `baseline bind --confirm` (with the typed phrase) creates it, exclusively, and only for an
+  eligible observation that matches the approved baseline exactly.
+- Missing binding:
+  - `preflight`, `observe` and `baseline propose` report it;
+  - `validate`, `plan` and (once an approved baseline exists) `backup create` refuse.
+- A mismatch (digest, host key or identity facts) refuses with exit 6.
+- The binding is structural. It excludes hardware-specific options, credential values,
+  runtime state, hardware addresses and unmanaged packages, which are listed by name only.
+
+## 20. Configuration backups (I2-R9, I2-C7)
+
+**Preconditions.** The binding check passes when an approved baseline exists. The
+observation is stable and clean: no pending changes, no `/etc/ap-txn`, no residue.
+
+**Procedure.**
+1. A fixed script creates `/tmp/home-infra-cfg.tar.gz` with `sysupgrade -b` under a
+   cooperative lock, refusing any residue. It reports the `sysupgrade -l` listing, the size
+   and the SHA-256. The listing is checked against the required entries `/etc/config/*`,
+   `/etc/dropbear/*` and `/etc/sysupgrade.conf` (plus `/etc/sysctl.d/99-l2-ap.conf` once
+   S1 creates it). Listed paths are never printed. If a required entry is missing, the set
+   stays complete, but the result reports `MISSING: ...` and exits 10.
+2. The archive is streamed only if it is a regular, root-owned, non-symlink file. The
+   received size and SHA-256 must equal the device's values; otherwise nothing is written
+   locally and the remote file stays.
+3. The set is written to `~/Downloads/<device>/config-backups/` (0700), with the stem
+   `<device>-config-<label>-<UTC timestamp>`: the archive, its
+   `.sha256`, the package list, its `.sha256`, and `<stem>.complete.json` last. Each file is
+   written exclusively as `.partial`, fsynced and then linked to its final name; nothing is
+   overwritten.
+4. Only after that, a fixed script removes the remote file. It removes it only if the file's
+   type, owner, size and SHA-256 still match.
+
+**Reported states.**
+- transfer integrity: PASS;
+- archive readability: NOT VERIFIED;
+- coverage: from the `sysupgrade -l` listing only, archive membership NOT VERIFIED;
+- restore: NOT TESTED.
+
+**Status vocabulary.** incomplete / complete / complete with failed or indeterminate remote
+cleanup. A complete verified local set stays complete when cleanup fails:
+- exit 9 when cleanup failed or the file was absent;
+- exit 10 on a mismatch;
+- exit 11 when the cleanup outcome is indeterminate.
+
+**Remote residue.**
+- `backup discard-remote-temp` first reads the archive identity read-only
+  (`backup_stat`). It reports:
+  - ABSENT: exit 0;
+  - UNSAFE (not a regular, root-owned file): exit 10; it is never removed;
+  - unreadable: exit 9.
+- Otherwise, after the typed phrase, the same verified removal script runs as in step 4.
+- An unexpected replacement is never deleted.
+
+`backup status` lists sets read-only and verifies complete sets locally. Sibling files such as
+stock firmware backups are never opened.
+
+## 21. Packages, APK v3 verification and I2 limitations
+
+**Local manifest (I2-R10).**
+- `package manifest` records name, size and SHA-256 of every `*.apk` plus the approved
+  release and target. It is created exclusively at mode 0600 and never overwritten.
+- `package verify` is read-only and needs that manifest. It never creates one. It checks:
+  - every entry against the files;
+  - no extra, symlinked or non-regular files;
+  - release and target.
+- PASS means **local integrity only, not authenticity**. The manifest is unsigned (I0
+  limitation).
+
+**APK v3 verification layers.**
+
+| Layer | Status |
+|---|---|
+| Signed repository index (`packages.adb`), verified by `apk` against `/etc/apk/keys` | done by `apk` on the device; procedure not yet reviewed |
+| Package payload integrity via index hashes | done by `apk` when installing from a repository; local-file behavior to be established |
+| Package signature handling of local files | **to be established**; `--simulate` is not assumed to verify payloads |
+| Local manifest integrity | implemented (`package verify`) |
+| Compatibility (release, target, architecture) | manifest release/target check only |
+| Dependency simulation | not implemented; device-side, reviewed procedure |
+
+Package verification is incomplete until a reviewed device-side procedure is authorized (I2.8,
+otherwise before I4). `--allow-untrusted` is forbidden. Payload authenticity is not claimed.
+
+**I2 limitations.**
+- No I2 command has been run against a device.
+- Probe output formats are modeled on documented OpenWrt 25.12 behavior and synthetic data.
+  The first real observation may need parser adjustments; parse failures refuse rather than
+  guess.
+- The device-side BusyBox behavior of the enrollment and backup scripts is not yet verified
+  (§17).
+- OpenSSH reads `known_hosts` itself. Revalidation before and after each connection is not
+  proof that the identical key was used during the connection.
+- Observation is not atomic (§18).
+- I3 (transactions, watchdog, rollback, marker writing) is not implemented. No command
+  changes UCI configuration.

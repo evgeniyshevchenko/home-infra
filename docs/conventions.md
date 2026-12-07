@@ -45,6 +45,19 @@ Rules:
   conditions are lifecycle overlays in code, not part of the files. They are not covered by the
   RouterOS sanitizer; the tool rejects secret material and MAC addresses, and they are included
   in leak scans.
+- OpenWrt controller (transport) settings live in `sites/<site>/network/openwrt-ap-controller.toml`
+  (identity path and key type only; no key material). They are not desired device state and
+  not part of `desired_sha256` (`docs/openwrt-ap-provisioning.md` §16).
+- Local controller state of the OpenWrt tool (trust store, baseline binding) lives outside the
+  repository in `~/.local/state/home-infra/<site>/<device>/` (0700, files 0600). Host keys,
+  fingerprints and binding digests never enter Git or review artifacts.
+- OpenWrt configuration backups created by the tool live outside the repository in
+  `~/Downloads/<device>/config-backups/` (0700). They are sensitive (they contain credentials)
+  and never enter Git; a backup is not restorable until a restore has been tested.
+- Approval as code: an owner-approved OpenWrt S0 baseline is a reviewed Git change of
+  `stages.APPROVED_S0` (I2.9); no tool command approves anything by itself. Mutating tool
+  commands require, in every run, `--confirm`, an interactive terminal, a printed summary and
+  a typed phrase naming the operation and device.
 - Historical snapshots are kept as they are; they document how the configuration evolved.
 
 ## RouterOS snapshot workflow

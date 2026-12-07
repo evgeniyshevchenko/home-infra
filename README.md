@@ -45,7 +45,7 @@ site never affects another.
 ├── TODO.md              # repository-wide and cross-site tasks
 ├── docs/                # cross-site conventions, security, backups, addressing
 ├── scripts/             # helper tools (Python, standard library only), incl. openwrt_ap/
-├── tests/               # unit tests for scripts/
+├── tests/               # unit tests for scripts/ (synthetic data and local fake executables only)
 └── sites/<site>/        # one directory per physical location
     ├── README.md        # site overview and navigation
     ├── TODO.md          # site implementation progress
@@ -103,6 +103,9 @@ python3 scripts/sanitize_rsc.py --check sites/*/network/*/observed/*.rsc
 # OpenWrt AP desired state: exit 7 while owner decision O3 is unresolved, 0 once resolved
 # (-B: no bytecode caches, so the run writes no files at all)
 python3 -B -m scripts.openwrt_ap --site wroclaw_01 --device xiaomi_01 check
+
+# The device-facing I2 commands (docs/openwrt-ap-provisioning.md §13) are not part of local
+# validation: they are run only by the owner, with explicit authorization.
 
 # Git hygiene: backups, raw exports, .DS_Store and __pycache__ must be ignored (!!),
 # observed/*.rsc must be eligible; `git add -n` is a dry run and stages nothing

@@ -518,6 +518,13 @@ class Provenance(Enum):
     EXPECTED_DOCUMENTED = "expected (documented OpenWrt 25.12.6 defaults; not observed)"
     SYNTHETIC_TEST = "synthetic unit-test fixture (not an observed device export)"
     OBSERVED = "observed device export (I2; requires owner review)"
+    APPROVED_OBSERVED = "owner-approved observed baseline (reviewed in Git; I2.9)"
+
+
+# Layer 3 (I2-R8): the owner-approved S0 baseline, a reviewed structural specification in
+# Git. EMPTY until the owner approves a real observation (I2.9); validate S1+, plan and
+# baseline bind refuse while it is empty.
+APPROVED_S0: tuple = ()
 
 
 DOCUMENTED_DEFAULT_FW_RULES = (
@@ -685,7 +692,15 @@ class S0Result:
         return False
 
 
-def _exact_deviations(sections, spec) -> list[tuple[str, str]]:
+def _exact_deviations(sections, spec, *, types=None, options=None) -> list[tuple[str, str]]:
+    """``types``/``options``: approved identifier allowlists for untrusted (observed) input.
+    When given, an unlisted section type or option name is replaced by a fixed placeholder
+    in the diagnostic (I2 final review F2). I1 synthetic checks pass neither."""
+    def t_(name):
+        return name if types is None or name in types else "<unexpected-section-type>"
+
+    def o_(name):
+        return name if options is None or name in options else "<unexpected-option>"
     dev: list[tuple[str, str]] = []
     spec_packages = {b.package for b in spec}
     for package in sorted({s.package for s in sections} - spec_packages):
@@ -699,7 +714,7 @@ def _exact_deviations(sections, spec) -> list[tuple[str, str]]:
                  and (s.name is not None or all(s.option(k) == v for k, v in b.match))]
         if not cands:
             kind = "named" if s.name is not None else "anonymous"
-            dev.append(("X-UNEXPECTED", f"{s.package}: unexpected {kind} {s.type} section"))
+            dev.append(("X-UNEXPECTED", f"{s.package}: unexpected {kind} {t_(s.type)} section"))
             continue
         i = cands[0]
         if i in matched:
@@ -721,10 +736,10 @@ def _exact_deviations(sections, spec) -> list[tuple[str, str]]:
                 dev.append(("X-OPTION", f"{b.label()}: list {k} missing or different"))
         for k, _ in s.options:
             if k not in allowed:
-                dev.append(("X-OPTION", f"{b.label()}: unexpected option {k}"))
+                dev.append(("X-OPTION", f"{b.label()}: unexpected option {o_(k)}"))
         for k, _ in s.lists:
             if k not in allowed:
-                dev.append(("X-OPTION", f"{b.label()}: unexpected list {k}"))
+                dev.append(("X-OPTION", f"{b.label()}: unexpected list {o_(k)}"))
     return dev
 
 
@@ -744,6 +759,16 @@ def check_expected_s0(sections: tuple[ParsedSection, ...], provenance: Provenanc
     if provenance is not Provenance.SYNTHETIC_TEST:
         raise StageError("only synthetic fixtures can be checked offline")
     radios = dict(platform_radios or {"radio0": "2g", "radio1": "5g", "radio2": "2g"})
+    dev = expected_property_deviations(sections, radios)
+    exact = _exact_deviations(sections, synthetic_s0_baseline(radios))
+    return S0Result(provenance=provenance, expected_property_deviations=tuple(dev),
+                    exact_deviations=tuple(exact))
+
+
+def expected_property_deviations(sections: tuple[ParsedSection, ...],
+                                 radios: dict) -> list[tuple[str, str]]:
+    """Layer 1 (EXPECTED_S0) checks, shared by the offline synthetic check and the I2
+    observation comparison. Deviations carry fixed ids and texts, never values."""
     dev: list[tuple[str, str]] = []
 
     def pkg(name):
@@ -815,7 +840,4 @@ def check_expected_s0(sections: tuple[ParsedSection, ...], provenance: Provenanc
 
     if pkg("ap_provision"):
         dev.append(("E-NO-MARKER", "ap_provision package present"))
-
-    exact = _exact_deviations(sections, synthetic_s0_baseline(radios))
-    return S0Result(provenance=provenance, expected_property_deviations=tuple(dev),
-                    exact_deviations=tuple(exact))
+    return dev
