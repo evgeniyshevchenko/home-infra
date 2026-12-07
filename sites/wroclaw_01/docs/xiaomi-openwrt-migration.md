@@ -1,13 +1,14 @@
-# wroclaw_01 — Xiaomi AX3600 OpenWrt migration (`xiaomi_02`; `xiaomi_01` from §27; Milestone 8 checkpoints, 2026-12-05 and 2026-12-06)
+# wroclaw_01 — Xiaomi AX3600 OpenWrt migration (`xiaomi_02`; `xiaomi_01` from §27; Milestone 8, 2026-12-05 to 2026-12-07)
 
 Intermediate record of the OpenWrt migration of `xiaomi_02` (Xiaomi AX3600). It covers
 checkpoint 1 (2026-12-05: unlock, stock backup, OpenWrt installation; §2–§14), checkpoint 2
 (M8b, 2026-12-06: Layer 2 AP configuration, hardening and validation; §15–§25) and
 checkpoint 3 (M8c, 2026-12-06: backup and Failsafe recovery-access validation; §26). §27
 records the `xiaomi_01` firmware installation checkpoint (M8d I0, 2026-12-06: stock unlock,
-stock backup, OpenWrt installation, temporary isolated provisioning topology). None is
-**milestone completion**: Milestone 8 remains in progress; M8d (`xiaomi_01` migration) is in
-progress, with the `xiaomi_01` configuration not yet started. Change records: `architecture.md` §3.6 I13, I14 and I16, §3.11;
+stock backup, OpenWrt installation, temporary isolated provisioning topology). §28 records
+the `xiaomi_01` deployment (S0–S5), the AD-16 cutover and the final acceptance (2026-12-07),
+which **close Milestone 8** (§28.10). §1–§27 are kept unchanged as historical checkpoints.
+Change records: `architecture.md` §3.6 I13, I14, I16 and I17, §3.11;
 decisions: §4 (AD-25 to AD-32); recovery status and procedures: `recovery.md` (Procedure F);
 open work: `../TODO.md` (roadmap steps 6 and 7).
 
@@ -28,6 +29,11 @@ configuration archives, tool working directories and device output stay outside 
 `uci show wireless` output is never collected because it exposes the PSKs.
 
 ## 1. Summary
+
+**Current status (2026-12-07): Milestone 8 closed; the network is operational** (§28). Both
+Xiaomi devices run as OpenWrt Layer 2 access points in the AD-16 target topology: `xiaomi_01`
+on `hex` `ether2`, `xiaomi_02` behind `xiaomi_01` `lan1`. The paragraphs below are the
+historical checkpoint statuses.
 
 **Status (2026-12-06): Milestone 8 in progress.** `xiaomi_02` runs OpenWrt 25.12.6 as a
 managed, VLAN-aware Layer 2 access point (owner): tagged-only trunk (10, 20, 30, 40, 99) on its
@@ -947,6 +953,12 @@ exists yet.
 
 ### 27.6 Temporary isolated provisioning topology (owner, temporary)
 
+> **Historical (superseded 2026-12-07, §28.1).** The isolated provisioning topology was
+> replaced by the final AD-16 topology. The `hap` restoration was completed and verified on
+> 2026-12-07 (owner): temporary recovery cable removed, `hap` `ether1` ↔ `hex` `ether3`,
+> Management SSH to `10.69.99.2`, `dhcp60-lab` re-enabled on `vlan60-lab` with `pool60-lab`,
+> and a MacBook on `Zeon-Lab` obtained `10.69.60.199`.
+
 ```text
 Production:
 ZTE MC889 -- hex ether1 (WAN)
@@ -1030,3 +1042,175 @@ This follows the lessons from the `xiaomi_02` restoration (§8).
 - Whether the MacBook's temporary static Wi-Fi addressing was removed is not reported.
 - Password authentication with the root password was not independently verified.
 - No export of the temporary `hap` state was reported.
+
+## 28. `xiaomi_01` deployment and AD-16 cutover (M8d/M8e, owner, 2026-12-07)
+
+Owner-reported. Claude verified nothing on a device; the repository-side facts (desired state,
+model, tests) are verified locally. Deployment was **manual**: the owner applied the reviewed
+stage configuration by hand instead of the automated I3–I6 plan of the provisioning tool,
+which is superseded (AD-38, `architecture.md` §4). The I1/I2 tool was used for the bootstrap,
+observation, S0 approval and binding, backups and structural validation up to S3 over the
+recovery endpoint (`/docs/openwrt-ap-provisioning.md`).
+
+### 28.1 Final physical topology (owner)
+
+```text
+ZTE MC889 -- stock PoE injector -- hex ether1 (WAN)
+hex ether2 -- xiaomi_01 WAN        (tagged 10, 20, 30, 40, 99)
+xiaomi_01 LAN1 -- xiaomi_02 WAN    (tagged 10, 20, 30, 40, 99; inter-AP trunk)
+hex ether3 -- hap ether1           (tagged 60, 99)
+hex ether4 -- designated Infrastructure access port (VLAN 50)
+hex ether5 -- designated Compute access port (VLAN 70)
+```
+
+There is no direct connection between `hap` and `xiaomi_01`. Management addresses: `hex`
+`10.69.99.1`, `hap` `10.69.99.2`, `xiaomi_01` `10.69.99.3`, `xiaomi_02` `10.69.99.4`. The
+AD-16 cutover is complete. This record makes no statement about Infrastructure or Compute
+workloads.
+
+### 28.2 Stage results (OpenWrt 25.12.6)
+
+| Stage | Result |
+|---|---|
+| S0 | factory baseline observed, validated (approved S0, `d6f19f2`) and backed up |
+| S1 | system hardening; structurally validated; backed up |
+| S2 | network, VLAN, trunk, firewall and management; runtime checked; structurally validated; backed up |
+| S3 | Wi-Fi configured with the radios disabled; structurally validated; backed up |
+| S4 | temporary recovery access removed (applied together with S5; no separate S4 checkpoint) |
+| S5 | Wi-Fi activated, reboot, Management SSH verified, runtime VLAN membership checked, basic client connectivity tested |
+
+The S5 stage marker is present on the device (`desired_sha256`
+`90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87`, tool version
+`0.1.0-i1`). A final S5 structural validation through the provisioning CLI was **not
+performed** (§28.6).
+
+### 28.3 Final network configuration (owner)
+
+- `br-trunk` contains `wan` and `lan1`; VLAN filtering enabled; both trunk ports carry VLANs
+  10, 20, 30, 40 and 99 tagged only, with no native or untagged VLAN.
+- `lan2` and `lan3` administratively disabled in the configuration.
+- Temporary recovery configuration removed: `br-lan` recovery bridge, recovery network, DHCP
+  section, firewall zone, SSH rule and Dropbear instance.
+- Management `br-trunk.99`, `10.69.99.3/24`, gateway and DNS `10.69.99.1`.
+- IPv4 and IPv6 forwarding disabled; `dnsmasq`, `odhcpd` and `uhttpd` disabled.
+- Management firewall permits SSH and IPv4 ICMP echo requests only.
+- SSH public-key authentication only; Dropbear `main` with `DirectInterface='management'`;
+  Management SSH tested after the final reboot.
+
+### 28.4 Final Wi-Fi configuration (owner)
+
+| Radio | Band | Channel | Mode | SSID | VLAN | Runtime interface |
+|---|---|---|---|---|---|---|
+| radio0 | 2.4 GHz | 1 | HT20 | Zeon-IoT | 30 | `phy0-ap0` |
+| radio1 | 5 GHz | 36 | HE80 | Zeon-Guest | 40 | `phy1-ap0` |
+| radio1 | 5 GHz | 36 | HE80 | Zeon-Home | 20 | `phy1-ap1` |
+| radio1 | 5 GHz | 36 | HE80 | Zeon-Management | 99 | `phy1-ap2` |
+| radio1 | 5 GHz | 36 | HE80 | Zeon-Work | 10 | `phy1-ap3` |
+| radio2 | 2.4 GHz | 11 | HE20 | Zeon-Guest | 40 | `phy2-ap0` |
+
+- Country PL; WPA2-PSK with CCMP; WPS disabled; 802.11r disabled.
+- Guest AP isolation and bridge isolation enabled; both Guest bridge ports verified with
+  `isolated=1`.
+- All six wireless interfaces active after the reboot; all six runtime VLAN memberships
+  verified.
+- `/etc/config/wireless` mode 600. Wi-Fi keys were entered manually and are not stored in
+  Git.
+
+### 28.5 Implementation findings
+
+**Offline APK installation.** `ip-bridge 6.18.0-r2` was installed from an offline local
+repository. A direct verification of the individual `.apk` reported `UNTRUSTED signature`.
+The official repository index `packages.adb`, downloaded separately, verified successfully
+against the device's existing trusted APK key, and the installation through that verified
+index succeeded **without** `--allow-untrusted`:
+
+```sh
+apk --no-network verify /tmp/packages.adb
+apk --no-network --repositories-file /dev/null --repository file:///tmp/packages.adb add --simulate ip-bridge=6.18.0-r2
+apk --no-network --repositories-file /dev/null --repository file:///tmp/packages.adb add ip-bridge=6.18.0-r2
+```
+
+An individual package without a trusted signature of its own is not a corrupted package: in
+APK v3 the trust anchor is the signed index, which carries the package hashes.
+
+**Device tooling limits.** The installed `apk` rejected `--network=false`; BusyBox `ip` does
+not support `-br`; `stty` is not available; `setsid` is available, and a detached process
+survived the SSH disconnection.
+
+**Dropbear binding conflict.** The temporary configuration combined `main` with
+`DirectInterface='management'` and the recovery instance with `Interface='lan'`. After a
+reboot the recovery instance failed (`Failed listening on '22': Error listening: Address in
+use`) and Management SSH returned `Connection refused`, although Management IP connectivity
+and trunk forwarding worked. Changing the recovery instance to `DirectInterface='lan'` made
+both instances listen on port 22, each bound to its own Linux interface. The recovery instance
+was removed in S4. The provisioning model was corrected afterwards (2026-12-07): the S2/S3
+recovery overlay now sets `DirectInterface='lan'` (`/docs/openwrt-ap-provisioning.md` §21).
+The deployed S2/S3 used the previous model plus this manual correction.
+
+**Manual rollback for S2.** S2 was applied under a temporary shell-based rollback: local
+configuration snapshots, a detached process (`setsid`) with a 300-second timeout, `flock`
+synchronization and manual confirmation. Survival of the detached process was verified. S2
+applied successfully and the rollback was cancelled after the runtime checks and a fresh
+recovery SSH session. **Actual restoration by the rollback mechanism was not tested.** The
+persistent transaction engine (I3) was not implemented.
+
+**Management endpoint.** The final `backup create` through `scripts.openwrt_ap` was refused
+with exit 3 (`device connections through the management endpoint are not authorized in I2`).
+The final backup was created directly over authenticated SSH with `sysupgrade -b -`. This is
+a known limitation of the CLI (§28.6).
+
+### 28.6 Status of evidence
+
+| Category | Items |
+|---|---|
+| Practically verified (owner) | stages S0–S3 structurally validated; S2 runtime checks; Management IP and SSH on `xiaomi_01` after the final reboot; `xiaomi_02` Management SSH through the `xiaomi_01` trunk; six active APs; runtime VLAN membership of all six APs; both Guest bridge ports `isolated=1`; internet on Zeon-Home, Zeon-Work and Zeon-Guest; Zeon-IoT association without internet (intended); administrative SSH over Zeon-Management; detached rollback process survival; final backup creation, gzip integrity and tar readability |
+| Configured, not independently verified | final S5 structural state (no CLI validation); client BSSID per SSID; DHCP subnet membership for every SSID; the complete firewall policy matrix; inter-AP Guest isolation |
+| Intentionally skipped | practical Failsafe test on `xiaomi_01` (AD-37; Failsafe was tested on `xiaomi_02` only) |
+| Not tested | restoration by the S2 rollback mechanism; restore of any configuration backup; full archive membership of the final backup |
+| Superseded | automated I3–I6 provisioning (transactions, watchdog, marker writing, automated S1–S5) — AD-38 |
+
+### 28.7 Functional acceptance (owner)
+
+Internet speed tests:
+
+| Network | Download Mbps | Upload Mbps |
+|---|---:|---:|
+| Zeon-Home | 243 | 7.14 |
+| Zeon-Guest | 207 | 6.07 |
+| Zeon-Work | 228 | 7.55 |
+
+High latency under load was observed, indicating possible bufferbloat. The bottleneck has not
+been established (5G WAN, `hex` queueing or Wi-Fi are not distinguished).
+
+### 28.8 Backups (local only, outside Git; AD-31)
+
+Location `~/Downloads/xiaomi_01/config-backups/`. Contents are sensitive and never copied into
+the repository.
+
+| Checkpoint | Set or file | Verification |
+|---|---|---|
+| S0 | `xiaomi_01-config-s0-verified-20261207T113937Z` | created with `backup create` (provisioning tool, recovery endpoint); reported verified |
+| S1 | `xiaomi_01-config-s1-verified-20261207T122430Z` | as S0 |
+| S2 | `xiaomi_01-config-s2-verified-20261207T125127Z` | as S0 |
+| S3 | label `s3-verified` (stem not reported) | created, exit 0 |
+| S5 (final) | `xiaomi01-s5-final.tar.gz`, SHA-256 `56a5f76a37da80f3cc9bcba286714de83fcc7bf417c2d0f68bcdca5fce07df73` | created over SSH (`sysupgrade -b -`); gzip integrity and tar readability verified; full membership not checked |
+
+No restore has been tested. The earlier set `xiaomi_01-config-s0-initial-20261207T110905Z`
+(§27, P5) remains a historical record.
+
+### 28.9 Deferred, non-blocking
+
+Tracked in `../TODO.md` ("Network follow-ups"): bufferbloat investigation and queue management
+on `hex`; 5G WAN performance; radio channel optimization between `xiaomi_01` and `xiaomi_02`;
+inter-AP Guest isolation (U8); the complete firewall policy matrix; the practical Failsafe
+test on `xiaomi_01`; backup restore testing; a persistent provisioning transaction engine, if
+ever justified; management endpoint support in the provisioning CLI, if needed.
+
+### 28.10 Status
+
+**Milestone 8 is closed (2026-12-07):** M8d (`xiaomi_01` configuration) and M8e (AD-16
+cutover, finalization, radio activation, acceptance) are done by manual deployment. The items
+in §28.6 and §28.9 are recorded limitations and follow-ups, not reasons to reopen it.
+`xiaomi_01` is **not recovery-ready** (no restore or Failsafe test; `recovery.md`). The next
+infrastructure milestone is the `infra_node` (Lenovo M715q) infrastructure node; it has not
+started.

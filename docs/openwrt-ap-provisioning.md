@@ -1,5 +1,14 @@
 # OpenWrt AP provisioning tool (`scripts/openwrt_ap`)
 
+**Current status (2026-12-07): `xiaomi_01` is deployed and the network is operational
+(Milestone 8 closed).** The deployment was **manual** (AD-38): the owner applied the reviewed
+stage configuration S1–S5 by hand. The tool (I1, I2) was used for the bootstrap, observation,
+S0 approval and binding, structural validation of S0–S3 and the S0–S3 backups. The automated
+milestones **I3–I6 (transactions, watchdog, rollback, marker writing, automated S1–S5 and
+acceptance) are superseded and were not implemented**; they are not to be built unless a
+concrete future need justifies them. Deployment findings and known limitations: §21. The
+status paragraphs below are historical.
+
 Status (2026-12-07): **I2.1–I2.7 implemented offline; reviewed and approved offline by the
 owner** (I2 final review, including the targeted corrections F1–F5 and the F2 follow-up). The
 approval covers the offline implementation only. The I2 device commands (§13–§21) were built
@@ -39,8 +48,10 @@ AX3600 used as a Layer 2 access point (AD-28 to AD-31).
 | Approved design (AD-34) | Manual, owner-run, one device at a time; Python standard library only; no unattended, CI or GitOps deployment; credentials entered interactively and never stored in Git, persistent controller state, logs or review artifacts (they necessarily exist in the device's protected wireless configuration and in sensitive backups under AD-31) |
 | Implemented (I1) | Strict configuration model; site-architecture validation; S0–S5 stage model with lifecycle overlays and mandatory gates; deterministic offline previews; `check` and `render` CLI; unit tests |
 | Implemented offline (I2.1–I2.7, not run on a device) | Bounded runner and SSH transport; tool-local trust store; key enrollment; read-only probes and bracketed observation; safe presentation; expected, approved and stage comparisons; baseline proposal and binding; read-only plan; configuration backup; local package manifest (§13–§21) |
-| Not implemented | Device-side APK verification procedure (I2.8 or before I4); transactions, watchdog, rollback, marker writing (I3); any configuration change on a device (I4–I6) |
-| Pending validation | Every runtime effect listed in §10; nothing in this document is validated on a device |
+| Used live (2026-12-07) | I2 bootstrap, observation, S0 approval and binding, structural validation S0–S3 and backups over the recovery endpoint (§21) |
+| Superseded, not implemented (AD-38) | Transactions, watchdog, rollback, marker writing (I3); automated configuration changes and acceptance (I4–I6). The stages were applied manually |
+| Not implemented | A reviewed device-side APK verification procedure in the tool (the manual offline-index procedure is recorded in §21); device connections through the management endpoint (§14, §21) |
+| Pending validation | Runtime effects listed in §10 beyond those checked during the manual deployment (`sites/wroclaw_01/docs/xiaomi-openwrt-migration.md` §28.6) |
 
 ## 2. Files
 
@@ -179,7 +190,7 @@ overlays defined in reviewed code (`stages.OVERLAYS`):
 |---|---|---|
 | `recovery_lan` | `network.lan` `192.168.1.1/24` on `br-lan` with `lan2` only | S2–S3 (in S1 the original, untouched factory LAN is the recovery path) |
 | `recovery_zone` | firewall zone `recovery` with an SSH-only rule | S2–S3 |
-| `recovery_ssh` | second Dropbear instance `dropbear.recovery` on `lan`, key-only | S2–S3 |
+| `recovery_ssh` | second Dropbear instance `dropbear.recovery` bound with `DirectInterface='lan'` (`Interface` required absent), key-only | S2–S3 |
 | `vaps_off` | no active VAP: the default `wifi-iface` sections are `disabled '1'` and no wireless interface exists (on the real S0 the radios themselves are **not** disabled, I2.8 P4) | S2 (asserted, not written: P-VAPS-OFF) |
 | `radios_off` | all radios disabled | S3–S4 (written, before any production VAP exists) |
 
@@ -196,7 +207,7 @@ overlays defined in reviewed code (`stages.OVERLAYS`):
 - the owned sections and options that must be present;
 - the named sections that must be absent (`absent`, e.g. all recovery sections in S4 and S5);
 - the options that must be absent (`Section.absent_options`): `dropbear.main.Interface` from
-  S2, `network.lan.netmask` in S2–S3, `disabled` on the radios in S5, and
+  S2, `dropbear.recovery.Interface` in S2–S3, `network.lan.netmask` in S2–S3, `disabled` on the radios in S5, and
   `isolate`/`bridge_isolate` on non-Guest VAPs.
 
 **List and scalar options (I2.8 P4).** The real S0 holds `list ipaddr '192.168.1.1/24'` on
@@ -400,10 +411,10 @@ printed as `NOT VERIFIED; runtime effect not claimed`:
 | I0 | documentation checkpoint | done (`fadc3cb`) |
 | I1 | offline model, stages, previews, CLI | completed and reviewed 2026-12-06 (I1 final review); offline only |
 | I2 | SSH transport, trust enrollment from the owner-accepted `known_hosts`, read-only probes, observed and owner-approved S0, configuration backup, offline `ip-bridge` preparation | R15 (strictly read-only commands); R18.1, R18.5, R18.9. I2.1–I2.7 implemented offline and reviewed and approved offline by the owner 2026-12-07; I2.8 and I2.9 completed 2026-12-07 (§21); O3 approved 2026-12-07 |
-| I3 | transactions, snapshots (`/etc/ap-txn/`), 300 s watchdog, rollback, marker confirmation | **R13** (serialized mutations) and **R14** (crash-safe cleanup) before I3; R15; R18.2, R18.6–R18.8 |
-| I4 | isolated rollback acceptance tests, then S1–S3 while isolated; `ip-bridge` installation (authorized) and V-BRIDGE-VLAN; practical Failsafe test (AD-37, R17) | R17 and V-BRIDGE-VLAN before cutover |
-| I5 | AD-16 cutover (M8e), S4, S5; VLAN verification repeated | S4/S5 prerequisites; runtime VERIFY gates (§10) |
-| I6 | acceptance tests, backups, documentation | — |
+| I3 | transactions, snapshots (`/etc/ap-txn/`), 300 s watchdog, rollback, marker confirmation | **Superseded (AD-38), not implemented.** Planned gates: R13, R14, R15; R18.2, R18.6–R18.8 |
+| I4 | isolated rollback acceptance tests, then S1–S3 while isolated; `ip-bridge` installation (authorized) and V-BRIDGE-VLAN; practical Failsafe test (AD-37, R17) | **Superseded (AD-38).** S1–S3 applied manually and structurally validated; `ip-bridge` installed from a verified offline index; Failsafe test intentionally skipped |
+| I5 | AD-16 cutover (M8e), S4, S5; VLAN verification repeated | **Superseded (AD-38).** Cutover, S4 and S5 applied manually; runtime VLAN membership checked; final S5 CLI validation not performed |
+| I6 | acceptance tests, backups, documentation | **Superseded (AD-38).** Manual functional acceptance and final backup (`xiaomi-openwrt-migration.md` §28) |
 
 R18 items handled in I1:
 - **R18.5:** the S0 fixture is reviewed against the expected and exact synthetic baselines,
@@ -1209,6 +1220,42 @@ prints one record per line: `<name>-<version> <arch> {<origin>} (<license>) [ins
 - `baseline bind`: exit 0 (local binding created).
 - `validate --stage S0`: MATCH, exit 0.
 
+**Deployment findings (2026-12-07; owner-reported; `sites/wroclaw_01/docs/xiaomi-openwrt-migration.md` §28.5).**
+- **Offline APK installation.** `ip-bridge 6.18.0-r2` was installed from an offline local
+  repository without `--allow-untrusted`. The individual `.apk` reported `UNTRUSTED
+  signature` when verified directly; the separately downloaded official index
+  `packages.adb` verified against the device's existing trusted key, and installation through
+  that index succeeded:
+  `apk --no-network verify /tmp/packages.adb`, then `apk --no-network --repositories-file
+  /dev/null --repository file:///tmp/packages.adb add --simulate ip-bridge=6.18.0-r2` and the
+  same command without `--simulate`. A package without a trusted signature of its own is not
+  thereby corrupt: in APK v3 the signed index is the trust anchor and carries the package
+  hashes. This answers the "local-file behavior" rows of the verification table above for this
+  procedure; the procedure is not implemented in the tool.
+- **Device tooling.** The installed `apk` rejected `--network=false` (use `--no-network`);
+  BusyBox `ip` has no `-br`; `stty` is absent; `setsid` is available and a detached process
+  survived the SSH disconnection.
+- **Dropbear binding conflict and model correction.** The S2/S3 model set
+  `dropbear.main.DirectInterface='management'` and `dropbear.recovery.Interface='lan'`. After
+  a reboot the device logged `Failed listening on '22': Error listening: Address in use`;
+  Management SSH was refused although IP connectivity and trunk forwarding worked. The owner
+  changed the recovery instance to `DirectInterface='lan'`; both instances then listened on
+  port 22, each bound to its own interface. **Correction (2026-12-07):** the `recovery_ssh`
+  overlay now sets `DirectInterface='lan'` and requires `Interface` absent; regression test
+  `test_dropbear_instances_bind_with_direct_interface`; only `render_S2.txt` changed
+  (`desired_sha256` unchanged, it is computed from the TOML model). The deployed S2/S3 were
+  validated against the previous model; this correction was not used in that deployment.
+- **Manual rollback.** S2 was applied under a temporary shell rollback (local snapshots,
+  detached `setsid` process, 300 s timeout, `flock`, manual confirmation) and cancelled after
+  success. Its actual restoration was not tested. No persistent transaction engine exists.
+- **Management endpoint (known limitation).** `backup create` over the management endpoint is
+  refused with exit 3 (`device connections through the management endpoint are not authorized
+  in I2`, §14). The final backup was taken directly with `sysupgrade -b -` over authenticated
+  SSH. The authorization model is intentionally not extended (AD-38); management-endpoint
+  support is a deferred item, only if needed.
+- **S5.** The S5 stage marker is present on the device; a final S5 structural validation
+  through the CLI was not performed (it would need the management endpoint).
+
 **I2 limitations.**
 - I2.8 and I2.9 are completed (owner-reported, findings P1–P5 verified live). No restore has
   been tested.
@@ -1220,5 +1267,5 @@ prints one record per line: `<name>-<version> <arch> {<origin>} (<license>) [ins
 - OpenSSH reads `known_hosts` itself. Revalidation before and after each connection is not
   proof that the identical key was used during the connection.
 - Observation is not atomic (§18).
-- I3 (transactions, watchdog, rollback, marker writing) is not implemented. No command
-  changes UCI configuration.
+- I3 (transactions, watchdog, rollback, marker writing) is not implemented and is superseded
+  (AD-38). No command changes UCI configuration.

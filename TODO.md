@@ -42,6 +42,7 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
 
 - [ ] Define concrete requirements for configuration validation and network tests.
 - [ ] Automated deployment (deferred). The manual, owner-run OpenWrt AP provisioning tool
-  (AD-34, `docs/openwrt-ap-provisioning.md`) is not automated deployment; its milestones are
-  tracked in `sites/wroclaw_01/TODO.md` (Step 7).
+  (AD-34, `docs/openwrt-ap-provisioning.md`) is not automated deployment. Its automated I3–I6
+  stages were superseded by manual deployment (AD-38, 2026-12-07); the I1/I2 tooling is kept
+  (`sites/wroclaw_01/TODO.md`, Step 7).
 - [ ] Ansible / Terraform / Proxmox / k3s / GitOps (deferred until justified).

@@ -3,6 +3,20 @@
 Multi-floor house in Wroclaw, Poland (~180 m², basement and workshop). Internet via a
 roof-mounted 5G modem. Ethernet cabling between floors is available.
 
+**Stage (2026-12-07): network deployed and operational; Milestone 8 closed.** The approved
+network architecture runs in the AD-16 target topology: ZTE MC889 → `hex` `ether1`; `hex`
+`ether2` → `xiaomi_01` (OpenWrt Layer 2 AP, `10.69.99.3`) → `lan1` → `xiaomi_02` (OpenWrt
+Layer 2 AP, `10.69.99.4`); `hex` `ether3` → `hap` (Lab AP, `10.69.99.2`); `ether4` and
+`ether5` are the designated Infrastructure and Compute access ports. `xiaomi_01` was
+deployed manually through stages S0–S5 (AD-38, superseding the automated I3–I6 plan); see
+[docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) §28. Non-blocking
+follow-ups (bufferbloat, channel optimization, cross-AP Guest isolation, firewall matrix,
+Failsafe and restore tests) are listed in `TODO.md`. **Next milestone:** the `infra_node`
+(Lenovo M715q) infrastructure node; not started. Infrastructure services and Compute
+workloads are not deployed.
+
+Historical stage notes (2026-12-05 and 2026-12-06):
+
 **Stage:** VLAN segmentation implemented on `hex`, `hap` and `infra_node` (2026-12-05; see
 [docs/vlan-migration.md](docs/vlan-migration.md)). Since 2026-12-06 the ZTE MC889 is
 connected directly to `hex` `ether1`: the `xiaomi_01` routing and NAT layer is removed from the
@@ -34,10 +48,10 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 | File | Content |
 |---|---|
 | [inventory.yaml](inventory.yaml) | Hardware, status, verified vs. reported specs |
-| [docs/architecture.md](docs/architecture.md) | Current architecture, findings, hardening records, decisions, open questions |
-| [docs/target-architecture.md](docs/target-architecture.md) | Approved target network architecture and migration roadmap (partly implemented) |
+| [docs/architecture.md](docs/architecture.md) | Current architecture, findings, change records (I1–I17), decisions (AD-1 to AD-38), open questions |
+| [docs/target-architecture.md](docs/target-architecture.md) | Approved target network architecture and migration roadmap (network implemented; services pending) |
 | [docs/vlan-migration.md](docs/vlan-migration.md) | VLAN segmentation and network migration record (Milestone 7, 2026-12-05) |
-| [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) | `xiaomi_02` OpenWrt migration and Layer 2 AP configuration; `xiaomi_01` firmware installation (§27) (Milestone 8, in progress) |
+| [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) | `xiaomi_02` OpenWrt migration and Layer 2 AP configuration; `xiaomi_01` firmware installation (§27) and deployment with the AD-16 cutover (§28) (Milestone 8, closed 2026-12-07) |
 | [docs/wan-migration.md](docs/wan-migration.md) | Direct ZTE → `hex` WAN migration and upstream isolation automation (2026-12-06, roadmap step 8 before step 7) |
 | [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
 | [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures (incl. `xiaomi_02` Failsafe, Procedure F; `hex` WAN troubleshooting and rollback, Procedure G) |
@@ -67,6 +81,9 @@ Desired configuration (reviewed source, applied manually, not deployed automatic
 `wan-upstream-sync` (AD-33), not an import script; installation steps are in
 `docs/wan-migration.md` §8 and `docs/recovery.md` Procedure G.
 
-No sanitized OpenWrt configuration snapshots exist yet (`xiaomi_02`); the `xiaomi_02` stock
-firmware dumps, OpenWrt images and configuration archives (sensitive, AD-31) stay outside the
-repository. Exports cannot show the shared Management password set on `hap` on 2026-12-06.
+No sanitized OpenWrt configuration snapshots exist (`xiaomi_01`, `xiaomi_02`); the stock
+firmware dumps, OpenWrt images and configuration archives of both Xiaomi devices (sensitive,
+AD-31) stay outside the repository. The `xiaomi_01` desired state is
+`network/xiaomi_01/desired/ap.toml` with the site profile `network/openwrt-ap.toml`
+(`desired_sha256` `90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87`, the
+value in the device's S5 stage marker). Exports cannot show the shared Management password set on `hap` on 2026-12-06.

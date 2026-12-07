@@ -152,6 +152,11 @@ flowchart TD
 
 Server role assignments are final (owner, 2026-12-04); hardware details: `../inventory.yaml`.
 
+Status (2026-12-07): this topology is **implemented** (I17, `architecture.md` §3.6): `xiaomi_01`
+on `ether2`, `xiaomi_02` behind `xiaomi_01` `lan1`, `hap` on `ether3`; `ether4` and `ether5`
+are the designated Infrastructure and Compute access ports (no Infrastructure services or
+Compute workloads deployed).
+
 | `hex` port | Connected device | Configuration |
 |---|---|---|
 | `ether1` | ZTE MC889 | WAN |
@@ -197,7 +202,7 @@ generic zone names; the operational SSID names carry the `Zeon-` prefix (`Zeon-W
 `Zeon-Home`, `Zeon-IoT`, `Zeon-Guest`, `Zeon-Management`, and `Zeon-Lab` on `hap`; AD-27).
 
 Radio allocation (AD-25, agreed 2026-12-05; implemented on `xiaomi_02` 2026-12-06 with
-channels 1 / 36 / 11, country PL; `xiaomi_01` pending): `radio0` dedicated IoT
+channels 1 / 36 / 11, country PL, and on `xiaomi_01` 2026-12-07, I17): `radio0` dedicated IoT
 (2.4 GHz, HT20), `radio1` Work, Home, Guest and Management (5 GHz, HE80), `radio2` Guest
 (2.4 GHz, HE20); IoT uses WPA2-PSK AES/CCMP without WPA3 or 802.11r. Details:
 `xiaomi-openwrt-migration.md` §11.
@@ -495,13 +500,20 @@ explicit owner approval, a backup, acceptance criteria, rollback and a recovery 
    (I14): trunk, Management, six virtual APs, hardening, 1000 Mbps link and reboot persistence;
    roaming, a complete isolation matrix and restore validation open.
 7. Install and configure OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`.
+   — **done** 2026-12-07 (I16, I17) by manual deployment (AD-38), together with the §6 target
+   topology (AD-16 cutover); `xiaomi-openwrt-migration.md` §27–§28.
 8. Migrate the ZTE MC889 WAN connectivity directly to `hex`. — **done** 2026-12-06 (I15,
    `wan-migration.md`), **executed before step 7** by owner decision (execution order only;
    the §6 target topology and AD-16 are unchanged). The ZTE operating mode (bridge mode per
    §6, §13) is not verified (U10); upstream isolation extended by AD-33.
 9. Validate internet connectivity, GlobalProtect, roaming, coverage, firewall behavior and
-   network performance.
-10. Deploy the Infrastructure Node services and AdGuard Home with automatic DNS fail-open.
+   network performance. — **partly done** 2026-12-07 (I17): internet on Home, Work and Guest
+   and IoT without internet verified; speed tests recorded, high latency under load observed
+   (possible bufferbloat). GlobalProtect, roaming, coverage, the complete firewall matrix and
+   inter-AP Guest isolation are not validated; tracked as non-blocking follow-ups
+   (`../TODO.md`).
+10. Deploy the Infrastructure Node services and AdGuard Home with automatic DNS fail-open. —
+    **next milestone** (`infra_node`, Lenovo M715q); not started.
 
 The sequence defines the roadmap; exact command ordering must account for dependencies and
 lockout prevention (the physical recovery mechanism of §9 comes before VLAN filtering or
@@ -534,8 +546,8 @@ roadmap step that depends on it.
 | U4 | Exact firewall rule sets for each P exception; logging policy; Lab internet egress rule (WAN only, never other VLANs, upstream local networks or modem management) | 2 |
 | U5 | Input filtering on `hap` so that Lab clients reach only DHCP and diagnostic ICMP (no administrative services; rules match the incoming interface, not the destination address), and Lab/Management isolation on `hap` with and without uplink. Acceptance requires verifying that Lab clients cannot access management services on `hap` via IPv4, via IPv6 link-local connectivity, via MAC-based management protocols (MAC-Telnet, MAC-WinBox, neighbor discovery), or through unintended Layer 2 access to the Management VLAN. Status: input filtering implemented 2026-12-05; IPv4 and MAC-WinBox/neighbor negative tests done; IPv6 link-local and MAC Telnet runtime negative tests, Lab ICMP toward `hap`'s Management address and offline Management access open | 3 |
 | U6 | Lab DNS: DNS server advertised by `hap` DHCP (`hex` resolver in connected mode), client behavior in offline mode (no external DNS path), optional local name resolution; Lab DHCP reservations | 3 |
-| U7 | OpenWrt: release and hardware-variant support, virtual interface combinations (six virtual access points), bridge/tagging/port configuration incl. the inter-AP trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul; Management Wi-Fi on both Xiaomi devices (AD-18, AD-23): visible Management SSID (5 GHz), WPA2-AES baseline and WPA3 evaluation, WPS disabled, client admission and restriction of management services to authorized paths, same password as U3 (outside Git). Status 2026-12-06: `xiaomi_02` configured (OpenWrt 25.12.6, trunk, six virtual APs, visible `Zeon-Management` with the shared password, WPA2 CCMP, WPS off, SSH-only management restricted to Management; AD-25, AD-27 to AD-29); open: `xiaomi_01`, inter-AP trunk, 802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage | 5 |
-| U8 | Guest client isolation across radios and both access points (OpenWrt and/or `hex`); Guest on `radio1` and `radio2` (AD-25). Status 2026-12-06: per-AP isolation (`isolate`, `bridge_isolate`) implemented on `xiaomi_02` with a limited cross-radio test (AD-30); cross-AP isolation open | 6 |
+| U7 | OpenWrt: release and hardware-variant support, virtual interface combinations (six virtual access points), bridge/tagging/port configuration incl. the inter-AP trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul; Management Wi-Fi on both Xiaomi devices (AD-18, AD-23): visible Management SSID (5 GHz), WPA2-AES baseline and WPA3 evaluation, WPS disabled, client admission and restriction of management services to authorized paths, same password as U3 (outside Git). Status 2026-12-06: `xiaomi_02` configured (OpenWrt 25.12.6, trunk, six virtual APs, visible `Zeon-Management` with the shared password, WPA2 CCMP, WPS off, SSH-only management restricted to Management; AD-25, AD-27 to AD-29); open: `xiaomi_01`, inter-AP trunk, 802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage. Status 2026-12-07: `xiaomi_01` configured (I17) and the inter-AP trunk `xiaomi_01` `lan1` → `xiaomi_02` WAN in operation; open: 802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage, channel optimization between the two APs | 5 |
+| U8 | Guest client isolation across radios and both access points (OpenWrt and/or `hex`); Guest on `radio1` and `radio2` (AD-25). Status 2026-12-06: per-AP isolation (`isolate`, `bridge_isolate`) implemented on `xiaomi_02` with a limited cross-radio test (AD-30); cross-AP isolation open. Status 2026-12-07: per-AP isolation also on `xiaomi_01` (both Guest bridge ports `isolated=1`); inter-AP isolation deferred (non-blocking) | 6 |
 | U9 | DNS fail-open mechanism on RouterOS: selective forwarding or redirection, TCP/UDP, connection tracking, caching, IPv6 and encrypted-DNS bypass, event logging, final interval and thresholds | 10 |
 | U10 | `hex` WAN addressing behind the ZTE MC889 in bridge mode; preservation of the modem configuration. Status 2026-12-06: `hex` `ether1` connected directly to the ZTE (I15); DHCP-assigned private `/29` observed (an observation, not a parameter); the ZTE appears to operate in IP Passthrough mode, not confirmed — ZTE operating mode, management subnet mask, operator-side NAT and public IPv4 availability not verified; the ZTE PoE injector and its connection to the outdoor unit were not modified | 8 |
 | U11 | DHCP reservation lists per zone (final primary IPs of `infra_node` and `compute_node` decided by AD-24, 2026-12-05) | 2, 10 |

@@ -7,12 +7,13 @@ engineering practices: managed networking, VLAN segmentation, default-deny firew
 centralized DNS filtering, monitoring, documented recovery, and isolated environments for
 experiments.
 
-> **Status:** VLAN segmentation partly implemented (`wroclaw_01`, 2026-12-05). VLANs,
-> default-deny firewall policies and management isolation run on the MikroTik devices, still
-> behind the existing home router; the Xiaomi access points, the direct WAN connection and the
-> infrastructure services are not deployed yet, and several acceptance tests are open.
-> Nothing in this repository should be read as a description of a hardened environment unless
-> it explicitly says so.
+> **Status (2026-12-07):** the `wroclaw_01` network is deployed and operational: direct 5G WAN
+> on the MikroTik router, VLAN segmentation with default-deny firewall policies, management
+> isolation, and two OpenWrt Xiaomi access points plus the Lab AP in the approved topology
+> (Milestone 8 closed). Infrastructure services (DNS filtering, monitoring) are not deployed;
+> the next milestone is the infrastructure node. Several acceptance, recovery and restore
+> tests remain open as follow-ups. Nothing in this repository should be read as a description
+> of a hardened environment unless it explicitly says so.
 
 ## Principles
 
@@ -34,7 +35,7 @@ site never affects another.
 
 | Site | Location | Status |
 |---|---|---|
-| [`wroclaw_01`](sites/wroclaw_01/README.md) | Wroclaw, Poland | VLAN segmentation (partial) |
+| [`wroclaw_01`](sites/wroclaw_01/README.md) | Wroclaw, Poland | Network operational (2026-12-07); infrastructure node next |
 
 ## Repository layout
 
@@ -68,7 +69,7 @@ corresponding work starts.
 - [docs/backup-and-recovery.md](docs/backup-and-recovery.md) — backup types and recovery policy.
 - [docs/addressing.md](docs/addressing.md) — multi-site IP addressing and naming convention (approved).
 - [docs/openwrt-ap-provisioning.md](docs/openwrt-ap-provisioning.md) — OpenWrt AP provisioning
-  tool (AD-34; I1 offline foundation only).
+  tool (AD-34; I1/I2 implemented; I3–I6 automation superseded by manual deployment, AD-38).
 - Site documentation: start at `sites/<site>/README.md`.
 
 ## Workflow

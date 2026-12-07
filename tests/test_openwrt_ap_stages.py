@@ -201,6 +201,23 @@ class TargetTest(unittest.TestCase):
             self.assertFalse(recovery & set(self.t[s].section_map()))
             self.assertEqual(len(set(self.t[s].absent)), len(self.t[s].absent))
 
+    def test_dropbear_instances_bind_with_direct_interface(self):
+        """Deployment finding (2026-12-07): main on DirectInterface plus recovery on Interface
+        failed after reboot ("Address in use" on port 22). From S2 every instance binds with
+        DirectInterface to its own interface; no stage mixes the binding modes."""
+        for s in ("S2", "S3"):
+            rec = self.t[s].section_map()[("dropbear", "recovery")]
+            self.assertEqual(rec.option_map()["DirectInterface"], "lan")
+            self.assertNotIn("Interface", rec.option_map())
+            self.assertIn("Interface", rec.absent_options)
+        for s in ("S2", "S3", "S4", "S5"):
+            for sec in self.t[s].sections:
+                if sec.package == "dropbear":
+                    self.assertIn("DirectInterface", sec.option_map(), (s, sec.name))
+                    self.assertNotIn("Interface", sec.option_map(), (s, sec.name))
+        for s in ("S4", "S5"):
+            self.assertNotIn(("dropbear", "recovery"), self.t[s].section_map())
+
     def test_required_absent_options(self):
         s2 = self.t["S2"].section_map()
         self.assertIn("Interface", s2[("dropbear", "main")].absent_options)

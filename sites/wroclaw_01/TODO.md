@@ -1,6 +1,13 @@
 # TODO — wroclaw_01
 
-Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)`
+Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)` · `[-]` superseded
+(not implemented)
+
+**Status (2026-12-07):** the network deployment is complete and operational; Milestone 8 is
+closed (`docs/xiaomi-openwrt-migration.md` §28, `docs/architecture.md` I17). Remaining network
+items are non-blocking follow-ups ("Network follow-ups" below). The next infrastructure
+milestone is the `infra_node` (Lenovo M715q) infrastructure node (Step 10, "Servers"); it has
+not started.
 
 ## Bootstrap (completed)
 
@@ -127,10 +134,14 @@ Approval covers the design only; every item under "Unresolved implementation det
   Progress 2026-12-06: `xiaomi_02` configured (six VAPs, channels 1 / 36 / 11, visible
   `Zeon-Management`, WPA2 CCMP, WPS off, SSH-only management; AD-25, AD-27 to AD-29). Open:
   `xiaomi_01`, inter-AP trunk, 802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage.
+  Progress 2026-12-07: `xiaomi_01` configured and the inter-AP trunk in operation (I17). Open:
+  802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage, channel optimization (see
+  "Network follow-ups").
 - [ ] U8 — Guest client isolation across radios and both access points (Guest on `radio1`
   and `radio2`, AD-25). Progress 2026-12-06: per-AP `isolate` and `bridge_isolate` on
-  `xiaomi_02` with a limited cross-radio test (AD-30). Open: cross-AP isolation after the
-  `xiaomi_01` migration.
+  `xiaomi_02` with a limited cross-radio test (AD-30). Progress 2026-12-07: per-AP isolation on
+  `xiaomi_01`, both Guest bridge ports `isolated=1` (I17). Open (deferred, non-blocking):
+  cross-AP isolation.
 - [ ] U9 — DNS fail-open mechanism on RouterOS (research and validation).
 - [ ] U10 — `hex` WAN addressing behind the ZTE MC889 in bridge mode. Progress 2026-12-06:
   `hex` `ether1` connected directly to the ZTE (I15); DHCP-assigned private `/29` observed.
@@ -250,13 +261,16 @@ change with owner approval, backup, acceptance criteria and rollback.
 - [x] Fresh `hap` export and binary backup after the SSID rename and Management password change
   (2026-12-06, M8c): `hap-zeon-ready-7.24.7` sanitized, checked and tracked; backup restore
   not tested (general restore test: root `/TODO.md`, "Backups").
-- [ ] Step 7 — (M8d, in progress) OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`, then move to
+- [x] Step 7 — OpenWrt on `xiaomi_01` after successful validation of `xiaomi_02`, then move to
   the AD-16 target topology (`xiaomi_01` on `hex` `ether2`, `xiaomi_02` via the inter-floor
-  trunk).
+  trunk). Done 2026-12-07 by manual deployment (I17, AD-38;
+  `docs/xiaomi-openwrt-migration.md` §28; owner-reported).
   - [x] Stock unlock, stock backup and OpenWrt 25.12.6 installation (2026-12-06, I16,
     `docs/xiaomi-openwrt-migration.md` §27; owner-reported).
-  - [ ] Layer 2 AP configuration of `xiaomi_01` in the isolated provisioning network, with the
-    provisioning tool (AD-34, `/docs/openwrt-ap-provisioning.md` §11):
+  - [x] Layer 2 AP configuration of `xiaomi_01` (S0–S5): I1/I2 tooling for bootstrap, S0
+    approval and binding, structural validation S0–S3 and backups; stages applied manually
+    (AD-38); S4 and S5 applied together; final S5 structural CLI validation not performed
+    (AD-34, `/docs/openwrt-ap-provisioning.md` §11):
     - [x] I1 — offline configuration model, stage model, previews and CLI (implemented,
       corrected after the full code review I1-R1 to I1-R11, and approved by the owner in the
       I1 final review, 2026-12-06; offline only, no live device validation).
@@ -283,25 +297,27 @@ change with owner approval, backup, acceptance criteria and rollback.
       - [x] I2.9 — owner approval of the real S0 baseline (`stages.APPROVED_S0`, committed in
         `d6f19f2`) and local binding (`baseline bind` exit 0); `validate --stage S0` MATCH,
         exit 0 (2026-12-07).
-    - [ ] I3 — transactions, snapshots, watchdog and rollback (R13, R14 and R15 first).
-    - [ ] I4 — isolated rollback acceptance tests and isolated configuration (S1–S3);
-      authorized `ip-bridge` installation and kernel bridge VLAN verification
-      (V-BRIDGE-VLAN) before any cutover.
-    - [ ] I5 — finalization and radio activation (S4–S5) after the cutover; mandatory S4/S5
-      prerequisites; kernel bridge VLAN verification repeated.
-    - [ ] I6 — acceptance tests, backups and documentation.
+    - [-] I3 — transactions, snapshots, watchdog and rollback: superseded by manual
+      deployment (AD-38), not implemented. S2 used a temporary detached shell rollback
+      instead (restoration not tested).
+    - [-] I4 — automated isolated configuration S1–S3: superseded (AD-38). Done manually:
+      S1–S3 applied, structurally validated and backed up; `ip-bridge` installed from a
+      verified offline index; runtime VLAN checks (owner).
+    - [-] I5 — automated finalization and radio activation: superseded (AD-38). Done
+      manually: S4 and S5 together after the cutover; runtime VLAN membership checked.
+    - [-] I6 — automated acceptance: superseded (AD-38). Done manually: functional
+      acceptance and final backup (`docs/xiaomi-openwrt-migration.md` §28.6–§28.8).
     - [x] Owner decision O3: NTP server selection for the access points. Approved
       2026-12-07: client enabled, server disabled, servers `0.pl.pool.ntp.org` and
       `1.pl.pool.ntp.org` (`openwrt-ap.toml`, `APPROVED_SITES`).
-  - [ ] Practical `xiaomi_01` Failsafe access test while still isolated, before the AD-16
-    cutover.
-  - [ ] AD-16 physical cutover (M8e), finalization and radio activation, client acceptance.
-  - [ ] Restore the temporary provisioning topology, in this order:
-    1. physically disconnect `xiaomi_01` LAN2 from `hap` `ether2`;
-    2. remove any temporary MacBook static addressing;
-    3. reconnect `hap` `ether1` ↔ `hex` `ether3`;
-    4. re-enable `dhcp60-lab`;
-    5. verify Lab and Management connectivity.
+  - [ ] (deferred) Practical `xiaomi_01` Failsafe access test — intentionally skipped before
+    the cutover (AD-37; Failsafe tested on `xiaomi_02`). See "Network follow-ups".
+  - [x] AD-16 physical cutover (M8e), finalization and radio activation, client acceptance
+    (2026-12-07, I17; scope and limits: `docs/xiaomi-openwrt-migration.md` §28.6).
+  - [x] Restore the temporary provisioning topology (owner, verified 2026-12-07): temporary
+    recovery cable removed; `hap` `ether1` ↔ `hex` `ether3`; Management SSH to `hap`
+    `10.69.99.2`; `dhcp60-lab` re-enabled on `vlan60-lab` with `pool60-lab`; MacBook on
+    `Zeon-Lab` obtained `10.69.60.199`.
   - [ ] Independent copy of the `xiaomi_01` stock backups on a second medium (both current
     copies are on the same MacBook disk). Storage choice: root `/TODO.md` "Backups"
     (encrypted off-device storage).
@@ -323,6 +339,9 @@ change with owner approval, backup, acceptance criteria and rollback.
     configuration review only).
   - [ ] Rollback to the Xiaomi upstream (`docs/recovery.md` Procedure G) is not tested.
 - [ ] Step 9 — Validate internet, GlobalProtect, roaming, coverage, firewall and performance.
+  Partly done 2026-12-07 (I17): internet on Home, Work and Guest, IoT without internet,
+  speed tests (`docs/xiaomi-openwrt-migration.md` §28.7). Open: GlobalProtect, roaming and
+  coverage; performance and firewall items are under "Network follow-ups".
 - [ ] Step 10 — Infrastructure Node services and AdGuard Home with automatic DNS fail-open.
 - [ ] Desired-state configuration scripts with validation.
 - [ ] Automated network and isolation tests.
@@ -337,7 +356,9 @@ change with owner approval, backup, acceptance criteria and rollback.
   not practically tested.
 - [ ] Acceptance of an additional Infrastructure DHCP client (VLAN 50 pool).
 - [ ] Deploy local DNS names (`*.wroclaw-01.home.arpa`, AD-15).
-- [ ] Network throughput and load testing (no performance has been measured).
+- [ ] Network throughput and load testing. Internet speed tests recorded 2026-12-07 (Home
+  243/7.14, Guest 207/6.07, Work 228/7.55 Mbps down/up); LAN throughput not measured.
+  Bufferbloat: see "Network follow-ups".
 - [ ] Remove the bootstrap-era static DNS entry `router.lan` → `192.168.88.1` on `hex`
   (open cleanup; no live change made in Milestone 7).
 - [ ] Review the necessary ICMP types and rate limiting for ICMP accepted on the `hex` input
@@ -354,6 +375,26 @@ change with owner approval, backup, acceptance criteria and rollback.
 - [ ] Bitaxe pool connectivity in connected Lab mode (default-allow internet, after step 3).
 - [ ] Bitaxe test against a local Stratum server without internet access (offline Lab mode).
 - [ ] Sanitized snapshots and backups after each successful implementation stage.
+
+## Network follow-ups (deferred, non-blocking; recorded at M8 closure, 2026-12-07)
+
+These do not reopen the completed network deployment.
+
+- [ ] (deferred) Bufferbloat investigation and queue management on `hex` (high latency under
+  load observed; bottleneck not established).
+- [ ] (deferred) 5G WAN performance investigation (ZTE MC889; operating mode still U10).
+- [ ] (deferred) Radio channel optimization between `xiaomi_01` and `xiaomi_02` (co-channel
+  baseline, AD-36; U7).
+- [ ] (deferred) Inter-AP Guest client isolation — U8.
+- [ ] (deferred) Complete firewall policy matrix validation — Step 6 sub-item "Verify VLAN
+  connectivity and firewall isolation" (now covering both APs).
+- [ ] (deferred) Practical Failsafe test on `xiaomi_01` (AD-37; intentionally skipped).
+- [ ] (deferred) Backup restore testing — root `/TODO.md` "Backups"; for the Xiaomi devices
+  including package (`ip-bridge`) and service-state restoration (AD-31).
+- [ ] (deferred) Persistent automated provisioning transaction engine — only if ever
+  justified (AD-38).
+- [ ] (deferred) Management endpoint support in the provisioning CLI — only if needed
+  (`/docs/openwrt-ap-provisioning.md` §21, known limitation).
 
 ## Servers
 

@@ -6,8 +6,12 @@ Every use requires owner approval and must follow the change workflow in `/READM
 ## Constraints
 
 - The owner's MacBook has no Ethernet adapter; normal access is via the Management Wi-Fi
-  (SSID `Zeon-Management` on `hap` and, since 2026-12-06, `xiaomi_02`; VLAN 99,
-  `10.69.99.0/24`, DHCP from `hex`) since 2026-12-05 (renamed from `Management`, AD-27).
+  (SSID `Zeon-Management` on `hap`, `xiaomi_02` since 2026-12-06 and `xiaomi_01` since
+  2026-12-07; VLAN 99, `10.69.99.0/24`, DHCP from `hex`) since 2026-12-05 (renamed from
+  `Management`, AD-27). Since the AD-16 cutover (2026-12-07, I17) `xiaomi_02` is reached only
+  through the `xiaomi_01` trunk: a `xiaomi_01` trunk or bridge failure also cuts `xiaomi_02`
+  and both Xiaomi Management SSIDs off from `hex`; `hap` (`ether3`) remains independent of the
+  Xiaomi devices.
 - Losing the Management Wi-Fi (e.g. a wireless or bridge change on `hap`, or a failure of the
   `hap` uplink or of `hex`) removes the normal path to both devices.
 - Lenovo mini PCs (`infra_node`, `compute_node`) have Ethernet and can serve as a wired
@@ -16,7 +20,10 @@ Every use requires owner approval and must follow the change workflow in `/READM
   recovery readiness is **partial** (see below, U1).
 - The temporary Lab isolation of 2026-12-05 (`hap` uplink disconnected, `dhcp60-lab`
   disabled) was reverted on 2026-12-06 (owner; actual sequence, which differs from the
-  planned order, in `xiaomi-openwrt-migration.md` §8).
+  planned order, in `xiaomi-openwrt-migration.md` §8). The second isolation for the
+  `xiaomi_01` provisioning (2026-12-06, I16) was fully reverted and verified on 2026-12-07
+  (owner): recovery cable removed, `hap` `ether1` ↔ `hex` `ether3`, Management SSH to
+  `10.69.99.2`, `dhcp60-lab` re-enabled, `Zeon-Lab` lease `10.69.60.199`.
 
 ## Target management and recovery (approved, partly implemented)
 
@@ -406,6 +413,11 @@ recovery interface: keep it isolated from production and never leave the recover
 connected after use. The temporary topology and settings below are **not** part of the
 production or target topology (AD-32).
 
+> **Topology note (2026-12-07):** this procedure was written and tested for the interim
+> topology, in which the `xiaomi_02` WAN was disconnected from `hex` `ether2`. Since the AD-16
+> cutover (I17) the `xiaomi_02` WAN is connected to `xiaomi_01` `lan1`. Re-check the cabling
+> steps against the current topology before use; the adapted procedure has not been tested.
+
 **Failsafe parameters** (derived by the owner from the installed OpenWrt 25.12.6 firmware:
 preinit scripts `/lib/preinit/00_preinit.conf`, `10_indicate_preinit`,
 `10_indicate_failsafe`, `30_failsafe_wait`, `40_run_failsafe_hook`, `99_10_failsafe_dropbear`,
@@ -616,7 +628,26 @@ documented.
 | U-Boot/TFTP recovery | NOT TESTED |
 | Full stock firmware restoration | NOT TESTED |
 
-**`xiaomi_01` recovery status (2026-12-06, I16): not recovery-ready.**
+**`xiaomi_01` recovery status (2026-12-07, I17): not recovery-ready.**
+
+- Deployed as an OpenWrt Layer 2 AP (`xiaomi-openwrt-migration.md` §28). The only
+  administrative path is key-based SSH to `10.69.99.3` from the Management VLAN (Dropbear
+  `main` bound with `DirectInterface='management'`); the temporary recovery LAN on `lan2` was
+  removed in S4 and `lan2`/`lan3` are disabled.
+- Configuration backups exist locally (`~/Downloads/xiaomi_01/config-backups/`: tool sets
+  S0–S3 and the final `xiaomi01-s5-final.tar.gz`, SHA-256
+  `56a5f76a37da80f3cc9bcba286714de83fcc7bf417c2d0f68bcdca5fce07df73`, gzip and tar
+  readability verified). **No restore has been tested**; full archive membership of the final
+  archive was not checked. A restore needs explicit package (`ip-bridge`) and service-state
+  steps (AD-31).
+- OpenWrt Failsafe: **intentionally skipped** before the cutover (AD-37; deferred, non-blocking).
+  Procedure F has been tested on `xiaomi_02` only.
+- The S2 change used a temporary detached rollback (300 s, `setsid`, `flock`); its actual
+  restoration was never exercised.
+
+The status below is the historical one of 2026-12-06 (I16).
+
+**`xiaomi_01` recovery status (historical, 2026-12-06, I16): not recovery-ready.**
 
 - OpenWrt 25.12.6 is installed, but there is no Layer 2 AP configuration and no OpenWrt
   configuration backup yet.

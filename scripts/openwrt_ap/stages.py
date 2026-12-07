@@ -279,10 +279,13 @@ def build_target(model: m.DesiredModel, stage: str) -> StageTarget:
     secs.append(_sec("dropbear", "main", "dropbear", Origin.EXISTING, *main,
                      absent_options=main_absent))
     if "recovery_ssh" in overlays:
+        # Deployment finding (2026-12-07): with main on DirectInterface and recovery on
+        # Interface, the recovery instance failed after reboot ("Address in use" on port 22).
+        # Both instances bind with DirectInterface to their own Linux interface.
         secs.append(_sec("dropbear", "recovery", "dropbear", Origin.CREATE,
                          ("PasswordAuth", "off"), ("RootPasswordAuth", "off"),
-                         ("Port", str(model.ssh.port)), ("Interface", "lan"),
-                         absent_options=("DirectInterface",)))
+                         ("Port", str(model.ssh.port)), ("DirectInterface", "lan"),
+                         absent_options=("Interface",)))
 
     # ---- network (S2+)
     if n >= 2:
@@ -475,7 +478,8 @@ PHASE_GATES = MappingProxyType({
              "exactly VLANs 10, 20, 30, 40 and 99; no PVID or untagged/native VLAN; no VLAN 1 "
              "(ip-bridge 'bridge vlan show')", "I4 (isolated, before M8e)"),
         Gate("V-RECOVERY-LISTENER", "VERIFY", "binding of the temporary recovery Dropbear "
-             "listener to the lan interface and key-only methods (R5, R18.4)", "I4"),
+             "listener to the lan interface (DirectInterface) and key-only methods (R5, "
+             "R18.4)", "I4"),
         Gate("V-MGMT-LISTENER", "VERIFY", "main Dropbear listener bound to br-trunk.99 "
              "(DirectInterface) and key-only (R5, R18.4)", "I4"),
     ),
