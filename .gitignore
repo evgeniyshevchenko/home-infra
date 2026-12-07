@@ -20,3 +20,5 @@ sites/*/network/**/*.rsc
 # Python
 __pycache__/
 *.pyc
+
+.idea/
