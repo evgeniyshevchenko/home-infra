@@ -69,6 +69,7 @@ class Ctx:
     runner: object
     home: Path
     confirm: object = None   # callable(summary_lines, phrase) -> bool; tests inject one
+    environ: object = None   # None: process environment (SSH_AUTH_SOCK for KEY_ONLY, P2)
 
     @property
     def site(self) -> str:
@@ -138,7 +139,7 @@ def _session(ctx: Ctx, endpoint: tp.Endpoint, with_identity: bool = True) -> tp.
         ctl.check_identity_file(ipath)
         identity = str(ipath)
     return tp.Session(site=ctx.site, device=ctx.device, endpoint=endpoint, runner=ctx.runner,
-                      home=ctx.home, identity=identity)
+                      home=ctx.home, identity=identity, environ=ctx.environ)
 
 
 def _observe(ctx: Ctx, session: tp.Session):
@@ -486,9 +487,10 @@ HANDLERS = {"localnet": cmd_localnet, "trust": cmd_trust, "auth-methods": cmd_au
 
 
 def dispatch(args, model, repo_root: Path, runner=None, home: Path | None = None,
-             confirm=None) -> int:
+             confirm=None, environ=None) -> int:
     ctx = Ctx(args=args, model=model, repo_root=repo_root, runner=runner or PosixRunner(),
-              home=Path(home) if home is not None else paths.home_dir(), confirm=confirm)
+              home=Path(home) if home is not None else paths.home_dir(), confirm=confirm,
+              environ=environ)
     try:
         return HANDLERS[args.command](ctx)
     except Refused as exc:

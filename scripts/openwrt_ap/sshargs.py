@@ -7,12 +7,19 @@ Every invocation:
 - verifies the host key strictly against the tool's dedicated ``known_hosts`` file using a
   fixed ``HostKeyAlias``. ``CheckHostIP`` is off, so the trusted identity survives the
   address change from the recovery to the management address;
-- disables multiplexing, proxying, forwarding, agents and local commands;
+- disables multiplexing, proxying, forwarding (``ForwardAgent=no`` in every profile),
+  adding keys to an agent and local commands;
+- agent access (I2.8 practical finding P2): only ``KEY_ONLY`` may use the owner's existing
+  SSH agent (``IdentityAgent=SSH_AUTH_SOCK``, with ``SSH_AUTH_SOCK`` passed only in that
+  profile's environment), and still only for the configured identity (``IdentitiesOnly``).
+  ``PASSWORD_ENROLL`` and ``METHOD_PROBE`` stay agent-free (``IdentityAgent=none``). The tool
+  never starts an agent, loads keys or asks for passphrases;
 - uses an explicit port, user and IPv4 literal, with ``--`` before the destination;
 - passes only a fixed remote command from ``transport.REMOTE_COMMANDS``.
 
 Profiles:
-- ``KEY_ONLY``: public key only, BatchMode.
+- ``KEY_ONLY``: public key only, BatchMode; the configured identity, possibly provided by
+  the existing agent when the private key is passphrase-protected.
 - ``PASSWORD_ENROLL``: password only, on OpenSSH's own terminal prompt. Keyboard-interactive
   is disabled because Dropbear offers ``password`` and nothing more is needed.
 - ``METHOD_PROBE``: no credential offered at all. The server's "Permission denied (...)"
@@ -32,6 +39,8 @@ SSH_USER = "root"
 CONNECT_TIMEOUT_S = 10
 ALIAS_RE = re.compile(r"^[a-z0-9_]+(-failsafe)?\.[a-z]+_[0-9]{2}\.home-infra$")
 ALGORITHMS = ("ssh-ed25519",)
+# OpenSSH reads the agent socket from this environment variable (printed verbatim by -G).
+AGENT_ENV = "SSH_AUTH_SOCK"
 
 
 class Profile(Enum):
@@ -74,7 +83,7 @@ def _common(target: Target) -> list[str]:
         "-o", "GlobalKnownHostsFile=/dev/null", "-o", f"HostKeyAlias={target.alias}",
         "-o", f"HostKeyAlgorithms={target.algorithm}", "-o", "CheckHostIP=no",
         "-o", "UpdateHostKeys=no", "-o", "VerifyHostKeyDNS=no", "-o", "KnownHostsCommand=none",
-        "-o", "IdentityAgent=none", "-o", "AddKeysToAgent=no",
+        "-o", "AddKeysToAgent=no",
         "-o", "HostbasedAuthentication=no", "-o", "GSSAPIAuthentication=no",
         "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "ControlPersist=no",
         "-o", "ProxyCommand=none", "-o", "ProxyJump=none", "-o", "ForwardAgent=no",
@@ -89,17 +98,20 @@ def _profile(profile: Profile, identity: str | None) -> list[str]:
         if not identity or not identity.startswith("/") or "\n" in identity:
             raise ValueError("key-only profile requires an absolute identity path")
         return ["-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", f"IdentityFile={identity}",
+                "-o", f"IdentityAgent={AGENT_ENV}",
                 "-o", "PubkeyAuthentication=yes", "-o", "PasswordAuthentication=no",
                 "-o", "KbdInteractiveAuthentication=no",
                 "-o", "PreferredAuthentications=publickey", "-o", "NumberOfPasswordPrompts=0"]
     if identity is not None:
         raise ValueError("only the key-only profile uses an identity")
     if profile is Profile.PASSWORD_ENROLL:
-        return ["-o", "BatchMode=no", "-o", "IdentitiesOnly=yes", "-o", "PubkeyAuthentication=no",
+        return ["-o", "BatchMode=no", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
+                "-o", "PubkeyAuthentication=no",
                 "-o", "PasswordAuthentication=yes", "-o", "KbdInteractiveAuthentication=no",
                 "-o", "PreferredAuthentications=password", "-o", "NumberOfPasswordPrompts=1"]
     if profile is Profile.METHOD_PROBE:
-        return ["-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "PubkeyAuthentication=no",
+        return ["-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
+                "-o", "PubkeyAuthentication=no",
                 "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no",
                 "-o", "NumberOfPasswordPrompts=0"]
     raise ValueError("unknown profile")
@@ -130,7 +142,7 @@ def effective_config_argv(profile: Profile, target: Target, identity: str | None
 _EXPECTED_COMMON = {
     "stricthostkeychecking": {"true", "yes"}, "globalknownhostsfile": {"/dev/null"},
     "checkhostip": {"no", "false"}, "updatehostkeys": {"no", "false"},
-    "verifyhostkeydns": {"no", "false"}, "identityagent": {"none"},
+    "verifyhostkeydns": {"no", "false"}, "addkeystoagent": {"no", "false"},
     "controlmaster": {"no", "false"}, "controlpersist": {"no", "false"},
     "forwardagent": {"no", "false"}, "forwardx11": {"no", "false"},
     "clearallforwardings": {"yes", "true"}, "permitlocalcommand": {"no", "false"},
@@ -140,15 +152,18 @@ _EXPECTED_COMMON = {
 }
 _EXPECTED_PROFILE = {
     Profile.KEY_ONLY: {"batchmode": {"yes", "true"}, "identitiesonly": {"yes", "true"},
+                       "identityagent": {AGENT_ENV},
                        "pubkeyauthentication": {"yes", "true"},
                        "passwordauthentication": {"no", "false"},
                        "kbdinteractiveauthentication": {"no", "false"},
                        "preferredauthentications": {"publickey"}},
     Profile.PASSWORD_ENROLL: {"batchmode": {"no", "false"}, "pubkeyauthentication": {"no", "false"},
+                              "identitiesonly": {"yes", "true"}, "identityagent": {"none"},
                               "passwordauthentication": {"yes", "true"},
                               "kbdinteractiveauthentication": {"no", "false"},
                               "preferredauthentications": {"password"}},
     Profile.METHOD_PROBE: {"batchmode": {"yes", "true"}, "pubkeyauthentication": {"no", "false"},
+                           "identitiesonly": {"yes", "true"}, "identityagent": {"none"},
                            "passwordauthentication": {"no", "false"},
                            "kbdinteractiveauthentication": {"no", "false"}},
 }
@@ -184,8 +199,15 @@ def check_effective_config(text: str, profile: Profile, target: Target,
     return tuple(problems)
 
 
-def ssh_env(home: str) -> dict[str, str]:
-    """Scrubbed child environment: no agent socket, askpass, display or inherited settings."""
+def ssh_env(home: str, agent_socket: str | None = None) -> dict[str, str]:
+    """Scrubbed child environment: no askpass, display or inherited settings. The agent
+    socket is added only when given (the transport passes it for ``KEY_ONLY`` only, after
+    validating it); nothing else is inherited from the caller's environment."""
     if not home.startswith("/") or "\n" in home:
         raise ValueError("home must be absolute")
-    return {"PATH": "/usr/bin:/bin", "HOME": home, "LC_ALL": "C", "LANG": "C"}
+    env = {"PATH": "/usr/bin:/bin", "HOME": home, "LC_ALL": "C", "LANG": "C"}
+    if agent_socket is not None:
+        if not agent_socket.startswith("/") or "\n" in agent_socket or "\x00" in agent_socket:
+            raise ValueError("agent socket path must be absolute")
+        env[AGENT_ENV] = agent_socket
+    return env

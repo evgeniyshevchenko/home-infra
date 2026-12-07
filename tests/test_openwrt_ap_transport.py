@@ -2,12 +2,13 @@
 FakeRunner only: no process is started, nothing is contacted. All data SYNTHETIC."""
 
 import ipaddress
+import os
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from openwrt_ap_i2_support import (FAKE_SECRET, FakeRunner, IFCONFIG_ISOLATED, NETSTAT4_ISOLATED,  # noqa: E402
+from openwrt_ap_i2_support import (agent_environ, FAKE_SECRET, FakeRunner, IFCONFIG_ISOLATED, NETSTAT4_ISOLATED,  # noqa: E402
                                    NETSTAT6_ISOLATED, ROUTE_GET_RECOVERY, install_identity,
                                    IFCONFIG_P1, NETSTAT6_P1, ROUTE6_NOT_IN_TABLE, ROUTE6_PRESENT,
                                    ok,
@@ -25,7 +26,7 @@ EP = tp.Endpoint("recovery", "192.168.1.1")
 def session(home, runner):
     priv = install_identity(home)
     return tp.Session(site="wroclaw_01", device="xiaomi_01", endpoint=EP, runner=runner,
-                      home=home, identity=str(priv))
+                      home=home, identity=str(priv), environ=agent_environ())
 
 
 def res(outcome, code=None, out=b"", err=b""):
@@ -207,6 +208,98 @@ class SessionTest(unittest.TestCase):
             install_trust(home)
             with self.assertRaises(ValueError):
                 session(home, FakeRunner()).run("rm -rf /")
+
+
+class AgentPolicyTest(unittest.TestCase):
+    """I2.8 finding P2: agent access for KEY_ONLY only, validated, never leaked."""
+
+    def setUp(self):
+        tp.GUARD.reset()
+        self.addCleanup(tp.GUARD.reset)
+
+    def make(self, home, runner, environ):
+        priv = install_identity(home)
+        return tp.Session(site="wroclaw_01", device="xiaomi_01", endpoint=EP, runner=runner,
+                          home=home, identity=str(priv), environ=environ)
+
+    def test_key_only_env_has_only_the_validated_socket(self):
+        with temp_home() as home:
+            install_trust(home)
+            noisy = {**agent_environ(), "SSH_ASKPASS": "/x/askpass", "DISPLAY": ":0",
+                     "SSH_ASKPASS_REQUIRE": "force", "LD_PRELOAD": "/x.so", "SSH_AGENT_PID": "1"}
+            r = FakeRunner()
+            self.assertEqual(self.make(home, r, noisy).run("noop").status, 0)
+            env = [c for c in r.calls if c[0] == "noop"][0][4]
+            self.assertEqual(env, {"PATH": "/usr/bin:/bin", "HOME": str(home), "LC_ALL": "C",
+                                   "LANG": "C", "SSH_AUTH_SOCK": agent_environ()["SSH_AUTH_SOCK"]})
+            ssh_g = [c for c in r.calls if c[0] == "ssh-G"][0]
+            self.assertEqual(ssh_g[2].get("SSH_AUTH_SOCK"), agent_environ()["SSH_AUTH_SOCK"])
+
+    def test_probe_and_password_profiles_are_agent_free(self):
+        with temp_home() as home:
+            install_trust(home)
+            r = FakeRunner(responses={"enroll": b"ENROLL_PRESENT\n"})
+            s = self.make(home, r, agent_environ())
+            s.probe_methods()
+            s.run("enroll", profile=sa.Profile.PASSWORD_ENROLL, stdin=b"x\n")
+            for c in r.calls:
+                env = c[2] if c[0] == "ssh-G" else c[4]
+                with self.subTest(call=c[0]):
+                    self.assertNotIn("SSH_AUTH_SOCK", env)
+                    self.assertIn("IdentityAgent=none", c[1])
+                    self.assertIn("ForwardAgent=no", c[1])
+                    self.assertNotIn("IdentityFile", " ".join(c[1]))
+            # METHOD_PROBE also works with no agent at all (before enrollment)
+            self.assertEqual(self.make(home, FakeRunner(), {}).probe_methods(),
+                             ("publickey", "password"))
+
+    def test_missing_or_invalid_agent_refused_before_any_process(self):
+        with temp_home() as home:
+            install_trust(home)
+            sock = agent_environ()["SSH_AUTH_SOCK"]
+            regular = home / "not-a-socket"
+            regular.write_text("x")
+            link = home / "link.sock"
+            link.symlink_to(sock)
+            cases = {"missing": {}, "empty": {"SSH_AUTH_SOCK": ""},
+                     "relative": {"SSH_AUTH_SOCK": "agent.sock"},
+                     "absent": {"SSH_AUTH_SOCK": str(home / "nope.sock")},
+                     "regular file": {"SSH_AUTH_SOCK": str(regular)},
+                     "symlink": {"SSH_AUTH_SOCK": str(link)},
+                     "too long": {"SSH_AUTH_SOCK": "/" + "a" * 200},
+                     "newline": {"SSH_AUTH_SOCK": sock + "\nx"}}
+            for name, environ in cases.items():
+                with self.subTest(case=name):
+                    r = FakeRunner()
+                    with self.assertRaises(tp.TransportError) as cm:
+                        self.make(home, r, environ).run("noop")
+                    self.assertIs(cm.exception.kind, tp.Kind.REFUSED)
+                    self.assertEqual(cm.exception.category, tp.AGENT_REFUSED)
+                    self.assertNotIn(str(home), cm.exception.category)
+                    self.assertEqual(r.calls, [])          # no ssh -G, no connection
+
+    def test_socket_in_group_writable_directory_refused(self):
+        sock = agent_environ()["SSH_AUTH_SOCK"]
+        d = os.path.dirname(sock)
+        os.chmod(d, 0o770)
+        try:
+            with self.assertRaises(tp.TransportError):
+                tp.agent_socket(agent_environ())
+        finally:
+            os.chmod(d, 0o700)
+        self.assertEqual(tp.agent_socket(agent_environ()), sock)
+
+    def test_key_only_auth_failure_hint_without_stderr(self):
+        with temp_home() as home:
+            install_trust(home)
+            denied = ok(b"", 255, b"root@192.168.1.1: Permission denied (publickey,password).\r\n"
+                                  b"sign_and_send_pubkey: signing failed: agent refused operation\r\n")
+            with self.assertRaises(tp.TransportError) as cm:
+                self.make(home, FakeRunner(responses={"noop": denied}), agent_environ()).run("noop")
+            self.assertIs(cm.exception.kind, tp.Kind.AUTH)
+            self.assertEqual(cm.exception.category, tp.AUTH_HINT_KEY_ONLY)
+            self.assertNotIn("sign_and_send", cm.exception.category)
+            self.assertNotIn(agent_environ()["SSH_AUTH_SOCK"], cm.exception.category)
 
 
 class LocalnetTest(unittest.TestCase):

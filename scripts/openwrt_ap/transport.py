@@ -22,7 +22,9 @@ it. A change means the identity used cannot be established (exit 6).
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -143,11 +145,49 @@ class Reply:
         return f"Reply(status={self.status}, stdout_len={len(self.stdout)})"
 
 
+# I2.8 finding P2: fixed diagnostics; the socket path, key material and ssh stderr are never
+# included.
+AGENT_REFUSED = ("SSH agent required for key-only access is not available (SSH_AUTH_SOCK "
+                 "missing or not a valid user-owned socket); the tool never starts an agent "
+                 "or loads keys: see docs/openwrt-ap-provisioning.md section 15 (manual ssh-add)")
+AUTH_HINT_KEY_ONLY = ("authentication rejected: the configured administrative key was not "
+                      "accepted or is not available from the SSH agent; if the key is "
+                      "passphrase-protected, load it manually with ssh-add (docs section 15)")
+_SUN_PATH_MAX = 103      # macOS sockaddr_un.sun_path is 104 bytes including the NUL
+
+
+def agent_socket(environ) -> str:
+    """Validated ``SSH_AUTH_SOCK`` for the KEY_ONLY profile: absolute, short enough for a
+    Unix socket, a socket (not a symlink) owned by the current user, in a directory owned by
+    the user or root that is not writable by group or other. Anything else refuses with a
+    fixed, path-free diagnostic (exit 3).
+
+    A valid socket does not prove that an agent listens there or that the configured key
+    is loaded; that is decided only by the SSH authentication (AUTH_HINT_KEY_ONLY). The
+    check is point-in-time: a same-user process could replace the socket before ssh starts
+    (documented residual limitation)."""
+    value = environ.get(sshargs.AGENT_ENV)
+    try:
+        if not isinstance(value, str) or not value.startswith("/") or any(
+                c in value for c in "\n\x00") or len(value.encode()) > _SUN_PATH_MAX:
+            raise ValueError
+        st_ = os.lstat(value)
+        if not stat.S_ISSOCK(st_.st_mode) or st_.st_uid != os.geteuid():
+            raise ValueError
+        parent = os.lstat(os.path.dirname(value))
+        if not stat.S_ISDIR(parent.st_mode) or parent.st_uid not in (os.geteuid(), 0) or \
+                parent.st_mode & 0o022:
+            raise ValueError
+    except (ValueError, OSError):
+        raise TransportError(Kind.REFUSED, AGENT_REFUSED) from None
+    return value
+
+
 class Session:
     """One device, one endpoint, one trust record, one runner."""
 
     def __init__(self, *, site: str, device: str, endpoint: Endpoint, runner, home: Path,
-                 identity: str | None = None) -> None:
+                 identity: str | None = None, environ=None) -> None:
         self.site = site
         self.device = device
         self.endpoint = endpoint
@@ -159,7 +199,7 @@ class Session:
                                      alias=self._trust.record.alias,
                                      algorithm=self._trust.record.algorithm,
                                      known_hosts=self._trust.known_hosts_path)
-        self.env = sshargs.ssh_env(str(self.home))
+        self._environ = environ          # None: the process environment, read on use
         self._checked: set[sshargs.Profile] = set()
 
     # ------------------------------------------------------------------ helpers
@@ -170,6 +210,14 @@ class Session:
                 or status.record.algorithm != self._trust.record.algorithm):
             raise TransportError(Kind.IDENTITY, "trust store changed during the session")
 
+    def _env(self, profile: sshargs.Profile) -> dict[str, str]:
+        """Child environment per profile (I2.8 finding P2): only KEY_ONLY gets the validated
+        agent socket; PASSWORD_ENROLL and METHOD_PROBE stay agent-free."""
+        if profile is sshargs.Profile.KEY_ONLY:
+            environ = os.environ if self._environ is None else self._environ
+            return sshargs.ssh_env(str(self.home), agent_socket(environ))
+        return sshargs.ssh_env(str(self.home))
+
     def _identity_for(self, profile: sshargs.Profile) -> str | None:
         return self.identity if profile is sshargs.Profile.KEY_ONLY else None
 
@@ -178,7 +226,7 @@ class Session:
         if profile in self._checked:
             return
         argv = sshargs.effective_config_argv(profile, self.target, self._identity_for(profile))
-        res: Result = self.runner.run(argv, env=self.env, timeout_s=10.0,
+        res: Result = self.runner.run(argv, env=self._env(profile), timeout_s=10.0,
                                       stdout_cap=64 * 1024, stderr_cap=STDERR_CAP)
         if res.outcome is Outcome.INTERRUPTED:
             raise KeyboardInterrupt
@@ -210,7 +258,7 @@ class Session:
                                   self._identity_for(profile))
         if mutating:
             GUARD.begin(key)
-        res: Result = self.runner.run(argv, env=self.env, timeout_s=timeout_s,
+        res: Result = self.runner.run(argv, env=self._env(profile), timeout_s=timeout_s,
                                       stdout_cap=stdout_cap, stderr_cap=STDERR_CAP, stdin=stdin,
                                       interactive=profile is sshargs.Profile.PASSWORD_ENROLL)
         if mutating or GUARD.started:
@@ -226,10 +274,11 @@ class Session:
                                      "both uncertain") from None
         else:
             self._revalidate()      # read-only: normal identity-failure semantics (exit 6)
-        return self._classify(res, mutating)
+        return self._classify(res, mutating, profile)
 
     @staticmethod
-    def _classify(res: Result, mutating: bool) -> Reply:
+    def _classify(res: Result, mutating: bool,
+                  profile: sshargs.Profile = sshargs.Profile.KEY_ONLY) -> Reply:
         if res.outcome is Outcome.SPAWN_FAILED:
             raise TransportError(Kind.TRANSPORT, "ssh client could not be started")
         status = res.remote_status()
@@ -251,6 +300,8 @@ class Session:
                 # The connection may have failed after the remote command started.
                 raise TransportError(Kind.INDETERMINATE,
                                      "remote mutation outcome unknown (connection failed)")
+            if kind is Kind.AUTH and profile is sshargs.Profile.KEY_ONLY:
+                category = AUTH_HINT_KEY_ONLY
             raise TransportError(kind, category)
         return Reply(status, res.stdout)
 
@@ -260,7 +311,7 @@ class Session:
         profile = sshargs.Profile.METHOD_PROBE
         self.check_config(profile)
         argv = sshargs.build_argv(profile, self.target, rc.REMOTE_COMMANDS["noop"])
-        res: Result = self.runner.run(argv, env=self.env, timeout_s=DEFAULT_TIMEOUT_S,
+        res: Result = self.runner.run(argv, env=self._env(profile), timeout_s=DEFAULT_TIMEOUT_S,
                                       stdout_cap=4096, stderr_cap=STDERR_CAP)
         self._revalidate()
         status = res.remote_status()

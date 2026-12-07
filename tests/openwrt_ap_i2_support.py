@@ -7,12 +7,14 @@ key file or a real known_hosts file. The FakeRunner never starts a process.
 
 from __future__ import annotations
 
+import atexit
 import base64
 import contextlib
 import io
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 from pathlib import Path
@@ -27,6 +29,31 @@ from scripts.openwrt_ap import trust  # noqa: E402
 from scripts.openwrt_ap.runner import Outcome, Result  # noqa: E402
 
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "openwrt_ap"
+
+# ------------------------------------------------------------------ synthetic SSH agent socket
+# I2.8 finding P2: KEY_ONLY sessions require a valid SSH_AUTH_SOCK. Tests use a bound Unix
+# socket in a private short-path directory. It is NOT an agent: nothing listens or answers,
+# and no key is ever loaded. The real agent of the person running the tests is never used.
+_AGENT: dict = {}
+
+
+def agent_environ() -> dict:
+    if "path" not in _AGENT:
+        d = os.path.realpath(tempfile.mkdtemp(prefix="hia", dir="/tmp"))
+        os.chmod(d, 0o700)
+        path = os.path.join(d, "agent.sock")
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.bind(path)
+
+        def cleanup():
+            sock.close()
+            shutil.rmtree(d, ignore_errors=True)
+        atexit.register(cleanup)
+        _AGENT.update(path=path, sock=sock)
+    return {"SSH_AUTH_SOCK": _AGENT["path"]}
+
+
+NO_AGENT: dict = {}
 FAKE_SSH = FIXTURES / "fake_ssh.py"
 S0_EXPORT = FIXTURES / "synthetic_s0_uci_export.txt"
 BASE = ["--site", "wroclaw_01", "--device", "xiaomi_01"]
@@ -86,10 +113,13 @@ class Typist:
         return self.correct
 
 
-def run_cli(argv, *, runner=None, home=None, repo_root=None, confirm=None):
+def run_cli(argv, *, runner=None, home=None, repo_root=None, confirm=None, environ=None):
+    """``environ`` None: a synthetic agent socket only (never the caller's environment)."""
     out, err = io.StringIO(), io.StringIO()
+    environ = agent_environ() if environ is None else environ
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = cli.main(argv, repo_root=repo_root, runner=runner, home=home, confirm=confirm)
+        code = cli.main(argv, repo_root=repo_root, runner=runner, home=home, confirm=confirm,
+                        environ=environ)
     return code, out.getvalue(), err.getvalue()
 
 
@@ -294,7 +324,7 @@ class FakeRunner:
                 raise AssertionError("unexpected remote command")
             if "PubkeyAuthentication=no" in argv and "PasswordAuthentication=no" in argv:
                 key = "probe"   # METHOD_PROBE session: answered separately from key-only runs
-            self.calls.append((key, argv, stdin, interactive))
+            self.calls.append((key, argv, stdin, interactive, dict(env)))
             n = self.counts[key] = self.counts.get(key, 0) + 1
             r = self.responses.get(key)
             if callable(r):

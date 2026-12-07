@@ -40,7 +40,8 @@ class ArgvTest(unittest.TestCase):
                 self.assertEqual(argv[-3:], ("--", "192.168.1.1", ":"))
                 for k, v in {"StrictHostKeyChecking": "yes", "GlobalKnownHostsFile": "/dev/null",
                              "HostKeyAlias": TARGET.alias, "HostKeyAlgorithms": "ssh-ed25519",
-                             "CheckHostIP": "no", "UpdateHostKeys": "no", "IdentityAgent": "none",
+                             "CheckHostIP": "no", "UpdateHostKeys": "no",
+                             "AddKeysToAgent": "no", "IdentitiesOnly": "yes",
                              "ControlMaster": "no", "ControlPath": "none", "ProxyCommand": "none",
                              "ProxyJump": "none", "ForwardAgent": "no",
                              "ClearAllForwardings": "yes", "PermitLocalCommand": "no",
@@ -75,6 +76,46 @@ class ArgvTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             sa.build_argv(sa.Profile.PASSWORD_ENROLL, TARGET, ":", IDENT)
 
+    def test_agent_only_for_key_only(self):
+        """P2: the agent is reachable only from KEY_ONLY; forwarding is off everywhere."""
+        expected = {sa.Profile.KEY_ONLY: "SSH_AUTH_SOCK", sa.Profile.PASSWORD_ENROLL: "none",
+                    sa.Profile.METHOD_PROBE: "none"}
+        for prof, agent in expected.items():
+            argv = sa.build_argv(prof, TARGET, ":", IDENT if prof is sa.Profile.KEY_ONLY else None)
+            o = opts(argv)
+            with self.subTest(profile=prof):
+                self.assertEqual(o["IdentityAgent"], agent)
+                self.assertEqual([a for a in argv if a.startswith("IdentityAgent=")],
+                                 [f"IdentityAgent={agent}"])          # exactly once
+                self.assertEqual((o["ForwardAgent"], o["AddKeysToAgent"], o["IdentitiesOnly"]),
+                                 ("no", "no", "yes"))
+        k = opts(sa.build_argv(sa.Profile.KEY_ONLY, TARGET, ":", IDENT))
+        self.assertEqual((k["IdentityFile"], k["BatchMode"], k["PubkeyAuthentication"],
+                          k["PasswordAuthentication"], k["KbdInteractiveAuthentication"]),
+                         (IDENT, "yes", "yes", "no", "no"))
+
+    def test_effective_config_agent_rules(self):
+        from openwrt_ap_i2_support import simulated_ssh_g
+        for prof in sa.Profile:
+            ident = IDENT if prof is sa.Profile.KEY_ONLY else None
+            good = simulated_ssh_g(sa.effective_config_argv(prof, TARGET, ident)).decode()
+            with self.subTest(profile=prof):
+                self.assertEqual(sa.check_effective_config(good, prof, TARGET, ident), ())
+                for line, bad in (("forwardagent no", "forwardagent yes"),
+                                  ("addkeystoagent no", "addkeystoagent yes"),
+                                  ("identitiesonly yes", "identitiesonly no")):
+                    self.assertIn(line.split()[0], sa.check_effective_config(
+                        good.replace(line, bad), prof, TARGET, ident))
+                wrong = "none" if prof is sa.Profile.KEY_ONLY else "SSH_AUTH_SOCK"
+                current = "SSH_AUTH_SOCK" if prof is sa.Profile.KEY_ONLY else "none"
+                self.assertIn("identityagent", sa.check_effective_config(
+                    good.replace(f"identityagent {current}", f"identityagent {wrong}"),
+                    prof, TARGET, ident))
+        good = simulated_ssh_g(sa.effective_config_argv(sa.Profile.KEY_ONLY, TARGET, IDENT)).decode()
+        self.assertIn("identityagent", sa.check_effective_config(      # explicit path refused
+            good.replace("identityagent SSH_AUTH_SOCK", "identityagent /tmp/other.sock"),
+            sa.Profile.KEY_ONLY, TARGET, IDENT))
+
     def test_alias(self):
         self.assertEqual(sa.alias_for("wroclaw_01", "xiaomi_01"), "xiaomi_01.wroclaw_01.home-infra")
 
@@ -82,6 +123,11 @@ class ArgvTest(unittest.TestCase):
         env = sa.ssh_env("/nonexistent-home")
         self.assertEqual(set(env), {"PATH", "HOME", "LC_ALL", "LANG"})
         self.assertEqual(env["PATH"], "/usr/bin:/bin")
+        env = sa.ssh_env("/nonexistent-home", "/tmp/synthetic/agent.sock")
+        self.assertEqual(set(env), {"PATH", "HOME", "LC_ALL", "LANG", "SSH_AUTH_SOCK"})
+        for bad in ("relative.sock", "/tmp/a\nb"):
+            with self.assertRaises(ValueError):
+                sa.ssh_env("/nonexistent-home", bad)
 
 
 class EffectiveConfigTest(unittest.TestCase):

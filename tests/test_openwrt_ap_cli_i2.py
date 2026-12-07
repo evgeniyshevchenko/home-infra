@@ -129,6 +129,25 @@ class BootstrapTest(unittest.TestCase):
         self.assertIn("not authorized in I2", err)
         self.assertFalse([k for k in r.keys() if not k.startswith("/")])
 
+    def test_key_only_commands_need_agent_probe_does_not(self):
+        """P2: without a valid agent socket, key-only commands refuse (exit 3) before any
+        connection, with a fixed message; the credential-free probe still works."""
+        from openwrt_ap_i2_support import NO_AGENT
+        e = Env(self)
+        for argv in (["verify-key"] + REC, ["preflight"] + REC, ["observe"] + REC):
+            with self.subTest(argv=argv[0]):
+                r = FakeRunner()
+                code, out, err = run_cli(BASE + argv, runner=r, home=e.home, environ=NO_AGENT)
+                self.assertEqual(code, 3, out + err)
+                self.assertIn("SSH agent required for key-only access is not available", err)
+                self.assertIn("ssh-add", err)
+                self.assertFalse([k for k in r.keys() if not k.startswith("/")])
+        r = FakeRunner()
+        code, out, _ = run_cli(BASE + ["auth-methods"] + REC, runner=r, home=e.home,
+                               environ=NO_AGENT)
+        self.assertEqual(code, 0)
+        self.assertIn("publickey, password", out)
+
     def test_auth_methods(self):
         e = Env(self)
         code, out, _, r = e.run(["auth-methods"] + REC)

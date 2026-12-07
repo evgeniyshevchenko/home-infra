@@ -147,9 +147,10 @@ def config_paths(root: Path, site: str, device: str) -> tuple[Path, Path]:
 
 
 def main(argv: list[str] | None = None, repo_root: Path | None = None, *,
-         runner=None, home: Path | None = None, confirm=None) -> int:
-    """``runner``, ``home`` and ``confirm`` are injection points for tests (fake runner,
-    temporary home, confirmation callable)."""
+         runner=None, home: Path | None = None, confirm=None, environ=None) -> int:
+    """``runner``, ``home``, ``confirm`` and ``environ`` are injection points for tests (fake
+    runner, temporary home, confirmation callable, environment with a synthetic agent
+    socket)."""
     guard = None
     try:
         parser = build_parser()
@@ -166,7 +167,7 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None, *,
             guard = transport.GUARD
             guard.reset()
             code = cli_i2.dispatch(args, model, repo_root or REPO_ROOT, runner=runner, home=home,
-                                   confirm=confirm)
+                                   confirm=confirm, environ=environ)
             return code
         if args.command == "check":
             lines = render.render_check(model)

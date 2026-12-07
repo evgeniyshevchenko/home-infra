@@ -596,7 +596,9 @@ not tool-verified.
 
 **Runner (`runner.py`, I2-R4).** It is the only module that imports `subprocess`.
 - **Process start:** absolute executable, `close_fds`, scrubbed environment
-  (`PATH=/usr/bin:/bin`, `LC_ALL=C`, no agent or askpass variables), `cwd=/`.
+  (`PATH=/usr/bin:/bin`, `HOME`, `LC_ALL=C`, `LANG=C`; no askpass or display variables),
+  `cwd=/`. `SSH_AUTH_SOCK` is added only for KEY_ONLY children, after validation (agent
+  policy below).
 - **Process groups:**
   - batch children run in a new session and are terminated as a process group;
   - the interactive enrollment child stays in the terminal's group and only its PID is
@@ -620,18 +622,82 @@ not tool-verified.
   - host key: `StrictHostKeyChecking=yes`, `UserKnownHostsFile=<tool known_hosts>`,
     `GlobalKnownHostsFile=/dev/null`, `HostKeyAlias=<device>.<site>.home-infra`,
     `HostKeyAlgorithms=<pinned>`, `CheckHostIP=no`, `UpdateHostKeys=no`;
-  - agent and multiplexing: `IdentityAgent=none`, `ControlMaster=no`, `ControlPath=none`;
+  - agent: `IdentityAgent` per profile (agent policy below); `ForwardAgent=no` and
+    `AddKeysToAgent=no` in every profile;
+  - multiplexing: `ControlMaster=no`, `ControlPath=none`;
   - proxies and forwarding: `ProxyCommand=none`, `ProxyJump=none`, `ClearAllForwardings=yes`,
     `PermitLocalCommand=no`;
   - destination: explicit port 22, user `root`, `--`, and the IPv4 literal.
 - Profiles:
-  - KEY_ONLY: BatchMode, IdentitiesOnly, the configured identity, public key only;
+  - KEY_ONLY: BatchMode, IdentitiesOnly, the configured identity, public key only; the
+    existing SSH agent may provide that identity;
   - PASSWORD_ENROLL: `PreferredAuthentications=password`, keyboard-interactive off, one
     prompt, public key off;
   - METHOD_PROBE: no credentials at all.
 - Before the first connection of each profile, `ssh -G` (which does not connect) prints the
   effective configuration. It is checked against the policy, and any violation refuses
-  (exit 10).
+  (exit 10). The check covers `identityagent`, `identitiesonly`, `addkeystoagent` and
+  `forwardagent` per profile; an explicit socket path in `identityagent` is a violation.
+
+**Agent policy (I2.8 practical finding P2; supersedes the earlier "no agent in any
+profile" policy).**
+- KEY_ONLY uses `IdentityAgent=SSH_AUTH_SOCK`: OpenSSH reads the socket path from the child
+  environment, so the path never appears in argv or `ssh -G` output. `IdentitiesOnly=yes`
+  with the configured `IdentityFile` restricts the agent to that one identity;
+  `BatchMode=yes` and `PreferredAuthentications=publickey` remain.
+- PASSWORD_ENROLL and METHOD_PROBE use `IdentityAgent=none` and get no `SSH_AUTH_SOCK` in
+  their environment. The method probe therefore works without an agent.
+- `ForwardAgent=no` and `AddKeysToAgent=no` in every profile.
+- Socket validation (`transport.agent_socket`), before any process is started for a
+  KEY_ONLY session. `SSH_AUTH_SOCK` must be:
+  - absolute, without newline or NUL, at most 103 bytes;
+  - a socket (checked with `lstat`, so a symlink is refused) owned by the current user;
+  - in a directory owned by the user or root that is not writable by group or others.
+
+  Anything else refuses with exit 3 and a fixed message that names neither the path nor
+  the reason detail.
+- Two separate questions, checked separately:
+  - a valid socket only shows that an agent endpoint of the current user exists. It does
+    **not** prove that an agent listens there or that the configured key is loaded;
+  - whether the configured key is available is decided only by the SSH authentication
+    itself. A KEY_ONLY authentication failure gives exit 8 with a fixed hint to load the key
+    manually; raw ssh stderr is never shown.
+- Residual limitation: the validation is a point-in-time check (time-of-check to time-of-
+  use). Between the check and the `ssh` start, a process running as the same user could
+  replace the socket or the agent behind it. The tool does not defend against the owner's
+  own account being compromised; host-key pinning and the fixed remote commands still
+  apply in that case.
+- The tool never starts an agent, loads keys, asks for passphrases, or reads or changes
+  private keys. Diagnostics never contain the socket path, key material or ssh stderr.
+
+**Manual agent procedure (owner, outside the tool).** If the configured administrative key
+is passphrase-protected and not in the agent:
+1. `ssh-add <configured private key file>`; ssh-add asks for the passphrase itself.
+2. `ssh-add -l`: confirm that the configured key's fingerprint is listed (do not record
+   the fingerprint in the repository).
+3. Rerun the key-only command, for example `verify-key`.
+
+This matches the earlier note in `sites/wroclaw_01/docs/architecture.md` (`ssh-add`, then
+`BatchMode=yes`).
+
+**Practical finding P2 (I2.8, 2026-12-07; owner-reported).**
+- Evidence:
+  - localnet PASS 10/10 after P1; trust import PASS; method probe PASS
+    (publickey, password);
+  - enrollment returned ENROLLED_UNVERIFIED (exit 8);
+  - independent inspection: `authorized_keys` exists, root-owned, mode 0600, one ED25519
+    entry; the SHA-256 of the public key's Base64 representation matches between
+    controller and device;
+  - direct OpenSSH with the configured identity, `IdentitiesOnly=yes` and `BatchMode=yes`
+    succeeds through the existing agent; the identical command with `IdentityAgent=none`
+    fails;
+  - `ssh-keygen -y` shows the administrative private key is passphrase-protected.
+- Conclusion: enrollment succeeded on the device; the failure was the controller-side
+  no-agent policy, which cannot use an encrypted key in BatchMode.
+- Fix: the agent policy above.
+- Status: implemented and tested offline with synthetic sockets only. Live KEY_ONLY
+  authentication through the tool is **not yet verified**; it is verified only when the
+  owner runs `verify-key` against xiaomi_01.
 
 **Transport (`transport.py`).**
 - Only commands from `remote_commands.REMOTE_COMMANDS` are sent: fixed strings in one

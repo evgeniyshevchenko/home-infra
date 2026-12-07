@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from openwrt_ap_i2_support import (FakeRunner, device_outputs, install_identity,  # noqa: E402
+from openwrt_ap_i2_support import (agent_environ, FakeRunner, device_outputs, install_identity,  # noqa: E402
                                    install_trust, ok, temp_home)
 
 from scripts.openwrt_ap import backup as bk  # noqa: E402
@@ -40,7 +40,8 @@ def make_session(home, responses):
     priv = install_identity(home)
     return tp.Session(site="wroclaw_01", device="xiaomi_01",
                       endpoint=tp.Endpoint("recovery", "192.168.1.1"),
-                      runner=FakeRunner(responses=responses), home=home, identity=str(priv))
+                      runner=FakeRunner(responses=responses), home=home, identity=str(priv),
+                      environ=agent_environ())
 
 
 def backup_dir(home):
