@@ -20,7 +20,10 @@ I1 test evidence:
 | Repository test suite, run locally by Claude Code (`python3 -m unittest discover -s tests`, Python 3.12) | 217/217 passed (60 sanitizer + 157 tool tests) |
 | Owner's independent review: the 22 new files reconstructed in a separate Python 3.13 environment | 157/157 tool tests passed |
 
-**No live device validation has occurred.** O3 (NTP server selection) remains unresolved.
+**Status (2026-12-07):** I2.8 and I2.9 are completed (§21). The real S0 baseline is approved
+(`d6f19f2`) and bound, and S0 validation MATCHes. Owner decision O3 (NTP) is approved (§9).
+No device mutation beyond enrollment and backup has occurred; I3 and later are not
+implemented.
 `check` and `render` still have no device capability. They do not import the runner, the
 transport or `subprocess`, and that is tested. The I2 commands can reach a device only over
 the system OpenSSH client under the policy in §15, and only after the preconditions in §14
@@ -118,9 +121,9 @@ Validation has two layers, which are kept separate:
      the D4/AD-36 radio baseline and the R16 credential policies;
    - services (AD-28), sysctl, firewall and SSH policy (AD-29), and the sysupgrade list
      (AD-31);
-   - **the O3 decision state** (I1-R8): the approved architecture records O3 as unresolved
-     with no server list, so a TOML edit alone cannot resolve O3. After the owner decides O3,
-     the reviewed architecture and the TOML are updated together.
+   - **the O3 decision state** (I1-R8): the approved architecture records O3 as approved,
+     with the exact server list (§9). A TOML edit alone cannot change it; the reviewed
+     architecture and the TOML are updated together.
 
    Only `wroclaw_01`/`xiaomi_01` has an approved architecture. A change to the approved values
    is an owner decision and needs a reviewed code change.
@@ -150,8 +153,10 @@ python3 -m scripts.openwrt_ap --site wroclaw_01 --device xiaomi_01 render --stag
 | 4 | internal error (no traceback, no exception text) |
 | 7 | success, but owner decisions are unresolved: the output is a valid offline preview and **not deployable** |
 
-While O3 is unresolved, `check` and every `render` (S0–S5, phase delta and `--target`) exit
-**7**, including stages whose phase delta has no NTP operation (I1-C2).
+While an owner decision is unresolved, `check` and every `render` (S0–S5, phase delta and
+`--target`) exit **7**, including stages whose phase delta has no NTP operation (I1-C2). Since
+O3 was approved (2026-12-07), no decision is unresolved for `wroclaw_01`/`xiaomi_01`, so they
+exit 0. The exit-7 path is tested with a synthetic architecture.
 
 Argument errors print only the static usage line and a fixed message. argparse messages,
 which quote the rejected value, are suppressed, and option abbreviations are disabled. Help
@@ -181,7 +186,7 @@ overlays defined in reviewed code (`stages.OVERLAYS`):
 | Stage | Phase | Content of the phase delta |
 |---|---|---|
 | S0 | — | expected factory baseline; not a target; no operations |
-| S1 | base | hostname and time zone; `system.ntp` client on and server off, with no server list (O3); the existing named `dropbear.main` set in place (never renamed; I2.8 P4) with password login off; sysctl file, sysupgrade list, marker package file; service states. The factory LAN is untouched |
+| S1 | base | hostname and time zone; `system.ntp` client on and server off, with the approved server list (O3, `REPLACE_LIST`); the existing named `dropbear.main` set in place (never renamed; I2.8 P4) with password login off; sysctl file, sysupgrade list, marker package file; service states. The factory LAN is untouched |
 | S2 | network | `br-trunk` (`wan`, `lan1`; `vlan_filtering`, `bridge_empty`); `bridge-vlan` 10/20/30/40/99 tagged on `wan` and `lan1`; VLAN interfaces with management `10.69.99.3/24`; `lan3` disabled; `wan`, `wan6` and `dhcp.wan` deleted; `br-lan` claimed as `br_lan` with `lan2` only; `network.lan` `ipaddr` owned as the exact list `['192.168.1.1/24']` (`REPLACE_LIST`, unchanged from S0) and `netmask` required absent; firewall defaults, default zones, forwardings and rules replaced by the management zone and rules plus the recovery overlay; `dropbear.main` bound to management (`DirectInterface`, `Interface` required absent); `dropbear.recovery` |
 | S3 | wireless | default `wifi-iface` sections deleted; band, channel, width and country per radio (radio0 changes from the S0 default 5g to 2g), radios disabled; the six `ap_*` VAPs with credential references |
 | S4 | finalize | recovery LAN, `br_lan`, `dhcp.lan`, recovery zone, rule and listener deleted and **required absent** from now on; `lan2` disabled |
@@ -203,7 +208,7 @@ or different address, a scalar `ipaddr` or a remaining `netmask` is a stage devi
 `network.lan` is deleted and required absent from S4. The management interface is created by
 the tool with scalar `ipaddr`/`netmask` (no prior form).
 
-Everything else is **unmanaged**, for example the NTP server list while O3 is unresolved. The
+Everything else is **unmanaged** (the NTP server list is managed since O3 was approved). The
 renderer refuses a target in which a previously owned section or option disappears without a
 declared absence. This allows a future observed-state comparison (I2) to detect reintroduced
 recovery configuration.
@@ -299,16 +304,16 @@ not verified" unless equality was actually checked.
   `band` is therefore owned from S3. The observed radio-to-PHY mapping is consistent with these
   roles; final verification is the practical gate P-RADIO-MAPPING (S3, I4).
 
-**O3 (NTP server selection) is unresolved.**
-- The `hex` baseline uses `0.pl.pool.ntp.org` and `1.pl.pool.ntp.org` as an NTP client only.
-- The `xiaomi_02` server list is not recorded.
-- Until the owner decides:
-  - `servers_decision = "unresolved"` in both the TOML and `APPROVED_SITES`;
-  - no NTP server operation is rendered, and the server list is unmanaged;
-  - every output carries `UNRESOLVED O3` and `NOT DEPLOYABLE`;
-  - every successful command exits 7.
-- An approved server list renders a `REPLACE_LIST`. This is tested only with a synthetic
-  test architecture, and no NTP server is selected in I1.
+**O3 (NTP server selection) is approved (owner decision, 2026-12-07).**
+- NTP client enabled, NTP server disabled.
+- Approved servers, exactly and in this order: `0.pl.pool.ntp.org`, `1.pl.pool.ntp.org`
+  (the same servers the `hex` baseline uses as a client).
+- `servers_decision = "approved"` with this list is recorded in both the TOML and
+  `APPROVED_SITES`. Any other list is refused (I1-R8).
+- S1 renders `REPLACE_LIST system.ntp.server` with the complete list, and S1–S5 own it. The
+  S0 pool servers are not compared in the approved S0 (names only).
+- `check` and `render` no longer report `UNRESOLVED O3` and exit 0. The desired state digest
+  changed to `90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87`.
 
 ## 10. Baselines, prerequisites and runtime verification (I1-C6, I1-R1, I1-R3, I1-R4)
 
@@ -394,7 +399,7 @@ printed as `NOT VERIFIED; runtime effect not claimed`:
 |---|---|---|
 | I0 | documentation checkpoint | done (`fadc3cb`) |
 | I1 | offline model, stages, previews, CLI | completed and reviewed 2026-12-06 (I1 final review); offline only |
-| I2 | SSH transport, trust enrollment from the owner-accepted `known_hosts`, read-only probes, observed and owner-approved S0, configuration backup, offline `ip-bridge` preparation | R15 (strictly read-only commands); R18.1, R18.5, R18.9. I2.1–I2.7 implemented offline and reviewed and approved offline by the owner 2026-12-07; I2.8 and I2.9 not authorized; O3 open |
+| I2 | SSH transport, trust enrollment from the owner-accepted `known_hosts`, read-only probes, observed and owner-approved S0, configuration backup, offline `ip-bridge` preparation | R15 (strictly read-only commands); R18.1, R18.5, R18.9. I2.1–I2.7 implemented offline and reviewed and approved offline by the owner 2026-12-07; I2.8 and I2.9 completed 2026-12-07 (§21); O3 approved 2026-12-07 |
 | I3 | transactions, snapshots (`/etc/ap-txn/`), 300 s watchdog, rollback, marker confirmation | **R13** (serialized mutations) and **R14** (crash-safe cleanup) before I3; R15; R18.2, R18.6–R18.8 |
 | I4 | isolated rollback acceptance tests, then S1–S3 while isolated; `ip-bridge` installation (authorized) and V-BRIDGE-VLAN; practical Failsafe test (AD-37, R17) | R17 and V-BRIDGE-VLAN before cutover |
 | I5 | AD-16 cutover (M8e), S4, S5; VLAN verification repeated | S4/S5 prerequisites; runtime VERIFY gates (§10) |
@@ -906,7 +911,7 @@ values are not compared.
   detected source stage.
 - `--stage` must be the adjacent next stage.
 - The output is the I1 operation format marked "NOT EXECUTED; not deployment authorization",
-  with UNRESOLVED O3 and unverified gates.
+  with unverified gates (and UNRESOLVED markers while an owner decision is open).
 
 ## 19. S0 baseline approval and binding (I2-R8)
 
@@ -1196,11 +1201,17 @@ prints one record per line: `<name>-<version> <arch> {<origin>} (<license>) [ins
   record.
 - Status: `APPROVED_S0` stays empty; I2.8 stays open.
 
+**I2.8 and I2.9 completed (2026-12-07; owner-reported).**
+- P1–P5 verified live.
+- Backup with the P5 corrections: exit 0. Restore NOT TESTED.
+- Approved S0 baseline (37 sections, digest
+  `c3c42a9fc83e425bf01b5dbe1ad6638d86ffdaf9f14b965044d0a5adabdd7316`) committed in `d6f19f2`.
+- `baseline bind`: exit 0 (local binding created).
+- `validate --stage S0`: MATCH, exit 0.
+
 **I2 limitations.**
-- I2.8 is in progress: `localnet`, trust import, `auth-methods`, `enroll-key`, `verify-key`,
-  `preflight`, `observe`, `baseline propose` (P4 corrections) and one `backup` have run
-  against xiaomi_01 (owner-reported, findings P1–P5). A live backup with the P5 corrections
-  has not yet run. No restore has been tested.
+- I2.8 and I2.9 are completed (owner-reported, findings P1–P5 verified live). No restore has
+  been tested.
 - Probe output formats are modeled on documented OpenWrt 25.12 behavior and synthetic data,
   corrected where real output differed (P3, P4). Further real observations may need parser
   adjustments; parse failures refuse rather than guess.

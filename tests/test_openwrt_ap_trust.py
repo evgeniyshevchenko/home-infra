@@ -111,7 +111,7 @@ class ControllerTest(unittest.TestCase):
         dev = REPO_ROOT / "sites" / SITE / "network" / DEV / "desired" / "ap.toml"
         model = m.load_model(site, dev, SITE, DEV)
         self.assertEqual(m.desired_sha256(model),
-                         "811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740")
+                         "90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87")
         self.assertEqual(m.SCHEMA_VERSION, 1)
 
     def test_identity_metadata_checks(self):

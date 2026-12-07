@@ -328,9 +328,9 @@ class ApprovedBaselineFlowTest(unittest.TestCase):
             self.assertFalse(set(r.keys()) & {"enroll", "backup_create", "backup_remove"})
             self.assertEqual(e.run(["validate", "--stage", "S1"] + REC)[0], 10)
             code, out, err, _ = e.run(["plan", "--stage", "S1"] + REC)
-            self.assertEqual(code, 7, err)
+            self.assertEqual(code, 0, err)                 # O3 approved (2026-12-07)
             self.assertIn("NOT EXECUTED", out)
-            self.assertIn("UNRESOLVED O3", out)
+            self.assertNotIn("UNRESOLVED", out)
             self.assertEqual(e.run(["plan", "--stage", "S2"] + REC)[0], 10)
             code, _, err, _ = e.run(["plan", "--stage", "S1"] + REC,
                                     uci_changes=b"network.lan.proto='dhcp'\n")

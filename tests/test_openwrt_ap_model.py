@@ -59,10 +59,12 @@ class ValidConfigTest(unittest.TestCase):
                          ["ap_guest24", "ap_guest5", "ap_home", "ap_iot", "ap_management", "ap_work"])
         self.assertEqual([r.radio for r in model.radios], ["radio0", "radio1", "radio2"])
 
-    def test_o3_is_reported_unresolved(self):
+    def test_o3_is_approved(self):
+        """Owner decision O3 (2026-12-07): client on, server off, two Polish pool servers."""
         model = m.load_model(SITE_TOML, DEVICE_TOML, "wroclaw_01", "xiaomi_01")
-        self.assertEqual([i for i, _ in model.unresolved_decisions()], ["O3"])
-        self.assertEqual(model.system.ntp.servers, ())
+        self.assertEqual(model.unresolved_decisions(), ())
+        self.assertEqual((model.system.ntp.client, model.system.ntp.server), (True, False))
+        self.assertEqual(model.system.ntp.servers, ("0.pl.pool.ntp.org", "1.pl.pool.ntp.org"))
 
     def test_desired_hash_is_stable(self):
         a = m.load_model(SITE_TOML, DEVICE_TOML, "wroclaw_01", "xiaomi_01")
@@ -196,10 +198,10 @@ class GenericValidationTest(unittest.TestCase):
         self.assertRejected(["hostname"], "xiaomi01\n", "device.hostname", device=True)
 
     def test_ntp_decision_states(self):
-        self.assertRejected(["system", "ntp", "servers"], ["0.pl.pool.ntp.org"],
-                            "site_profile.system.ntp.servers")
-        self.assertRejected(["system", "ntp", "servers_decision"], "approved",
-                            "site_profile.system.ntp.servers")
+        self.assertRejected(["system", "ntp", "servers_decision"], "unresolved",
+                            "site_profile.system.ntp.servers")      # servers present
+        self.assertRejected(["system", "ntp", "servers"], DELETE,
+                            "site_profile.system.ntp.servers")      # approved without servers
         self.assertRejected(["system", "ntp", "servers_decision"], "maybe",
                             "site_profile.system.ntp.servers_decision")
 

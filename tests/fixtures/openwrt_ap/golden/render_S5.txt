@@ -1,10 +1,9 @@
 # OFFLINE DESIRED-STATE PREVIEW -- not a live-device diff, not an approved deployment script
 # site=wroclaw_01 device=xiaomi_01 stage=S5 phase=radios transition=S4->S5 view=phase-delta
-# desired_sha256=811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740 tool_version=0.1.0-i1
+# desired_sha256=90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87 tool_version=0.1.0-i1
 # overlays: none
 # groups: PREREQUISITE (mandatory) / changes (one future transaction) / VERIFY / CONFIRM_MARKER; line order is presentation, not an executable sequence
-# status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
-UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
+# status: offline preview only; no owner decision unresolved; deployment additionally requires the I2-I5 gates
 PREREQUISITE              P-S4-CONFIRMED: the S4 transaction was confirmed (stage marker S4 written by a successful transaction completion) [MANDATORY; establish in I5; NOT VERIFIED]
 PREREQUISITE              P-MGMT-ACCESS-VERIFIED: fresh SSH connection to 10.69.99.3 through Management VLAN 99, verified against the trusted device host identity, authenticated with the required administrative key, independent of the temporary lan2 recovery connection [MANDATORY; establish in I5; NOT VERIFIED]
 PREREQUISITE              P-TOPOLOGY: approved AD-16 physical topology in place: wan uplink to hex ether2, lan1 trunk to xiaomi_02, no other production cabling [MANDATORY; establish in I5; NOT VERIFIED]
@@ -14,7 +13,7 @@ DELETE_OPTION             wireless.radio2.disabled
 VERIFY                    V-RADIO-ACTIVATION: removing 'disabled' activates the radios with the approved channel, width and country; not established offline [practical verification in I5; NOT VERIFIED; runtime effect not claimed]
 VERIFY                    V-GUEST-ISOLATION: runtime brport isolated=1 on both Guest ports before confirm (AD-30); transient exposure before this check is not excluded [practical verification in I5; NOT VERIFIED; runtime effect not claimed]
 VERIFY                    V-CLIENTS: owner client acceptance tests per SSID; cross-AP Guest isolation stays open (U8) [practical verification in I6; NOT VERIFIED; runtime effect not claimed]
-CONFIRM_MARKER            ap_provision.state stage='S5' desired_sha256='811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740' tool_version='0.1.0-i1'
+CONFIRM_MARKER            ap_provision.state stage='S5' desired_sha256='90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87' tool_version='0.1.0-i1'
                           written only by a successful future transaction completion after all changes, VERIFY gates and access checks; not proof that they succeeded
 # credentials: references only; presence / policy compliance / exact equality / cross-AP parity NOT VERIFIED (offline)
 # expected and synthetic baselines never authorize device mutations; PREREQUISITE and VERIFY gates are unverified

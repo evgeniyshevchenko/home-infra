@@ -1,10 +1,9 @@
 # OFFLINE DESIRED-STATE PREVIEW -- not a live-device diff, not an approved deployment script
 # site=wroclaw_01 device=xiaomi_01 stage=S4 phase=finalize transition=S3->S4 view=phase-delta
-# desired_sha256=811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740 tool_version=0.1.0-i1
+# desired_sha256=90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87 tool_version=0.1.0-i1
 # overlays: radios_off
 # groups: PREREQUISITE (mandatory) / changes (one future transaction) / VERIFY / CONFIRM_MARKER; line order is presentation, not an executable sequence
-# status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
-UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
+# status: offline preview only; no owner decision unresolved; deployment additionally requires the I2-I5 gates
 PREREQUISITE              P-TRUNK-VLAN-VERIFIED: V-BRIDGE-VLAN passed on the isolated device after S2; no production cutover before this [MANDATORY; establish in I4; NOT VERIFIED]
 PREREQUISITE              P-FAILSAFE-TEST: the approved isolated Failsafe acceptance test passed (AD-37, R17) before the production cutover [MANDATORY; establish in I4; NOT VERIFIED]
 PREREQUISITE              P-TOPOLOGY: approved AD-16 physical topology in place: wan uplink to hex ether2, lan1 trunk to xiaomi_02, no other production cabling (authorized production cutover, M8e) [MANDATORY; establish in I5; NOT VERIFIED]
@@ -22,7 +21,7 @@ VERIFY                    V-BRIDGE-VLAN-PRODUCTION: kernel bridge VLAN membershi
 VERIFY                    V-RECOVERY-REMOVED: recovery LAN, zone and listener absent; 192.168.1.1 no longer answers; one Dropbear listener remains [practical verification in I5; NOT VERIFIED; runtime effect not claimed]
 VERIFY                    V-PORT-DISABLE-LAN2: effect of device 'enabled=0' on lan2 is not established offline [practical verification in I5; NOT VERIFIED; runtime effect not claimed]
 VERIFY                    V-MGMT-ACCESS-AFTER: a new Management SSH connection succeeds after the recovery path is removed [practical verification in I5; NOT VERIFIED; runtime effect not claimed]
-CONFIRM_MARKER            ap_provision.state stage='S4' desired_sha256='811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740' tool_version='0.1.0-i1'
+CONFIRM_MARKER            ap_provision.state stage='S4' desired_sha256='90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87' tool_version='0.1.0-i1'
                           written only by a successful future transaction completion after all changes, VERIFY gates and access checks; not proof that they succeeded
 # credentials: references only; presence / policy compliance / exact equality / cross-AP parity NOT VERIFIED (offline)
 # expected and synthetic baselines never authorize device mutations; PREREQUISITE and VERIFY gates are unverified

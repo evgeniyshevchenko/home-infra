@@ -100,7 +100,7 @@ python3 -m unittest discover -s tests -v
 # Sanitized RouterOS snapshots: must exit 0
 python3 scripts/sanitize_rsc.py --check sites/*/network/*/observed/*.rsc
 
-# OpenWrt AP desired state: exit 7 while owner decision O3 is unresolved, 0 once resolved
+# OpenWrt AP desired state: exit 0 (exit 7 only while an owner decision is unresolved)
 # (-B: no bytecode caches, so the run writes no files at all)
 python3 -B -m scripts.openwrt_ap --site wroclaw_01 --device xiaomi_01 check
 

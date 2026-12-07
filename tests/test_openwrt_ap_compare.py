@@ -188,7 +188,7 @@ class StageDetectionTest(unittest.TestCase):
     def test_plan_only_adjacent_and_never_executed(self):
         lines = cmp.plan_lines(MODEL, "S1", "S2")
         self.assertIn("NOT EXECUTED", lines[0])
-        self.assertTrue(any("UNRESOLVED O3" in ln for ln in lines))
+        self.assertFalse(any("UNRESOLVED" in ln for ln in lines))   # O3 approved
         for bad in (("S1", "S3"), ("S2", "S1"), ("S5", "S5"), ("S1", "S1")):
             with self.subTest(bad=bad), self.assertRaises((cmp.CompareError, st.StageError)):
                 cmp.plan_lines(MODEL, *bad)

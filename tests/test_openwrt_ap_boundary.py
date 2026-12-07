@@ -75,7 +75,7 @@ class ImportGraphTest(unittest.TestCase):
         res = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", self.PROBE, str(REPO_ROOT)],
                              capture_output=True, text=True, timeout=60, cwd=str(REPO_ROOT))
         self.assertEqual(res.returncode, 0, "probe failed")
-        self.assertEqual(res.stdout.strip(), "{7} []")
+        self.assertEqual(res.stdout.strip(), "{0} []")
 
 
 class RemoteCommandSetTest(unittest.TestCase):

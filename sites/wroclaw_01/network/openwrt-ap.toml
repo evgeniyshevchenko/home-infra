@@ -28,9 +28,9 @@ timezone = "CET-1CEST,M3.5.0,M10.5.0/3"
 [system.ntp]
 client = true
 server = false
-# Owner decision O3 is open: the NTP server list is not managed until the owner decides.
-# While "unresolved", a "servers" key is rejected and every check/render exits with code 7.
-servers_decision = "unresolved"
+# Owner decision O3 (approved 2026-12-07): client on, server off, these servers only.
+servers_decision = "approved"
+servers = ["0.pl.pool.ntp.org", "1.pl.pool.ntp.org"]
 
 [management]
 vlan = 99

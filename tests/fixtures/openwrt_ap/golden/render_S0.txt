@@ -1,9 +1,8 @@
 # OFFLINE DESIRED-STATE PREVIEW -- not a live-device diff, not an approved deployment script
 # site=wroclaw_01 device=xiaomi_01 stage=S0 phase=baseline transition=none view=expected-baseline
-# desired_sha256=811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740 tool_version=0.1.0-i1
+# desired_sha256=90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87 tool_version=0.1.0-i1
 # overlays: none
-# status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
-UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
+# status: offline preview only; no owner decision unresolved; deployment additionally requires the I2-I5 gates
 # provenance: EXPECTED_DOCUMENTED = expected (documented OpenWrt 25.12.6 defaults; not observed)
 # other provenances: SYNTHETIC_TEST = synthetic unit-test fixture (not an observed device export); OBSERVED = observed device export (I2; requires owner review)
 # no operations: S0 is the state before S1; live S0 validation is not claimed

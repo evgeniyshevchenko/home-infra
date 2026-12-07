@@ -275,18 +275,14 @@ change with owner approval, backup, acceptance criteria and rollback.
         synthetic data and local fake executables only; reviewed and approved offline by the
         owner in the I2 final review, including corrections F1–F5 (2026-12-07). Offline
         only; not run against a device.
-      - [ ] I2.8 — practical bootstrap on the isolated recovery link (localnet, trust import,
-        auth-methods, enroll-key, verify-key, preflight, observe, backup; device-side
-        BusyBox and APK checks). In progress (owner-run, 2026-12-07): localnet, trust
-        import, auth-methods, enroll-key, verify-key, preflight, observe and baseline
-        propose (P4 corrections; proposal only, not approved or bound) done; first backup
-        set written (complete, transfer integrity PASS, exit 10 on sysupgrade.conf coverage;
-        restore not tested); findings P1–P5 fixed offline
-        (`docs/openwrt-ap-provisioning.md` §14, §15, §20, §21); recovery cable moved from
-        `lan1` to `lan2` (carriers lan1=0, lan2=1, lan3=0, wan=0). Open: live backup with
-        the P5 corrections, exact APK feed list review, device-side BusyBox checks.
-      - [ ] I2.9 — owner approval of the real S0 baseline (`stages.APPROVED_S0`) and local
-        binding. Not authorized.
+      - [x] I2.8 — practical bootstrap on the isolated recovery link (localnet, trust import,
+        auth-methods, enroll-key, verify-key, preflight, observe, backup). Completed
+        (owner-run, 2026-12-07): findings P1–P5 fixed and verified live
+        (`docs/openwrt-ap-provisioning.md` §14, §15, §20, §21); backup exit 0; restore not
+        tested; recovery cable on `lan2`.
+      - [x] I2.9 — owner approval of the real S0 baseline (`stages.APPROVED_S0`, committed in
+        `d6f19f2`) and local binding (`baseline bind` exit 0); `validate --stage S0` MATCH,
+        exit 0 (2026-12-07).
     - [ ] I3 — transactions, snapshots, watchdog and rollback (R13, R14 and R15 first).
     - [ ] I4 — isolated rollback acceptance tests and isolated configuration (S1–S3);
       authorized `ip-bridge` installation and kernel bridge VLAN verification
@@ -294,10 +290,9 @@ change with owner approval, backup, acceptance criteria and rollback.
     - [ ] I5 — finalization and radio activation (S4–S5) after the cutover; mandatory S4/S5
       prerequisites; kernel bridge VLAN verification repeated.
     - [ ] I6 — acceptance tests, backups and documentation.
-    - [ ] Owner decision O3: NTP server selection for the access points (evidence: `hex`
-      uses `0.pl.pool.ntp.org` and `1.pl.pool.ntp.org` as a client only; the `xiaomi_02`
-      server list is not recorded). Until decided, the tool does not manage the server list
-      and exits with code 7.
+    - [x] Owner decision O3: NTP server selection for the access points. Approved
+      2026-12-07: client enabled, server disabled, servers `0.pl.pool.ntp.org` and
+      `1.pl.pool.ntp.org` (`openwrt-ap.toml`, `APPROVED_SITES`).
   - [ ] Practical `xiaomi_01` Failsafe access test while still isolated, before the AD-16
     cutover.
   - [ ] AD-16 physical cutover (M8e), finalization and radio activation, client acceptance.

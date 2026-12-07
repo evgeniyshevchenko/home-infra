@@ -43,6 +43,14 @@ def approved_ntp_model():
     return model
 
 
+def unresolved_ntp_model():
+    """Model with O3 still open (SYNTHETIC; build_model only, as before the decision)."""
+    site, dev = m.read_toml(SITE_TOML), m.read_toml(DEVICE_TOML)
+    site["system"]["ntp"]["servers_decision"] = "unresolved"
+    del site["system"]["ntp"]["servers"]
+    return m.build_model(site, dev, "wroclaw_01", "xiaomi_01")
+
+
 def reverse_tables(value):
     """Reverse the key order of every TOML table (mapping), recursively; lists unchanged."""
     if isinstance(value, dict):
@@ -102,19 +110,28 @@ class PreviewContentTest(unittest.TestCase):
         return [o for o in self.deltas[stage] if kind is None or o.kind is kind]
 
     def test_labels_and_status_in_every_view(self):
+        unresolved = unresolved_ntp_model()
         for stage in st.STAGES:
             for lines in (r.render_phase(self.model, stage), r.render_target(self.model, stage)):
                 out = text(lines)
                 self.assertTrue(out.startswith(r.HEADER))
-                self.assertIn("NOT DEPLOYABLE -- unresolved owner decisions: O3", out)
-                self.assertIn("UNRESOLVED                O3:", out)
+                self.assertNotIn("NOT DEPLOYABLE", out)              # O3 approved
+                self.assertNotIn("UNRESOLVED", out)
                 self.assertIn(r.CREDENTIAL_FOOTER, out)
                 self.assertIn(r.BASELINE_FOOTER, out)
+            for lines in (r.render_phase(unresolved, stage), r.render_target(unresolved, stage)):
+                out = text(lines)
+                self.assertIn("NOT DEPLOYABLE -- unresolved owner decisions: O3", out)
+                self.assertIn("UNRESOLVED                O3:", out)
 
     def test_no_ntp_server_operation_while_unresolved(self):
+        unresolved = unresolved_ntp_model()
         for stage in st.STAGES[1:]:
-            for op in self.deltas[stage]:
+            for op in r.phase_delta(unresolved, stage):
                 self.assertFalse(op.package == "system" and op.option == "server")
+        ops = [o for o in self.deltas["S1"] if o.package == "system" and o.option == "server"]
+        self.assertEqual([(o.kind, o.value) for o in ops],
+                         [(r.OpKind.REPLACE_LIST, ("0.pl.pool.ntp.org", "1.pl.pool.ntp.org"))])
 
     def test_approved_ntp_renders_list_replacement_and_no_unresolved(self):
         model = approved_ntp_model()

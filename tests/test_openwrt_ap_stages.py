@@ -158,10 +158,22 @@ class TargetTest(unittest.TestCase):
                          ("10.69.99.3", "10.69.99.1", ("10.69.99.1",)))
 
     def test_ntp_unresolved_has_no_server_list(self):
+        site, dev = m.read_toml(SITE_TOML), m.read_toml(DEVICE_TOML)
+        site["system"]["ntp"]["servers_decision"] = "unresolved"     # SYNTHETIC: O3 open
+        del site["system"]["ntp"]["servers"]
+        unresolved = m.build_model(site, dev, "wroclaw_01", "xiaomi_01")
+        for stage in st.STAGES[1:]:
+            ntp = st.build_target(unresolved, stage).section_map()[("system", "ntp")].option_map()
+            self.assertEqual((ntp["enabled"], ntp["enable_server"]), ("1", "0"))
+            self.assertNotIn("server", ntp)
+
+    def test_ntp_approved_server_list(self):
+        """O3 approved (2026-12-07): client on, server off, exactly the approved servers."""
         for target in self.t.values():
             ntp = target.section_map()[("system", "ntp")].option_map()
             self.assertEqual((ntp["enabled"], ntp["enable_server"]), ("1", "0"))
-            self.assertNotIn("server", ntp)
+            self.assertEqual(ntp["server"],
+                             st.ListValue(("0.pl.pool.ntp.org", "1.pl.pool.ntp.org")))
 
     def test_marker_is_separate_from_configuration(self):
         """I1-R9: the confirmed stage marker is not a configuration section."""

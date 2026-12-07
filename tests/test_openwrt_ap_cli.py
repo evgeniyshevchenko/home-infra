@@ -56,8 +56,9 @@ class ExitCodeTest(unittest.TestCase):
 
     def test_check(self):
         code, out, err = run(BASE + ["check"])
-        self.assertEqual(code, cli.EXIT_UNRESOLVED)
-        self.assertIn("NOT DEPLOYABLE", out)
+        self.assertEqual(code, cli.EXIT_OK)                 # O3 approved (2026-12-07)
+        self.assertIn("no owner decision unresolved", out)
+        self.assertNotIn("NOT DEPLOYABLE", out)
         self.assertEqual(err, "")
 
     def test_render_every_stage_and_view(self):
@@ -65,36 +66,41 @@ class ExitCodeTest(unittest.TestCase):
             for extra in ([], ["--target"]):
                 with self.subTest(stage=stage, extra=extra):
                     code, out, err = run(BASE + ["render", "--stage", stage] + extra)
-                    self.assertEqual(code, cli.EXIT_UNRESOLVED)
-                    self.assertIn("UNRESOLVED                O3:", out)
+                    self.assertEqual(code, cli.EXIT_OK)
+                    self.assertNotIn("UNRESOLVED", out)
                     self.assertEqual(err, "")
 
     def test_toml_edit_alone_cannot_resolve_o3(self):
-        """I1-R8: the approved architecture keeps O3 unresolved."""
+        """I1-R8: a TOML edit alone cannot change the O3 decision recorded in the approved
+        architecture (here: a different server list)."""
         site = SITE_TOML.read_text(encoding="utf-8").replace(
-            'servers_decision = "unresolved"',
-            'servers_decision = "approved"\nservers = ["ntp1.example.org"]')
+            'servers = ["0.pl.pool.ntp.org", "1.pl.pool.ntp.org"]', 'servers = ["ntp1.example.org"]')
         with tempfile.TemporaryDirectory() as tmp:
             code, out, err = run(BASE + ["check"], make_repo(tmp, site_text=site))
         self.assertEqual(code, cli.EXIT_USAGE)
         self.assertIn("architecture.system.ntp.servers_decision", err)
         self.assertEqual(out, "")
 
-    def test_exit_zero_with_synthetic_approved_architecture(self):
+    def test_exit_7_with_synthetic_unresolved_architecture(self):
+        """The unresolved-decision path (exit 7) with a SYNTHETIC architecture in which O3 is
+        still open; the real architecture records O3 as approved."""
         site = SITE_TOML.read_text(encoding="utf-8").replace(
-            'servers_decision = "unresolved"',
-            'servers_decision = "approved"\nservers = ["ntp1.example.org"]')
-        raw = m.canonical(m.APPROVED_SITES)  # SYNTHETIC test architecture: O3 decided
-        raw["wroclaw_01"]["system"]["ntp_servers_decision"] = "approved"
-        raw["wroclaw_01"]["system"]["ntp_servers"] = ["ntp1.example.org"]
+            'servers_decision = "approved"\nservers = ["0.pl.pool.ntp.org", "1.pl.pool.ntp.org"]',
+            'servers_decision = "unresolved"')
+        raw = m.canonical(m.APPROVED_SITES)
+        raw["wroclaw_01"]["system"]["ntp_servers_decision"] = "unresolved"
+        raw["wroclaw_01"]["system"]["ntp_servers"] = []
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(m, "APPROVED_SITES", m.freeze(raw)):
             root = make_repo(tmp, site_text=site)
-            self.assertEqual(run(BASE + ["check"], root)[0], cli.EXIT_OK)
+            code, out, _ = run(BASE + ["check"], root)
+            self.assertEqual(code, cli.EXIT_UNRESOLVED)
+            self.assertIn("NOT DEPLOYABLE", out)
             for stage in STAGES:
-                self.assertEqual(run(BASE + ["render", "--stage", stage], root)[0], cli.EXIT_OK)
-                self.assertEqual(run(BASE + ["render", "--stage", stage, "--target"], root)[0],
-                                 cli.EXIT_OK)
+                for extra in ([], ["--target"]):
+                    code, out, _ = run(BASE + ["render", "--stage", stage] + extra, root)
+                    self.assertEqual(code, cli.EXIT_UNRESOLVED)
+                    self.assertIn("UNRESOLVED                O3:", out)
 
     def test_help(self):
         code, out, err = run(["--help"])
@@ -235,10 +241,10 @@ class NoSideEffectsTest(unittest.TestCase):
                 mock.patch.object(socket, "create_connection", boom), \
                 mock.patch.object(subprocess, "Popen", boom), \
                 mock.patch.object(os, "system", boom):
-            self.assertEqual(run(BASE + ["check"])[0], cli.EXIT_UNRESOLVED)
+            self.assertEqual(run(BASE + ["check"])[0], cli.EXIT_OK)
             for stage in STAGES:
                 self.assertEqual(run(BASE + ["render", "--stage", stage, "--target"])[0],
-                                 cli.EXIT_UNRESOLVED)
+                                 cli.EXIT_OK)
         boom.assert_not_called()
 
     @staticmethod
@@ -294,7 +300,7 @@ class NoSideEffectsTest(unittest.TestCase):
                                        str(REPO_ROOT)] + argv,
                                       cwd=home, env=env, capture_output=True, text=True,
                                       timeout=60)
-                self.assertEqual(proc.returncode, cli.EXIT_UNRESOLVED, proc.stderr)
+                self.assertEqual(proc.returncode, cli.EXIT_OK, proc.stderr)
                 self.assertIn("NEW_MODULES=\n", proc.stderr)
             self.assertEqual(os.listdir(home), [])
         self.assertEqual(self.snapshot(include_pycache=True), before)
@@ -304,7 +310,7 @@ class NoSideEffectsTest(unittest.TestCase):
         proc = subprocess.run([sys.executable, "-m", "scripts.openwrt_ap"] + BASE
                               + ["render", "--stage", "S5"], cwd=REPO_ROOT, env=env,
                               capture_output=True, text=True, timeout=60)
-        self.assertEqual(proc.returncode, cli.EXIT_UNRESOLVED)
+        self.assertEqual(proc.returncode, cli.EXIT_OK)
         self.assertEqual(proc.stdout, (REPO_ROOT / "tests" / "fixtures" / "openwrt_ap" / "golden"
                                        / "render_S5.txt").read_text(encoding="ascii"))
         self.assertEqual(proc.stderr, "")

@@ -911,8 +911,9 @@ APPROVED_SITES = freeze({
                      "radios": {"radio0": "2g", "radio1": "5g", "radio2": "2g"}},
         "system": {"zonename": "Europe/Warsaw", "timezone": "CET-1CEST,M3.5.0,M10.5.0/3",
                    "ntp_client": True, "ntp_server": False,
-                   # O3 open: no approved server list (owner decision pending).
-                   "ntp_servers_decision": "unresolved", "ntp_servers": []},
+                   # O3 approved by the owner (2026-12-07).
+                   "ntp_servers_decision": "approved",
+                   "ntp_servers": ["0.pl.pool.ntp.org", "1.pl.pool.ntp.org"]},
         "management": {"vlan": 99, "network": "10.69.99.0/24", "gateway": "10.69.99.1",
                        "dns": ["10.69.99.1"],
                        "addresses": {"hex": "10.69.99.1", "hap": "10.69.99.2",

@@ -1,10 +1,9 @@
 # OFFLINE DESIRED-STATE PREVIEW -- not a live-device diff, not an approved deployment script
 # site=wroclaw_01 device=xiaomi_01 stage=S2 phase=network transition=S1->S2 view=phase-delta
-# desired_sha256=811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740 tool_version=0.1.0-i1
+# desired_sha256=90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87 tool_version=0.1.0-i1
 # overlays: recovery_lan, recovery_zone, recovery_ssh, vaps_off
 # groups: PREREQUISITE (mandatory) / changes (one future transaction) / VERIFY / CONFIRM_MARKER; line order is presentation, not an executable sequence
-# status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
-UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
+# status: offline preview only; no owner decision unresolved; deployment additionally requires the I2-I5 gates
 PREREQUISITE              P-BRLAN-UNIQUE: exactly one anonymous device section with name br-lan exists before it is claimed as network.br_lan [MANDATORY; establish in I2; NOT VERIFIED]
 PREREQUISITE              P-FW-DEFAULTS: anonymous firewall zones, forwardings and rules match the approved S0 baseline exactly; any extra section refuses the phase [MANDATORY; establish in I2; NOT VERIFIED]
 PREREQUISITE              P-FW-DEFAULTS-UNIQUE: exactly one firewall defaults section exists [MANDATORY; establish in I2; NOT VERIFIED]
@@ -116,7 +115,7 @@ VERIFY                    V-PORT-DISABLE: effect of device 'enabled=0' on lan3 (
 VERIFY                    V-BRIDGE-VLAN: kernel bridge VLAN membership on the isolated device after S2 and before any production cutover: wan and lan1 tagged members of exactly VLANs 10, 20, 30, 40 and 99; no PVID or untagged/native VLAN; no VLAN 1 (ip-bridge 'bridge vlan show') [practical verification in I4 (isolated, before M8e); NOT VERIFIED; runtime effect not claimed]
 VERIFY                    V-RECOVERY-LISTENER: binding of the temporary recovery Dropbear listener to the lan interface and key-only methods (R5, R18.4) [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
 VERIFY                    V-MGMT-LISTENER: main Dropbear listener bound to br-trunk.99 (DirectInterface) and key-only (R5, R18.4) [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
-CONFIRM_MARKER            ap_provision.state stage='S2' desired_sha256='811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740' tool_version='0.1.0-i1'
+CONFIRM_MARKER            ap_provision.state stage='S2' desired_sha256='90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87' tool_version='0.1.0-i1'
                           written only by a successful future transaction completion after all changes, VERIFY gates and access checks; not proof that they succeeded
 # credentials: references only; presence / policy compliance / exact equality / cross-AP parity NOT VERIFIED (offline)
 # expected and synthetic baselines never authorize device mutations; PREREQUISITE and VERIFY gates are unverified

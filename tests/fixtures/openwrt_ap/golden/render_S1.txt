@@ -1,10 +1,9 @@
 # OFFLINE DESIRED-STATE PREVIEW -- not a live-device diff, not an approved deployment script
 # site=wroclaw_01 device=xiaomi_01 stage=S1 phase=base transition=S0->S1 view=phase-delta
-# desired_sha256=811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740 tool_version=0.1.0-i1
+# desired_sha256=90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87 tool_version=0.1.0-i1
 # overlays: none
 # groups: PREREQUISITE (mandatory) / changes (one future transaction) / VERIFY / CONFIRM_MARKER; line order is presentation, not an executable sequence
-# status: NOT DEPLOYABLE -- unresolved owner decisions: O3; this applies to every stage, including phases without operations for the decision
-UNRESOLVED                O3: NTP server selection unresolved: system.ntp server list is not managed and is not rendered; existing servers are left unchanged
+# status: offline preview only; no owner decision unresolved; deployment additionally requires the I2-I5 gates
 PREREQUISITE              P-S0-BASELINE: the real xiaomi_01 baseline is observed and approved by the owner as the exact S0 baseline (synthetic or expected baselines and the first observation are never trusted automatically) [MANDATORY; establish in I2; NOT VERIFIED]
 PREREQUISITE              P-DROPBEAR-UNIQUE: exactly one dropbear section exists and it is the named dropbear.main (no anonymous or additional named instance); it is used in place, never renamed [MANDATORY; establish in I2; NOT VERIFIED]
 PREREQUISITE              P-SYSTEM-UNIQUE: exactly one anonymous system section exists [MANDATORY; establish in I2; NOT VERIFIED]
@@ -15,6 +14,7 @@ SET_UNIQUE                system.@system.zonename = 'Europe/Warsaw'
 SET_UNIQUE                system.@system.timezone = 'CET-1CEST,M3.5.0,M10.5.0/3'
 SET                       system.ntp.enabled = '1'
 SET                       system.ntp.enable_server = '0'
+REPLACE_LIST              system.ntp.server = ['0.pl.pool.ntp.org', '1.pl.pool.ntp.org'] (complete list; replaces all existing entries)
 SET                       dropbear.main.PasswordAuth = 'off'
 SET                       dropbear.main.RootPasswordAuth = 'off'
 SET                       dropbear.main.Port = '22'
@@ -36,7 +36,7 @@ VERIFY                    V-MARKER-PACKAGE: the UCI package file /etc/config/ap_
 VERIFY                    V-DROPBEAR-SINGLE: exactly one Dropbear instance (dropbear.main) runs after the change set and offers public key authentication only; not established offline [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
 VERIFY                    V-SYSCTL: runtime forwarding sysctls are 0 after all reloads (R18.3) [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
 VERIFY                    V-SERVICES: dnsmasq, odhcpd, uhttpd disabled and stopped; dropbear, firewall, sysntpd enabled and running [practical verification in I4; NOT VERIFIED; runtime effect not claimed]
-CONFIRM_MARKER            ap_provision.state stage='S1' desired_sha256='811968c89ed7c4eae0667619ad1b79bc5e22e4b30a1ed8631bb1b030157cc740' tool_version='0.1.0-i1'
+CONFIRM_MARKER            ap_provision.state stage='S1' desired_sha256='90dd0b9a06f52253e15bc6965893d31be904420f9254be9dfad36a7cf896ec87' tool_version='0.1.0-i1'
                           written only by a successful future transaction completion after all changes, VERIFY gates and access checks; not proof that they succeeded
 # credentials: references only; presence / policy compliance / exact equality / cross-AP parity NOT VERIFIED (offline)
 # expected and synthetic baselines never authorize device mutations; PREREQUISITE and VERIFY gates are unverified
