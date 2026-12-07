@@ -18,6 +18,7 @@ from openwrt_ap_i2_support import (BASE, FAKE_SECRET, IFCONFIG_ISOLATED, NETSTAT
                                    install_identity, install_trust, local_facts, ok, run_cli,
                                    temp_home)
 
+from scripts.openwrt_ap import binding as bd  # noqa: E402
 from scripts.openwrt_ap import stages as st  # noqa: E402
 from scripts.openwrt_ap import transport as tp  # noqa: E402
 from scripts.openwrt_ap.runner import Outcome, Result  # noqa: E402
@@ -27,6 +28,20 @@ LABEL = ["--label", "s0-test"]
 COVERED = "LIST /etc/config/network\nLIST /etc/dropbear/authorized_keys\nLIST /etc/sysupgrade.conf\n"
 DENIED = ok(b"", 255, b"root@192.168.1.1: Permission denied (publickey,password).\r\n")
 SPEC = st.reference_s0_baseline({"radio0": "2g", "radio1": "5g", "radio2": "2g"})
+
+# Explicit baseline state for test isolation (I2.9). The real APPROVED_S0 is never modified.
+# - PRE_APPROVAL: the state before I2.9 (no approved baseline) for tests of that path.
+# - BINDING_VALID: a valid local binding for tests whose subject is not the binding gate
+#   (backup, interrupts, confirmation); the real APPROVED_S0 stays in effect, and the binding
+#   gate itself is covered by ApprovedBaselineFlowTest.
+PRE_APPROVAL = mock.patch.object(st, "APPROVED_S0", ())
+
+
+def _binding_valid(*_args, **_kwargs):
+    return bd.BindingStatus(bd.BindingState.VALID)
+
+
+BINDING_VALID = mock.patch.object(bd, "check", new=_binding_valid)
 
 
 def tree(path: Path) -> dict:
@@ -158,6 +173,7 @@ class BootstrapTest(unittest.TestCase):
         self.assertNotIn("noop", r.keys())
         self.assertEqual(e.run(["auth-methods"] + REC, probe=ok(b""))[0], 10)
 
+    @PRE_APPROVAL
     def test_initial_preflight_observe_propose_without_baseline(self):
         e = Env(self)
         code, out, err, _ = e.run(["preflight"] + REC)
@@ -176,6 +192,7 @@ class BootstrapTest(unittest.TestCase):
         self.assertIn("'dhcp_default_duid'", out)          # name only, in other=(...)
         self.assertEqual(st.APPROVED_S0, ())
 
+    @PRE_APPROVAL
     def test_validate_plan_bind_refuse_without_approved_baseline(self):
         e = Env(self)
         for argv in (["validate", "--stage", "S0"], ["plan", "--stage", "S1"],
@@ -224,6 +241,7 @@ class EnrollTest(unittest.TestCase):
         self.assertEqual(code, 10)
 
 
+@BINDING_VALID
 class InterruptTest(unittest.TestCase):
     def raise_ki(self, n, stdin):
         raise KeyboardInterrupt
@@ -340,6 +358,7 @@ class ApprovedBaselineFlowTest(unittest.TestCase):
         self.assertEqual(code, 9)
 
 
+@BINDING_VALID
 class BackupCliTest(unittest.TestCase):
     def test_backup_requires_authorization_and_status_is_read_only(self):
         e = Env(self)
@@ -442,6 +461,7 @@ class MutationConfirmationTest(unittest.TestCase):
     def test_enroll(self):
         self.assert_refused_without_mutation(Env(self), ["enroll-key", "--confirm"] + REC, "enroll")
 
+    @BINDING_VALID
     def test_backup_create(self):
         e = Env(self)
         self.assert_refused_without_mutation(e, ["backup", "create", "--confirm"] + LABEL + REC,

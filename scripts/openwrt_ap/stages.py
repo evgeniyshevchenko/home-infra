@@ -545,7 +545,7 @@ class Provenance(Enum):
 # Layer 3 (I2-R8): the owner-approved S0 baseline, a reviewed structural specification in
 # Git. EMPTY until the owner approves a real observation (I2.9); validate S1+, plan and
 # baseline bind refuse while it is empty.
-APPROVED_S0: tuple = ()
+
 
 
 DOCUMENTED_DEFAULT_FW_RULES = (
@@ -629,6 +629,47 @@ class BaselineSection:
         cond = "".join(f" {k}={v}" for k, v in self.match)
         return f"{self.package} anonymous {self.type}{cond}"
 
+
+# Owner-approved observed S0 (I2.9, 2026-12-07).
+APPROVED_S0: tuple[BaselineSection, ...] = (
+    BaselineSection('dhcp', 'dnsmasq', None, match=(), options=(('domainneeded', '1'), ('boguspriv', '1'), ('filterwin2k', '0'), ('localise_queries', '1'), ('rebind_protection', '1'), ('rebind_localhost', '1'), ('local', '/lan/'), ('domain', 'lan'), ('expandhosts', '1'), ('nonegcache', '0'), ('cachesize', '1000'), ('authoritative', '1'), ('readethers', '1'), ('leasefile', '/tmp/dhcp.leases'), ('resolvfile', '/tmp/resolv.conf.d/resolv.conf.auto'), ('nonwildcard', '1'), ('localservice', '1'), ('ednspacket_max', '1232'), ('filter_aaaa', '0'), ('filter_a', '0')), lists=(), other=()),
+    BaselineSection('dhcp', 'dhcp', 'lan', match=(), options=(('interface', 'lan'), ('start', '100'), ('limit', '150'), ('leasetime', '12h'), ('dhcpv4', 'server'), ('dhcpv6', 'server'), ('ra', 'server'), ('ra_slaac', '1')), lists=(('ra_flags', ('managed-config', 'other-config')),), other=()),
+    BaselineSection('dhcp', 'dhcp', 'wan', match=(), options=(('interface', 'wan'), ('ignore', '1')), lists=(), other=()),
+    BaselineSection('dhcp', 'odhcpd', 'odhcpd', match=(), options=(('maindhcp', '0'), ('leasefile', '/tmp/odhcpd.leases'), ('leasetrigger', '/usr/sbin/odhcpd-update'), ('loglevel', '4'), ('piodir', '/tmp/odhcpd-piodir'), ('hostsdir', '/tmp/hosts')), lists=(), other=()),
+    BaselineSection('dropbear', 'dropbear', 'main', match=(), options=(('enable', '1'), ('PasswordAuth', 'on'), ('RootPasswordAuth', 'on'), ('Port', '22')), lists=(), other=()),
+    BaselineSection('firewall', 'defaults', None, match=(), options=(('syn_flood', '1'), ('input', 'REJECT'), ('output', 'ACCEPT'), ('forward', 'REJECT')), lists=(), other=()),
+    BaselineSection('firewall', 'zone', None, match=(('name', 'lan'),), options=(('input', 'ACCEPT'), ('output', 'ACCEPT'), ('forward', 'ACCEPT')), lists=(('network', ('lan',)),), other=()),
+    BaselineSection('firewall', 'zone', None, match=(('name', 'wan'),), options=(('input', 'REJECT'), ('output', 'ACCEPT'), ('forward', 'DROP'), ('masq', '1'), ('mtu_fix', '1')), lists=(('network', ('wan', 'wan6')),), other=()),
+    BaselineSection('firewall', 'forwarding', None, match=(), options=(('src', 'lan'), ('dest', 'wan')), lists=(), other=()),
+    BaselineSection('firewall', 'rule', None, match=(('name', 'Allow-DHCP-Renew'),), options=(('src', 'wan'), ('proto', 'udp'), ('dest_port', '68'), ('target', 'ACCEPT'), ('family', 'ipv4')), lists=(), other=()),
+    BaselineSection('firewall', 'rule', None, match=(('name', 'Allow-Ping'),), options=(('src', 'wan'), ('proto', 'icmp'), ('icmp_type', 'echo-request'), ('family', 'ipv4'), ('target', 'ACCEPT')), lists=(), other=()),
+    BaselineSection('firewall', 'rule', None, match=(('name', 'Allow-IGMP'),), options=(('src', 'wan'), ('proto', 'igmp'), ('family', 'ipv4'), ('target', 'ACCEPT')), lists=(), other=()),
+    BaselineSection('firewall', 'rule', None, match=(('name', 'Allow-DHCPv6'),), options=(('src', 'wan'), ('proto', 'udp'), ('dest_port', '546'), ('family', 'ipv6'), ('target', 'ACCEPT')), lists=(), other=()),
+    BaselineSection('firewall', 'rule', None, match=(('name', 'Allow-MLD'),), options=(('src', 'wan'), ('proto', 'icmp'), ('src_ip', 'fe80::/10'), ('family', 'ipv6'), ('target', 'ACCEPT')), lists=(('icmp_type', ('130/0', '131/0', '132/0', '143/0')),), other=()),
+    BaselineSection('firewall', 'rule', None, match=(('name', 'Allow-ICMPv6-Input'),), options=(('src', 'wan'), ('proto', 'icmp'), ('limit', '1000/sec'), ('family', 'ipv6'), ('target', 'ACCEPT')), lists=(('icmp_type', ('echo-request', 'echo-reply', 'destination-unreachable', 'packet-too-big', 'time-exceeded', 'bad-header', 'unknown-header-type', 'router-solicitation', 'neighbour-solicitation', 'router-advertisement', 'neighbour-advertisement')),), other=()),
+    BaselineSection('firewall', 'rule', None, match=(('name', 'Allow-ICMPv6-Forward'),), options=(('src', 'wan'), ('dest', '*'), ('proto', 'icmp'), ('limit', '1000/sec'), ('family', 'ipv6'), ('target', 'ACCEPT')), lists=(('icmp_type', ('echo-request', 'echo-reply', 'destination-unreachable', 'packet-too-big', 'time-exceeded', 'bad-header', 'unknown-header-type')),), other=()),
+    BaselineSection('firewall', 'rule', None, match=(('name', 'Allow-IPSec-ESP'),), options=(('src', 'wan'), ('dest', 'lan'), ('proto', 'esp'), ('target', 'ACCEPT')), lists=(), other=()),
+    BaselineSection('firewall', 'rule', None, match=(('name', 'Allow-ISAKMP'),), options=(('src', 'wan'), ('dest', 'lan'), ('dest_port', '500'), ('proto', 'udp'), ('target', 'ACCEPT')), lists=(), other=()),
+    BaselineSection('network', 'interface', 'loopback', match=(), options=(('device', 'lo'), ('proto', 'static')), lists=(('ipaddr', ('127.0.0.1/8',)),), other=()),
+    BaselineSection('network', 'globals', 'globals', match=(), options=(), lists=(), other=('dhcp_default_duid', 'ula_prefix')),
+    BaselineSection('network', 'device', None, match=(('name', 'br-lan'),), options=(('type', 'bridge'),), lists=(('ports', ('lan1', 'lan2', 'lan3')),), other=()),
+    BaselineSection('network', 'interface', 'lan', match=(), options=(('device', 'br-lan'), ('proto', 'static'), ('ip6assign', '60')), lists=(('ipaddr', ('192.168.1.1/24',)),), other=()),
+    BaselineSection('network', 'interface', 'wan', match=(), options=(('device', 'wan'), ('proto', 'dhcp')), lists=(), other=()),
+    BaselineSection('network', 'interface', 'wan6', match=(), options=(('device', 'wan'), ('proto', 'dhcpv6')), lists=(), other=()),
+    BaselineSection('system', 'system', None, match=(), options=(('hostname', 'OpenWrt'), ('timezone', 'GMT0'), ('zonename', 'UTC'), ('ttylogin', '0'), ('log_size', '128'), ('urandom_seed', '0')), lists=(), other=()),
+    BaselineSection('system', 'timeserver', 'ntp', match=(), options=(('enabled', '1'), ('enable_server', '0')), lists=(), other=('server',)),
+    BaselineSection('system', 'led', 'led_wan_port_link', match=(), options=(('name', 'WAN-PORT-LINK'), ('sysfs', '90000.mdio-1:01:green:wan'), ('trigger', 'netdev'), ('mode', 'tx rx link_10 link_100 link_1000'), ('dev', 'wan')), lists=(), other=()),
+    BaselineSection('system', 'led', 'led_lan1_port_link', match=(), options=(('name', 'LAN1-PORT-LINK'), ('sysfs', '90000.mdio-1:02:green:lan'), ('trigger', 'netdev'), ('mode', 'tx rx link_10 link_100 link_1000'), ('dev', 'lan1')), lists=(), other=()),
+    BaselineSection('system', 'led', 'led_lan2_port_link', match=(), options=(('name', 'LAN2-PORT-LINK'), ('sysfs', '90000.mdio-1:03:green:lan'), ('trigger', 'netdev'), ('mode', 'tx rx link_10 link_100 link_1000'), ('dev', 'lan2')), lists=(), other=()),
+    BaselineSection('system', 'led', 'led_lan3_port_link', match=(), options=(('name', 'LAN3-PORT-LINK'), ('sysfs', '90000.mdio-1:04:green:lan'), ('trigger', 'netdev'), ('mode', 'tx rx link_10 link_100 link_1000'), ('dev', 'lan3')), lists=(), other=()),
+    BaselineSection('system', 'led', 'led_wan', match=(), options=(('name', 'WAN'), ('sysfs', 'blue:network'), ('trigger', 'netdev'), ('mode', 'link tx rx'), ('dev', 'wan')), lists=(), other=()),
+    BaselineSection('wireless', 'wifi-device', 'radio0', match=(), options=(('type', 'mac80211'), ('band', '5g'), ('channel', '36'), ('htmode', 'VHT80')), lists=(), other=('path',)),
+    BaselineSection('wireless', 'wifi-iface', 'default_radio0', match=(), options=(('device', 'radio0'), ('network', 'lan'), ('mode', 'ap'), ('encryption', 'none'), ('disabled', '1')), lists=(), other=('ssid',)),
+    BaselineSection('wireless', 'wifi-device', 'radio1', match=(), options=(('type', 'mac80211'), ('band', '5g'), ('channel', '36'), ('htmode', 'HE80')), lists=(), other=('path',)),
+    BaselineSection('wireless', 'wifi-iface', 'default_radio1', match=(), options=(('device', 'radio1'), ('network', 'lan'), ('mode', 'ap'), ('encryption', 'none'), ('disabled', '1')), lists=(), other=('ssid',)),
+    BaselineSection('wireless', 'wifi-device', 'radio2', match=(), options=(('type', 'mac80211'), ('band', '2g'), ('channel', '1'), ('htmode', 'HE20')), lists=(), other=('path',)),
+    BaselineSection('wireless', 'wifi-iface', 'default_radio2', match=(), options=(('device', 'radio2'), ('network', 'lan'), ('mode', 'ap'), ('encryption', 'none'), ('disabled', '1')), lists=(), other=('ssid',)),
+)
 
 ICMPV6_INPUT_TYPES = ("echo-request", "echo-reply", "destination-unreachable", "packet-too-big",
                       "time-exceeded", "bad-header", "unknown-header-type", "router-solicitation",

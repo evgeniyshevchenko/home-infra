@@ -8,6 +8,7 @@ is not device code and nothing applies configuration to a device."""
 import dataclasses
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -109,11 +110,13 @@ def _apply(secs, t):
 
 class BlocksTest(unittest.TestCase):
     def test_approved_s0_is_empty_and_refuses(self):
-        self.assertEqual(st.APPROVED_S0, ())
-        with self.assertRaises(cmp.CompareError):
-            cmp.compare_approved(s0_state(), st.APPROVED_S0)
-        with self.assertRaises(cmp.CompareError):
-            cmp.compare_stage(s0_state(), MODEL, st.APPROVED_S0, "S1")
+        """Pre-approval state patched explicitly (test isolation; I2.9 filled the real one)."""
+        with mock.patch.object(st, "APPROVED_S0", ()):
+            self.assertEqual(st.APPROVED_S0, ())
+            with self.assertRaises(cmp.CompareError):
+                cmp.compare_approved(s0_state(), st.APPROVED_S0)
+            with self.assertRaises(cmp.CompareError):
+                cmp.compare_stage(s0_state(), MODEL, st.APPROVED_S0, "S1")
 
     def test_expected_block(self):
         c = cmp.compare_expected(s0_state(), MODEL)
@@ -369,6 +372,7 @@ class RealS0P4Test(unittest.TestCase):
 
     # ---- proposal and exact structural comparison
     def test_proposal_equals_reference_shape_structurally(self):
+        approved_before = st.APPROVED_S0
         spec = cmp.propose(s0_state(), MODEL)
         self.assertEqual(_norm(spec), _norm(SPEC))
         self.assertTrue(cmp.compare_approved(s0_state(), spec, MODEL).matches)
@@ -376,7 +380,7 @@ class RealS0P4Test(unittest.TestCase):
         for withheld in ("SYNTHETICDUID", "fd00:0:0::", "synthetic-radio", "SyntheticSsid",
                          "pool.ntp.org"):
             self.assertNotIn(withheld, text)
-        self.assertEqual(st.APPROVED_S0, ())          # proposing never approves
+        self.assertIs(st.APPROVED_S0, approved_before)   # proposing never approves
 
     def test_every_compared_value_is_exact(self):
         cases = (("dhcp", "dnsmasq", "rebind_protection"), ("system", "system", "ttylogin"),

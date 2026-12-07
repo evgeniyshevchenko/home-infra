@@ -16,6 +16,7 @@ import os
 import shutil
 import socket
 import sys
+from unittest import mock
 import tempfile
 from pathlib import Path
 
@@ -118,11 +119,22 @@ class Typist:
         return self.correct
 
 
+class NoTerminal(io.StringIO):
+    """Stand-in stdin: never a TTY, always empty. The CLI never reaches the developer's real
+    terminal, so ``confirm=None`` deterministically exercises the "no interactive terminal"
+    refusal instead of waiting for input (test isolation)."""
+
+    def isatty(self) -> bool:
+        return False
+
+
 def run_cli(argv, *, runner=None, home=None, repo_root=None, confirm=None, environ=None):
-    """``environ`` None: a synthetic agent socket only (never the caller's environment)."""
+    """``environ`` None: a synthetic agent socket only (never the caller's environment).
+    stdin is always replaced by ``NoTerminal``."""
     out, err = io.StringIO(), io.StringIO()
     environ = agent_environ() if environ is None else environ
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+            mock.patch("sys.stdin", NoTerminal()):
         code = cli.main(argv, repo_root=repo_root, runner=runner, home=home, confirm=confirm,
                         environ=environ)
     return code, out.getvalue(), err.getvalue()
