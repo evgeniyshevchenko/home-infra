@@ -431,7 +431,8 @@ def cmd_backup(ctx: Ctx) -> int:
         f"  local set: ~/Downloads/{ctx.device}/config-backups/ (label {ctx.args.label})",
         "  the remote temporary archive is removed only after the local set is complete"])
     try:
-        result = bk.create(session, obs, device=ctx.device, label=ctx.args.label, home=ctx.home)
+        result = bk.create(session, obs, device=ctx.device, label=ctx.args.label, home=ctx.home,
+                           model=ctx.model)
     except bk.BackupError as exc:
         raise Refused(exc.kind.value, exc.category) from None
     output.emit_lines(result.lines())

@@ -447,6 +447,26 @@ def sysupgrade_conf(data: bytes) -> tuple[str, ...]:
     return tuple(out)
 
 
+def sysupgrade_conf_class(data: bytes) -> str:
+    """Classify ``/etc/sysupgrade.conf`` with sysupgrade's own rule (I2.8 P5): a line is
+    ignored if it is blank (whitespace only) or starts with ``#`` in column 0.
+
+    - ``comments-only``: every line is ignored, so ``sysupgrade -l`` lists nothing from it;
+    - ``entries``: at least one active entry;
+    - ``ambiguous``: a line with leading whitespace followed by content (for example an
+      indented ``#``), which sysupgrade would treat as a path. Fail closed.
+    Only a successful ``cat`` reaches this function (the probe fails otherwise), so an
+    absent or unreadable file is never classified as empty."""
+    entries = False
+    for ln in text(data, "sysupgrade.conf").splitlines():
+        if not ln.strip() or ln.startswith("#"):
+            continue
+        if ln[0] in " \t":
+            return "ambiguous"
+        entries = True
+    return "entries" if entries else "comments-only"
+
+
 def authorized_keys_count(data: bytes) -> int | None:
     s = text(data, "authorized_keys").strip()
     if s == "absent":

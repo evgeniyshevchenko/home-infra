@@ -952,10 +952,16 @@ observation is stable and clean: no pending changes, no `/etc/ap-txn`, no residu
 **Procedure.**
 1. A fixed script creates `/tmp/home-infra-cfg.tar.gz` with `sysupgrade -b` under a
    cooperative lock, refusing any residue. It reports the `sysupgrade -l` listing, the size
-   and the SHA-256. The listing is checked against the required entries `/etc/config/*`,
-   `/etc/dropbear/*` and `/etc/sysupgrade.conf` (plus `/etc/sysctl.d/99-l2-ap.conf` once
-   S1 creates it). Listed paths are never printed. If a required entry is missing, the set
-   stays complete, but the result reports `MISSING: ...` and exits 10.
+   and the SHA-256. The listing is checked against the required entries (I2.8 P5):
+   - `/etc/config/{network,dhcp,dropbear,system,wireless,firewall}`;
+   - at least one `/etc/dropbear/dropbear_*_host_key`;
+   - `/etc/dropbear/authorized_keys` when the observation saw it;
+   - `/etc/sysupgrade.conf`, subject to the S0 exception below;
+   - with a stage marker present (S1+): `/etc/sysupgrade.conf` always, plus every
+     `site_profile.sysupgrade.include` path (for example `/etc/sysctl.d/99-l2-ap.conf`).
+
+   Listed paths are never printed. If a required entry is missing, the set stays complete,
+   but the result reports `MISSING: ...` and exits 10.
 2. The archive is streamed only if it is a regular, root-owned, non-symlink file. The
    received size and SHA-256 must equal the device's values; otherwise nothing is written
    locally and the remote file stays.
@@ -967,11 +973,57 @@ observation is stable and clean: no pending changes, no `/etc/ap-txn`, no residu
 4. Only after that, a fixed script removes the remote file. It removes it only if the file's
    type, owner, size and SHA-256 still match.
 
-**Reported states.**
+**`/etc/sysupgrade.conf` S0 exception (I2.8 P5).** `sysupgrade -l` lists the file only when
+it has active entries. On the factory S0 it holds only comments, so it is neither listed nor
+archived. Its omission is accepted only if ALL of these hold:
+- no stage marker;
+- an exact structural match on compared properties with the documented expected S0
+  (layer 1, `compare_expected`) and with the reference S0 shape (layer 2). No approved
+  baseline is needed, and the absence of a marker alone is never sufficient;
+- the observed content is `comments-only` under sysupgrade's rule (blank lines and lines
+  with `#` in column 0). The file was read successfully by the observation; an absent or
+  unreadable file fails the observation and is never treated as empty;
+- a read-only re-read (`sysupgrade_conf`) right after the archive was created has the
+  identical SHA-256 (memory only, never printed or stored).
+
+Otherwise the file stays required and the backup fails closed (exit 10). This covers active
+entries, `ambiguous` content (leading whitespace before content), an unknown class, a changed
+or failed re-read, no model, a stage marker, or any expected-S0 deviation. The result names
+the reason with a fixed text. The device file is never modified.
+
+**Local archive validation (I2.8 P5).** The received bytes are validated in memory with the
+standard library only (`zlib`, `tarfile`). Nothing is extracted, nothing is written except
+the set itself, and no member name or content is printed or recorded.
+- Gzip: full decompression to the end of the stream (CRC32 and ISIZE verified), capped at
+  64 MiB decompressed. Trailing data or a second gzip member is refused.
+- Tar:
+  - headers only, at most 4096 members;
+  - member data must lie inside the stream;
+  - the archive must end with the end-of-archive marker: at least two 512-byte zero blocks,
+    and only zero bytes after the last member's data. An archive cut right after its final
+    member is refused, even inside a valid gzip stream.
+- Names:
+  - a leading `./` is removed;
+  - absolute paths, `..`, `.` or empty components, backslashes, and control or non-ASCII
+    characters are unsafe;
+  - only regular files, directories and symbolic links are allowed;
+  - any duplicate normalized name is ambiguous.
+- Membership: every listed and every required path must be a regular-file member.
+  Additional members (for example `etc/uci-defaults/10_disable_services`) are allowed and
+  counted only.
+- A failed validation keeps the written set (exit 10). Remote cleanup is unchanged.
+
+**Reported states (kept separate).**
 - transfer integrity: PASS;
-- archive readability: NOT VERIFIED;
-- coverage: from the `sysupgrade -l` listing only, archive membership NOT VERIFIED;
-- restore: NOT TESTED.
+- archive readability: PASS or FAILED (fixed category);
+- listing coverage: required entries all listed, or `MISSING: ...`;
+- archive membership: PASS (with the count of additional members), FAILED, or NOT VERIFIED
+  when the archive is unreadable;
+- `/etc/sysupgrade.conf`: listed, S0 exception applied, or exception not applicable (reason);
+- restore: NOT TESTED (never claimed).
+
+New records are `"version": 2` and carry these keys separately. Version-1 records (including
+the first live set) are read but never rewritten.
 
 **Status vocabulary.** incomplete / complete / complete with failed or indeterminate remote
 cleanup. A complete verified local set stays complete when cleanup fails:
@@ -988,8 +1040,9 @@ cleanup. A complete verified local set stays complete when cleanup fails:
 - Otherwise, after the typed phrase, the same verified removal script runs as in step 4.
 - An unexpected replacement is never deleted.
 
-`backup status` lists sets read-only and verifies complete sets locally. Sibling files such as
-stock firmware backups are never opened.
+`backup status` lists sets read-only and verifies complete sets locally. It checks the
+integrity and re-verifies archive readability. Membership is not re-verified, because the
+listing is not stored. Sibling files such as stock firmware backups are never opened.
 
 ## 21. Packages, APK v3 verification and I2 limitations
 
@@ -1109,11 +1162,45 @@ prints one record per line: `<name>-<version> <arch> {<origin>} (<license>) [ins
   (public; sanitized if needed). "Official-shaped" never implies authenticity, and no
   repository compromise is inferred.
 - Status: `APPROVED_S0` stays empty; I2.9 approval and binding remain separate owner actions.
+- Live verification of the P4 corrections (owner-reported, 2026-12-07):
+  - `observe`: exit 0, STABLE; the expected S0 structural comparison is a MATCH; active VAPs
+    0; carriers `lan1=0`, `lan2=1`, `lan3=0`, `wan=0`;
+  - `baseline propose`: exit 0, 37 sections in six UCI packages, proposed digest
+    `c3c42a9fc83e425bf01b5dbe1ad6638d86ffdaf9f14b965044d0a5adabdd7316`. It is a proposal
+    only: it is not approved and not bound, and `APPROVED_S0` stays empty.
+
+**Practical finding P5 (I2.8, 2026-12-07; base: P4 working tree; owner-reported).**
+- First live backup, set `xiaomi_01-config-s0-initial-20261207T110905Z`:
+  - status COMPLETE, archive 9480 bytes;
+  - transfer integrity PASS;
+  - remote temporary archive removed;
+  - exit 10, solely because `/etc/sysupgrade.conf` was absent from `sysupgrade -l`.
+- Device facts: `/etc/sysupgrade.conf` exists (mode 0644, 128 bytes) and contains comments
+  only, so the live observation reports zero entries. `sysupgrade -l` omits such a file by
+  design. The tool did not modify it.
+- Manual owner verification of that set:
+  - local `tar -tzf` succeeded;
+  - all 37 listed paths are present, plus one extra entry
+    (`etc/uci-defaults/10_disable_services`);
+  - all six managed UCI packages, `authorized_keys` and the SSH host keys are present;
+  - the directory is 0700 and the five files are 0600.
+
+  Restore: NOT TESTED.
+- Corrections (offline, tested):
+  - the conditional `/etc/sysupgrade.conf` requirement with the fail-closed S0 exception;
+  - local archive validation, including end-of-archive termination;
+  - separate readability, listing-coverage and membership states;
+  - version-2 records (§20).
+
+  The historical set and its version-1 record are not modified; the tool never rewrites a
+  record.
+- Status: `APPROVED_S0` stays empty; I2.8 stays open.
 
 **I2 limitations.**
 - I2.8 is in progress: `localnet`, trust import, `auth-methods`, `enroll-key`, `verify-key`,
-  `preflight` and `observe` have run against xiaomi_01 (owner-reported, findings P1–P4).
-  A live `baseline propose` with the P4 corrections and `backup` have not yet run.
+  `preflight`, `observe`, `baseline propose` (P4 corrections) and one `backup` have run
+  against xiaomi_01 (owner-reported, findings P1–P5). A live backup with the P5 corrections
+  has not yet run. No restore has been tested.
 - Probe output formats are modeled on documented OpenWrt 25.12 behavior and synthetic data,
   corrected where real output differed (P3, P4). Further real observations may need parser
   adjustments; parse failures refuse rather than guess.

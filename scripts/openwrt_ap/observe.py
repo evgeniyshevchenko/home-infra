@@ -87,7 +87,9 @@ def observe(run, *, deadline_s: float = DEADLINE_S, clock=time.monotonic) -> Obs
         system_info=probes.system_info(raw["system_info"]), txn=probes.txn(raw["txn"]),
         clock=probes.clock(raw["clock"]), sysupgrade=probes.sysupgrade_conf(raw["sysupgrade_conf"]),
         authorized_keys=probes.authorized_keys_count(raw["authorized_keys_count"]),
-        residue=probes.residue(raw["residue"]), packages_raw=raw["packages"])
+        residue=probes.residue(raw["residue"]), packages_raw=raw["packages"],
+        sysupgrade_class=probes.sysupgrade_conf_class(raw["sysupgrade_conf"]),
+        sysupgrade_sha256=hashlib.sha256(raw["sysupgrade_conf"]).hexdigest())
     if clock() - start > deadline_s:
         raise probes.ObservationError("observation deadline exceeded")
     return Observation(state=state, stable=not changed, changed=tuple(changed),

@@ -116,6 +116,10 @@ class ObservedState:
     authorized_keys: int | None
     residue: dict
     packages_raw: bytes = field(default=b"")   # package list for the backup set only
+    # I2.8 P5: /etc/sysupgrade.conf classification and the digest of the raw content (memory
+    # only, never printed). Defaults fail closed for the backup S0 exception.
+    sysupgrade_class: str = "unknown"
+    sysupgrade_sha256: str = ""
 
     def __repr__(self) -> str:
         return "ObservedState(<values withheld>)"

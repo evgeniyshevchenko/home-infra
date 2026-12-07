@@ -59,6 +59,9 @@ FAKE_SSH = FIXTURES / "fake_ssh.py"
 # replacements for withheld identifiers; not approved).
 S0_EXPORT = FIXTURES / "s0_reference_uci_export.txt"
 BASE = ["--site", "wroclaw_01", "--device", "xiaomi_01"]
+S0_SYSUPGRADE_CONF = ("## This file contains files and directories that should\n"
+                      "## be preserved during an upgrade.\n\n"
+                      "# /etc/example.conf\n# /etc/openvpn/\n")
 FAKE_SECRET = "Zz9SyntheticSecretValue77"   # synthetic marker for leak tests
 
 
@@ -206,7 +209,8 @@ def device_outputs() -> dict[str, bytes]:
                                    "memory": {"total": 1, "free": 1}}),
         "txn": "absent\n",
         "clock": "1796000000\n",
-        "sysupgrade_conf": "## This file contains files and directories that should\n## be preserved.\n\n",
+        # I2.8 P5: the real factory S0 content (comments only; 128 bytes)
+        "sysupgrade_conf": S0_SYSUPGRADE_CONF,
         "authorized_keys_count": "absent\n",
         "residue": "".join(f"{p} 0\n" for p in (f"{rc.DROPBEAR_DIR}/authorized_keys.home-infra.tmp",
                                                  rc.ENROLL_LOCK, rc.BACKUP_ARCHIVE, rc.BACKUP_LOCK)),
@@ -214,6 +218,55 @@ def device_outputs() -> dict[str, bytes]:
     for pkg, text in exports.items():
         d[f"export_{pkg}"] = text
     return {k: (v.encode("ascii") if isinstance(v, str) else v) for k, v in d.items()}
+
+
+# --------------------------------------------------------------------------- synthetic archives
+
+# I2.8 P5: the paths a factory-S0 sysupgrade listing must cover (synthetic subset of the real
+# 37-path listing; sysupgrade.conf is omitted on S0 because it holds only comments).
+S0_LISTING = ("/etc/config/dhcp", "/etc/config/dropbear", "/etc/config/firewall",
+              "/etc/config/network", "/etc/config/system", "/etc/config/wireless",
+              "/etc/dropbear/dropbear_ed25519_host_key", "/etc/group", "/etc/passwd")
+
+
+def tar_bytes(files, *, dirs=(), symlinks=(), raw_names=False) -> bytes:
+    """Uncompressed SYNTHETIC tar. ``files`` maps member name -> content (a list of pairs is
+    accepted for duplicate names)."""
+    import io as _io
+    import tarfile as _tarfile
+    buf = _io.BytesIO()
+    with _tarfile.open(fileobj=buf, mode="w", format=_tarfile.USTAR_FORMAT) as tf:
+        for d in dirs:
+            ti = _tarfile.TarInfo(d)
+            ti.type = _tarfile.DIRTYPE
+            ti.mode = 0o755
+            tf.addfile(ti)
+        for name, data in (files.items() if isinstance(files, dict) else files):
+            ti = _tarfile.TarInfo(name)
+            ti.size = len(data)
+            ti.mode = 0o600
+            tf.addfile(ti, _io.BytesIO(data))
+        for name, target in symlinks:
+            ti = _tarfile.TarInfo(name)
+            ti.type = _tarfile.SYMTYPE
+            ti.linkname = target
+            tf.addfile(ti)
+    return buf.getvalue()
+
+
+def archive_bytes(listing=S0_LISTING, extra=(), content=b"synthetic\n") -> bytes:
+    """SYNTHETIC sysupgrade-style tar.gz holding every listed path (relative) plus extras."""
+    import gzip as _gzip
+    files = {p.lstrip("/"): content for p in listing}
+    files.update({p: content for p in extra})
+    return _gzip.compress(tar_bytes(files), mtime=0)
+
+
+def created_reply(data: bytes, listing=S0_LISTING) -> bytes:
+    import hashlib as _hashlib
+    return ("".join(f"LIST {p}\n" for p in listing)
+            + f"SIZE {len(data)}\nSHA256 {_hashlib.sha256(data).hexdigest()}\n"
+              "BACKUP_CREATED\n").encode()
 
 
 # --------------------------------------------------------------------------- local facts

@@ -13,7 +13,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from openwrt_ap_i2_support import (BASE, FAKE_SECRET, IFCONFIG_ISOLATED, NETSTAT4_ISOLATED,  # noqa: E402
-                                   REPO_ROOT, FakeRunner, Typist, device_outputs, ed25519_b64,
+                                   REPO_ROOT, S0_LISTING, FakeRunner, Typist, archive_bytes,
+                                   created_reply, device_outputs, ed25519_b64,
                                    install_identity, install_trust, local_facts, ok, run_cli,
                                    temp_home)
 
@@ -350,9 +351,9 @@ class BackupCliTest(unittest.TestCase):
 
     def test_backup_complete(self):
         e = Env(self)
-        data = b"SYNTHETIC ARCHIVE"
-        created = (f"{COVERED}SIZE {len(data)}\nSHA256 "
-                   f"{hashlib.sha256(data).hexdigest()}\nBACKUP_CREATED\n").encode()
+        listing = S0_LISTING + ("/etc/sysupgrade.conf",)
+        data = archive_bytes(listing)
+        created = created_reply(data, listing)
         typist = Typist()
         code, out, err, _ = e.run(["backup", "create", "--confirm"] + LABEL + REC, confirm=typist,
                                   backup_create=created, backup_stream=data,
@@ -361,15 +362,41 @@ class BackupCliTest(unittest.TestCase):
         self.assertEqual(typist.prompts[0][1], "backup xiaomi_01")
         self.assertIn("status: COMPLETE", out)
         self.assertIn("restore: NOT TESTED", out)
+        self.assertIn("archive readability: PASS", out)
+        self.assertIn("archive membership: PASS", out)
         names = os.listdir(e.home / "Downloads/xiaomi_01/config-backups")
         self.assertTrue(names and all(n.startswith("xiaomi_01-config-s0-test-") for n in names))
-        # coverage incomplete: the set stays complete, the command reports a deviation
-        created2 = created.replace(b"LIST /etc/sysupgrade.conf\n", b"")
+        # a required member missing from the archive: the set stays complete, exit 10
+        bad = archive_bytes(listing[1:])
         code, out, _, _ = e.run(["backup", "create", "--confirm", "--label", "s0-again"] + REC,
-                                confirm=Typist(), backup_create=created2, backup_stream=data,
-                                backup_remove=b"REMOVED\n")
+                                confirm=Typist(), backup_create=created_reply(bad, listing),
+                                backup_stream=bad, backup_remove=b"REMOVED\n")
         self.assertEqual(code, 10)
         self.assertIn("status: COMPLETE", out)
+        self.assertIn("archive membership: FAILED", out)
+
+    def test_backup_s0_comments_only_sysupgrade_conf(self):
+        """I2.8 P5: the factory S0 case end to end. sysupgrade.conf holds only comments, so it
+        is neither listed nor archived; the reference S0 observation matches exactly."""
+        e = Env(self)
+        data = archive_bytes(S0_LISTING, extra=("etc/uci-defaults/10_disable_services",))
+        code, out, err, r = e.run(["backup", "create", "--confirm"] + LABEL + REC,
+                                  confirm=Typist(), backup_create=created_reply(data),
+                                  backup_stream=data, backup_remove=b"REMOVED\n")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("/etc/sysupgrade.conf: not listed; S0 exception: verified comments-only",
+                      out)
+        self.assertIn("1 additional members", out)
+        self.assertIn("restore: NOT TESTED", out)
+        self.assertEqual(r.keys().count("sysupgrade_conf"), 2)   # observation + re-read
+        # active entries: the exception never applies, fail closed
+        e2 = Env(self)
+        code, out, _, _ = e2.run(["backup", "create", "--confirm"] + LABEL + REC,
+                                 confirm=Typist(), backup_create=created_reply(data),
+                                 backup_stream=data, backup_remove=b"REMOVED\n",
+                                 sysupgrade_conf=b"/etc/example.conf\n")
+        self.assertEqual(code, 10)
+        self.assertIn("S0 exception not applicable (active entries present)", out)
         self.assertIn("MISSING: /etc/sysupgrade.conf", out)
 
 
