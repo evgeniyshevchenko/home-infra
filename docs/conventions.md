@@ -16,6 +16,8 @@
 | Raw RouterOS exports (`*.rsc`) | `sites/<site>/network/<device>/` | no (ignored) |
 | Sanitized observed snapshots | `sites/<site>/network/<device>/observed/` | yes |
 | Desired configuration source and scripts | `sites/<site>/network/<device>/desired/` | yes, after review |
+| Server desired configuration (Docker daemon, Compose files) | `sites/<site>/servers/<device>/desired/` | yes, after review |
+| Server application data (persistent volumes, generated application configuration) | on the server only | never |
 | Reusable templates and components | `common/` (future) | yes |
 | Operational documentation | `docs/`, `sites/<site>/docs/` | yes |
 | Secrets and credentials | owner's password manager, outside the repo | never |
@@ -58,6 +60,17 @@ Rules:
   `stages.APPROVED_S0` (I2.9); no tool command approves anything by itself. Mutating tool
   commands require, in every run, `--confirm`, an interactive terminal, a printed summary and
   a typed phrase naming the operation and device.
+- Server desired configuration (`sites/<site>/servers/<device>/desired/`, first entry
+  `infra_node`, 2026-12-07) holds reviewed files such as `/etc/docker/daemon.json` and
+  Compose files, applied manually by the owner. It never contains credentials, password
+  hashes, generated application configuration (e.g. `AdGuardHome.yaml`), query logs or
+  persistent data; `.gitignore` excludes the AdGuard Home data directories
+  (`adguardhome/work/`, `adguardhome/conf/` below `servers/`), `AdGuardHome.yaml` and `.env`
+  files. Exclusions are scoped per service: a new service with persistent data gets its own
+  narrow rule, so that declarative configuration in directories named `conf/` or `work/` stays
+  trackable. A file that mirrors a deployed configuration with an unpinned image tag records
+  that configuration; it is not a version-pinned, fully reproducible deployment. These files are not covered by the RouterOS
+  sanitizer; they are included in leak scans. Host paths are documented in the site docs.
 - Historical snapshots are kept as they are; they document how the configuration evolved.
 
 ## RouterOS snapshot workflow

@@ -49,7 +49,9 @@ devices:
       xiaomi_01 routing/NAT layer removed from the WAN path; ZTE and operator-side NAT not
       verified); upstream isolation with event-driven WAN subnet sync (AD-33); AD-16 port
       allocation in use since 2026-12-07 (I17): ether2 xiaomi_01, ether3 hap, ether4
-      Infrastructure access port, ether5 Compute access port
+      Infrastructure access port, ether5 Compute access port; DNS resolver forwards to AdGuard
+      Home on infra_node (servers=10.69.50.11, ZTE dynamic server retained; 2026-12-07, I18,
+      AD-39; owner-reported, not in any export)
     status: available
     model: MikroTik hEX refresh E50UG
     specs:
@@ -241,9 +243,10 @@ devices:
   infra_node:
     role: >-
       Infrastructure node, provisioned with Ubuntu Server; hardware accepted with observations
-      (2026-12-04) and baseline-hardened (2026-12-05, docs/infra-node.md); no infrastructure
-      applications deployed; on Infrastructure VLAN 50 via hex ether4, static 10.69.50.11/24
-      (2026-12-05, I12); Recovery Workstation readiness partial (U1)
+      (2026-12-04) and baseline-hardened (2026-12-05, docs/infra-node.md); on Infrastructure
+      VLAN 50 via hex ether4, static 10.69.50.11/24 (2026-12-05, I12); Docker container
+      runtime and AdGuard Home deployed 2026-12-07 (I18, Milestone 9 in progress; other
+      infrastructure services not deployed); Recovery Workstation readiness partial (U1)
     status: available
     model: Lenovo ThinkCentre M715q Tiny
     model_identifier: 10RAS00C00
@@ -254,6 +257,17 @@ devices:
       os: Ubuntu Server 24.04.5 LTS (minimized)  # final OS choice (owner, 2026-12-04); upgraded 2026-12-05
       kernel: 6.8.0-151-generic  # reported 2026-12-05 after the upgrade (same as at acceptance)
       bios: M11KT39A (2017-09-18)
+      docker_engine: 29.10.1  # official Docker APT repository (noble), 2026-12-07; docs/infra-node.md §13
+      docker_compose: v5.8.1
+      containerd: 2.4.2
+      runc: 1.5.3
+    services:  # owner-reported, 2026-12-07; docs/infra-node.md §14
+      adguardhome:
+        image: adguard/adguardhome:latest  # exact version and digest not collected; pinning deferred
+        desired: servers/infra_node/desired/adguardhome/compose.yaml
+        dns: 10.69.50.11:53 tcp/udp  # allowed client 10.69.50.1 (hex) only; relay architecture, AD-39
+        web_ui: 127.0.0.1:3000  # SSH tunnel only; not published to the LAN
+        backup: none  # restore not tested
     specs:
       cpu: AMD PRO A10-9700E, 4 integer cores (Excavator), AMD-V, 800-3000 MHz
       cpu_tdp: 35 W
@@ -271,8 +285,8 @@ devices:
       cpu_tdp: reported
       ram: verified
       storage: verified
-      ethernet: verified                   # adapter detected; operation at 100 Mbps only
-      gigabit_ethernet: unverified         # deferred until final placement with short patch cables
+      ethernet: verified                   # adapter detected
+      gigabit_ethernet: verified           # link 1 Gbps full duplex observed on hex ether4 (owner, 2026-12-07); throughput not tested
       wifi: verified                       # adapter detected; not used
       bluetooth: unverified
       extra_m2_slot: unverified
@@ -283,7 +297,7 @@ devices:
       status: approved
       role: >-
         Infrastructure Node on VLAN 50 (hex ether4): infrastructure services, monitoring,
-        centralized logging, AdGuard Home; local Recovery Workstation for network
+        centralized logging, AdGuard Home (deployed 2026-12-07); local Recovery Workstation for network
         infrastructure administration with a directly connected monitor and keyboard,
         connected through hex ether4 (no dedicated recovery port); hex recovery exception
         implemented, recovery validation partial (U1)
@@ -291,7 +305,7 @@ devices:
       dns_name: infra.wroclaw-01.home.arpa  # target, not deployed
 
   compute_node:
-    role: AI / compute node, on-demand, non-critical  # role finalized 2026-12-04; not deployed
+    role: AI / compute node, on-demand, non-critical  # role finalized 2026-12-04; not configured
     status: available
     model: Lenovo ThinkCentre M710q Tiny
     model_identifier: 10MQS2LQ00
@@ -302,13 +316,15 @@ devices:
       ram: 16 GB
       storage: 256 GB NVMe SSD
     connection: >-
-      hex ether5 (2026-12-05; access VLAN 70 since the VLAN migration); physically connected and
-      powered off (owner, 2026-12-06); provisioning not started; runtime acceptance pending
+      hex ether5 (2026-12-05; access VLAN 70 since the VLAN migration); powered on, link 1 Gbps
+      full duplex, DHCP lease 10.69.70.199, reported hostname yt-worker (observed on hex, owner,
+      2026-12-07; MAC observed, not recorded by convention); not configured or modified,
+      SSH access not confirmed; provisioning not started
     verification:
       model: reported
       specs: reported
       purchase_price: reported
-      link_speed: unverified  # 10 Mbps at the first observation (2026-12-05) and while powered off (2026-12-06); operational speed not checked
+      link_speed: verified  # 1 Gbps full duplex observed on hex ether5 while powered on (owner, 2026-12-07); earlier 10 Mbps while powered off
     target:
       status: approved
       role: >-

@@ -5,9 +5,13 @@ Legend: `[x]` done · `[ ]` planned · `[ ] (blocked: ...)` · `[ ] (deferred)` 
 
 **Status (2026-12-07):** the network deployment is complete and operational; Milestone 8 is
 closed (`docs/xiaomi-openwrt-migration.md` §28, `docs/architecture.md` I17). Remaining network
-items are non-blocking follow-ups ("Network follow-ups" below). The next infrastructure
-milestone is the `infra_node` (Lenovo M715q) infrastructure node (Step 10, "Servers"); it has
-not started.
+items are non-blocking follow-ups ("Network follow-ups" below).
+
+**Status (2026-12-07, Milestone 9 in progress):** the `infra_node` container runtime (Docker)
+and AdGuard Home behind the `hex` DNS relay are deployed (`docs/infra-node.md` §13–§14,
+`docs/architecture.md` I18, AD-39). The other infrastructure services are not deployed
+("Infrastructure services follow-ups" below). **Next operational task:** secure Bitaxe
+connectivity in IoT VLAN 30 (not started; item under "Implementation").
 
 ## Bootstrap (completed)
 
@@ -142,7 +146,9 @@ Approval covers the design only; every item under "Unresolved implementation det
   `xiaomi_02` with a limited cross-radio test (AD-30). Progress 2026-12-07: per-AP isolation on
   `xiaomi_01`, both Guest bridge ports `isolated=1` (I17). Open (deferred, non-blocking):
   cross-AP isolation.
-- [ ] U9 — DNS fail-open mechanism on RouterOS (research and validation).
+- [ ] U9 — DNS fail-open mechanism on RouterOS (research and validation). Status 2026-12-07:
+  AdGuard Home runs behind the `hex` relay without a fail-open mechanism (AD-39); open: whether
+  and how fail-open applies to the agreed direct DNS design.
 - [ ] U10 — `hex` WAN addressing behind the ZTE MC889 in bridge mode. Progress 2026-12-06:
   `hex` `ether1` connected directly to the ZTE (I15); DHCP-assigned private `/29` observed.
   Open: verify the ZTE operating mode (IP Passthrough likely, not confirmed), the ZTE management
@@ -150,7 +156,8 @@ Approval covers the design only; every item under "Unresolved implementation det
   availability.
 - [ ] U11 — DHCP reservation lists (final primary IPs of `infra_node` and `compute_node`
   decided 2026-12-05, AD-24).
-- [ ] U12 — Docker address range on servers (`/docs/addressing.md` decision 6).
+- [ ] U12 — Docker address range on servers (`/docs/addressing.md` decision 6). Docker is
+  installed on `infra_node` (2026-12-07) without `default-address-pools`.
 - [ ] U13 — IPv6 architecture and security policy.
 - [ ] U14 — Acceptance criteria and rollback procedure per roadmap stage.
 - [ ] U15 — Re-addressing plan for household devices (Home `192.168.31.0/24` → `10.69.20.0/24`).
@@ -343,6 +350,12 @@ change with owner approval, backup, acceptance criteria and rollback.
   speed tests (`docs/xiaomi-openwrt-migration.md` §28.7). Open: GlobalProtect, roaming and
   coverage; performance and firewall items are under "Network follow-ups".
 - [ ] Step 10 — Infrastructure Node services and AdGuard Home with automatic DNS fail-open.
+  Partly done (Milestone 9, 2026-12-07, I18):
+  - [x] Docker container runtime on `infra_node` (`docs/infra-node.md` §13).
+  - [x] AdGuard Home on `infra_node` with the `hex` DNS relay (AD-39; `docs/infra-node.md`
+    §14). Verified from `hex`; not strict DNS enforcement.
+  - [ ] Automatic DNS fail-open (U9) and the agreed direct DNS design (follow-ups below).
+  - [ ] Remaining infrastructure services (monitoring, logging; follow-ups below).
 - [ ] Desired-state configuration scripts with validation.
 - [ ] Automated network and isolation tests.
 - [ ] Update the SSH host aliases on the admin MacBook and on `infra_node` when management
@@ -372,8 +385,17 @@ change with owner approval, backup, acceptance criteria and rollback.
   `infra_node` and the recovery SSH check not recorded.
 - [ ] Clean up stale SSH sessions referencing bootstrap addresses, if still present (seen in
   the final diagnostics, 2026-12-05; not confirmed terminated).
-- [ ] Bitaxe pool connectivity in connected Lab mode (default-allow internet, after step 3).
-- [ ] Bitaxe test against a local Stratum server without internet access (offline Lab mode).
+- Bitaxe lifecycle (`docs/target-architecture.md` §8): Lab VLAN 60 for firmware experiments,
+  initial evaluation and testing of potentially untrusted devices; IoT VLAN 30 as the
+  permanent operational network after firmware verification, with narrowly scoped
+  permissions. The Lab and IoT items below are complementary stages.
+- [ ] **Next operational task:** secure Bitaxe connectivity in IoT VLAN 30 with narrowly
+  scoped network permissions (operational stage, after firmware verification; owner,
+  2026-12-07). Not started; the Bitaxe has not joined the network; no firewall rules exist.
+- [ ] Bitaxe pool connectivity in connected Lab mode (evaluation stage; default-allow
+  internet).
+- [ ] Bitaxe test against a local Stratum server without internet access (offline Lab mode,
+  evaluation stage).
 - [ ] Sanitized snapshots and backups after each successful implementation stage.
 
 ## Network follow-ups (deferred, non-blocking; recorded at M8 closure, 2026-12-07)
@@ -396,15 +418,44 @@ These do not reopen the completed network deployment.
 - [ ] (deferred) Management endpoint support in the provisioning CLI — only if needed
   (`/docs/openwrt-ap-provisioning.md` §21, known limitation).
 
+## Infrastructure services follow-ups (deferred, non-blocking; recorded 2026-12-07, Milestone 9)
+
+These do not reopen the completed runtime and AdGuard Home deployment.
+
+- [ ] (deferred) Pin the AdGuard Home image to a version or digest (deployed tag `latest`;
+  version and digest not collected).
+- [ ] (deferred) Back up the AdGuard Home configuration (outside Git) and test its
+  restoration; general restore testing: root `/TODO.md` "Backups".
+- [ ] (deferred) Test the DNS fallback through the retained ZTE dynamic DNS server, and the
+  start of Docker and AdGuard Home after an `infra_node` reboot (relates to "Reboot
+  persistence acceptance" and "Define reboot and kernel-update handling").
+- [ ] (deferred) Direct DNS migration for selected VLANs (AD-39 future design: Home, IoT,
+  Guest and Lab direct to AdGuard; Work, Infrastructure, Compute and Management on MikroTik
+  DNS), with fail-open per U9.
+- [ ] (deferred) Corporate VPN (GlobalProtect) compatibility check with the current relay
+  (Work DNS is currently filtered); see Step 9.
+- [ ] (deferred) Additional filtering policies and blocklists, if needed.
+- [ ] (deferred) Convenient internal AdGuard Home dashboard access under an internal name
+  (e.g. `adguard.wroclaw-01.home.arpa`, AD-15), reachable exclusively from the Management
+  VLAN, keeping administrator authentication; consider HTTPS and certificate management. An
+  internal DNS name alone is not an access-control mechanism. Today: SSH tunnel only
+  (`docs/infra-node.md` §14).
+- [ ] (deferred) Uptime Kuma.
+- [ ] (deferred) Prometheus and Grafana.
+- [ ] (deferred) Centralized logging with Loki and Alloy.
+- [ ] (deferred) Further `infra_node` automation, only when justified (AD-21, KISS).
+
 ## Servers
 
 - [x] Install the base OS on `infra_node`: Ubuntu Server 24.04.4 LTS, final OS choice
   (2026-12-04, `docs/infra-node.md`); upgraded to 24.04.5 LTS (2026-12-05).
 - [x] Connect `infra_node` to `hex` `ether4` (2026-12-05; flat bootstrap LAN,
   `192.168.88.254` DHCP reservation; Recovery Workstation prerequisite, U1).
-- [ ] Docker Compose and infrastructure services on `infra_node` (VLAN 50, roadmap step 10).
-- [ ] Deploy services incrementally: AdGuard Home, Prometheus, Grafana, Uptime Kuma, Loki/syslog, Mosquitto.
-- [ ] Monitoring and centralized logging.
+- [x] Docker Engine and Docker Compose on `infra_node` (2026-12-07; `docs/infra-node.md` §13;
+  desired file `servers/infra_node/desired/docker/daemon.json`).
+- [ ] Deploy services incrementally: AdGuard Home (done 2026-12-07, §14), Prometheus,
+  Grafana, Uptime Kuma, Loki/syslog, Mosquitto.
+- [ ] Monitoring and centralized logging (see "Infrastructure services follow-ups").
 
 ### Hardware acceptance — `infra_node` (`docs/infra-node.md`)
 
@@ -420,9 +471,9 @@ was intentionally skipped (owner decision).
 - [x] CPU stress test (`stress-ng`, 30 min).
 - [x] Measure idle and load temperatures.
 - [x] Kernel log comparison before/after load tests; reboot after load tests.
-- [ ] (deferred) Verify Gigabit Ethernet after final physical placement with new short patch
-  cables (100 Mbps downshift observed on the long temporary cable, 2026-12-04).
-- [ ] (deferred) Network throughput test (`iperf3`) after the Gigabit retest.
+- [x] Verify Gigabit Ethernet: link 1 Gbps full duplex observed on `hex` `ether4` (owner,
+  2026-12-07; 100 Mbps downshift earlier on the long temporary cable, 2026-12-04).
+- [ ] (deferred) Network throughput test (`iperf3`); the Gigabit link is confirmed.
 - [x] Verify automatic power-on after power restoration (2026-12-05; graceful shutdown,
   external power removed).
 - [ ] Measure actual idle and load power consumption with an external meter (`fam15h_power`
@@ -485,7 +536,9 @@ evidence of degraded cooling.
 
 ### `compute_node`
 
-- [ ] Check the link speed on `hex` `ether5` (10 Mbps at the first observation, 2026-12-05).
+- [x] Check the link speed on `hex` `ether5`: 1 Gbps full duplex while powered on (owner,
+  2026-12-07); DHCP lease `10.69.70.199` in VLAN 70, reported hostname `yt-worker`. The node
+  was not configured or modified; SSH access not confirmed.
 - [ ] Provision `compute_node` at `10.69.70.11/24` (AD-24) and run the VLAN 70 acceptance.
 
 ### Preventive hardware maintenance — `compute_node`

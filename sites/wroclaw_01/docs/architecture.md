@@ -2,7 +2,7 @@
 
 Sources: owner-reported context, the sanitized pre-hardening baselines
 `network/{hex,hap}/observed/*-baseline-7.24.7.rsc` (exported 2026-12-03), owner-run read-only
-diagnostics (§3.4), changes I1–I17 (§3.6), the hardened baselines
+diagnostics (§3.4), changes I1–I18 (§3.6), the hardened baselines
 `network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8), the
 recovery-ready baselines `network/{hex,hap}/observed/*-recovery-ready-7.24.7.rsc` (exported
 2026-12-05, §3.9) and the VLAN-ready baselines
@@ -14,7 +14,7 @@ Labels: **verified** (seen in exports), **reported** (owner), **proposal** (not 
 
 Section 1 describes the current state (VLAN segmentation, 2026-12-05; Xiaomi, `hap` and
 direct WAN updates 2026-12-06; final AD-16 topology and `xiaomi_01` deployment 2026-12-07,
-I17). Section 3.1 describes
+I17; `infra_node` container runtime, AdGuard Home and the `hex` DNS relay 2026-12-07, I18). Section 3.1 describes
 the pre-hardening baselines; changes since then are recorded in §3.6, and the current observed
 baselines are in §3.12 (`hex`) and §3.11 (`hap`). The detailed Milestone 7 record is [`vlan-migration.md`](vlan-migration.md).
 
@@ -26,7 +26,12 @@ managed Layer 2 access point on `hex` `ether2` (Management `10.69.99.3`); `xiaom
 connected behind it through the `xiaomi_01` `lan1` inter-AP trunk (Management `10.69.99.4`);
 `hap` is reconnected to `hex` `ether3`; there is no direct connection between `hap` and
 `xiaomi_01`. The deployment was manual (AD-38); details: `xiaomi-openwrt-migration.md` §28.
-Infrastructure services on `infra_node` and Compute workloads are not deployed. The
+
+**Update (2026-12-07, owner-reported, I18; Milestone 9 in progress):** `infra_node` runs
+Docker Engine and AdGuard Home (`10.69.50.11:53`); the `hex` resolver forwards to it (DNS
+relay, AD-39). Other infrastructure services (monitoring, logging) are not deployed.
+`compute_node` is physically connected to `ether5` and powered on (1 Gbps, VLAN 70, DHCP
+`10.69.70.199`) but not configured; Compute workloads are not deployed. The
 paragraphs, diagram notes and "Transitional topology" below the diagram describe the
 historical states of 2026-12-05 and 2026-12-06 where they differ.
 
@@ -37,8 +42,8 @@ flowchart TD
     hex --- |"ether2 trunk 10, 20, 30, 40, 99"| x1[xiaomi_01<br/>OpenWrt L2 AP<br/>10.69.99.3]
     x1 --- |"lan1 → WAN, inter-AP trunk<br/>10, 20, 30, 40, 99"| x2ap[xiaomi_02<br/>OpenWrt L2 AP<br/>10.69.99.4]
     hex --- |"ether3 trunk 60, 99"| hap[hap<br/>Lab AP<br/>10.69.60.2 / 10.69.99.2]
-    hex --- |"ether4 access VLAN 50"| infra[infra_node<br/>10.69.50.11]
-    hex --- |"ether5 access VLAN 70"| compute[compute_node<br/>not provisioned]
+    hex --- |"ether4 access VLAN 50"| infra[infra_node<br/>10.69.50.11<br/>Docker, AdGuard Home]
+    hex --- |"ether5 access VLAN 70"| compute[compute_node<br/>DHCP 10.69.70.199<br/>not provisioned]
     hap -.- clients[Lab Wi-Fi and ports: VLAN 60<br/>Management VAP: VLAN 99]
 ```
 
@@ -59,8 +64,8 @@ network `192.168.88.0/24` has been removed.
 | `ether1` | WAN (list `WAN`), DHCP client with event script `wan-upstream-sync` (AD-33); not a bridge member | ZTE MC889 PoE injector LAN/Data port (since 2026-12-06, I15); before: `xiaomi_01` LAN |
 | `ether2` | tagged trunk 10, 20, 30, 40, 99 | `xiaomi_01` WAN (AD-16, since 2026-12-07, I17); `xiaomi_02` is behind `xiaomi_01` `lan1`. Historical: `xiaomi_02` WAN as an interim uplink (2026-12-06) |
 | `ether3` | tagged trunk 60, 99 | `hap` `ether1` (100 Mbps, Fast Ethernet); reconnected after the `xiaomi_01` provisioning (owner, 2026-12-07; temporarily disconnected 2026-12-06, I16) |
-| `ether4` | access VLAN 50 | designated Infrastructure access port: `infra_node` |
-| `ether5` | access VLAN 70 | designated Compute access port: `compute_node`, physically connected and powered off (owner, 2026-12-06; link 10 Mbps full duplex observed, cause not verified); not provisioned; runtime acceptance pending |
+| `ether4` | access VLAN 50 | designated Infrastructure access port: `infra_node`; link 1 Gbps full duplex (observed on `hex`, owner, 2026-12-07) |
+| `ether5` | access VLAN 70 | designated Compute access port: `compute_node`, powered on, link 1 Gbps full duplex, DHCP lease `10.69.70.199`, reported hostname `yt-worker` (observed on `hex`, owner, 2026-12-07); not configured, SSH access not confirmed. Historical: powered off with a 10 Mbps link (2026-12-06) |
 
 ### Transitional topology (historical, 2026-12-06, owner-reported; superseded 2026-12-07 by I17)
 
@@ -99,7 +104,9 @@ reconnected to `hex`.
 - Bridge with `vlan-filtering=yes`; bridge and trunk ports admit only tagged frames, access
   ports untagged and priority-tagged frames. Eight VLAN interfaces with gateways `.1`.
 - DHCP for VLANs 10, 20, 30, 40, 50, 70 and 99; pools `.100–.199`; leases 1 h (Guest) or 1 d;
-  gateway and DNS = the VLAN gateway. Resolver with `allow-remote-requests=yes`.
+  gateway and DNS = the VLAN gateway. Resolver with `allow-remote-requests=yes`. Since
+  2026-12-07 (owner-reported, I18, AD-39; not in any export) the resolver forwards to AdGuard
+  Home: `servers=10.69.50.11`; the ZTE `dynamic-servers` `192.168.254.1` is retained.
 - IPv4 firewall: dispatch to `VLAN-INPUT`, `VLAN-ANTISPOOF` and `VLAN-FORWARD`; default deny
   for input and forward; per-zone internet policy (Management, Infrastructure and Compute:
   TCP 80/443, UDP 123 and ICMP only; outbound TCP 22 to the Internet is intentionally not
@@ -144,8 +151,13 @@ reconnected to `hex`.
 |---|---|---|
 | Internet uplink | ZTE MC889 directly on `hex` `ether1` (I15) | same |
 | Routing / NAT | `hex` (ZTE and operator-side NAT not verified) | `hex` |
-| DHCP / DNS | `hex` (DHCP for seven VLANs, DNS for all eight) | DHCP `hap` (VLAN 60 only; re-enabled and verified 2026-12-07), DNS `hex` |
+| DHCP / DNS | `hex` (DHCP for seven VLANs, DNS for all eight); the `hex` resolver forwards to AdGuard Home on `infra_node` (relay, AD-39, since 2026-12-07) | DHCP `hap` (VLAN 60 only; re-enabled and verified 2026-12-07), DNS `hex` (relayed to AdGuard Home) |
 | Wi-Fi | `xiaomi_01` and `xiaomi_02` (OpenWrt Layer 2 APs: Zeon-Work, -Home, -IoT, -Guest, -Management); the Management SSID also on `hap` | `hap` (Zeon-Lab) |
+
+DNS path (2026-12-07, AD-39): clients → `hex` resolver (VLAN gateway address) → AdGuard
+Home `10.69.50.11:53` → Cloudflare DoH (`https://1.1.1.1/dns-query`, fallback
+`https://1.0.0.1/dns-query`). AdGuard Home accepts queries from `10.69.50.1` only and sees
+no individual clients.
 
 Re-addressing of all household devices from the former `192.168.31.0/24` network is not
 reported (U15); internet access over Zeon-Home, Zeon-Work and Zeon-Guest was verified with test
@@ -219,9 +231,11 @@ migration of `infra_node` to VLAN 50 (roadmap steps 2 and 3; step 4 partly). Imp
 uplink (roadmap steps 5 and, largely, 6). Implemented 2026-12-06 (I15): the direct ZTE WAN
 connection on `hex` `ether1` (roadmap step 8, executed before step 7; ZTE operating mode not
 verified). Implemented 2026-12-07 (I17, manual deployment, AD-38): `xiaomi_01` as an OpenWrt
-Layer 2 AP and the AD-16 target topology (roadmap step 7; step 9 partly). Not implemented:
-the service-specific firewall exceptions, AdGuard Home with DNS fail-open, local DNS names,
-IPv6 and WireGuard (deferred).
+Layer 2 AP and the AD-16 target topology (roadmap step 7; step 9 partly). Implemented
+2026-12-07 (I18, roadmap step 10 partly): Docker on `infra_node` and AdGuard Home behind the
+`hex` DNS relay (AD-39). Not implemented: the service-specific firewall exceptions, the
+automatic DNS fail-open of AD-14, the direct per-VLAN DNS design (AD-39), local DNS names,
+monitoring and logging, IPv6 and WireGuard (deferred).
 
 In short: `hex` is the central router and firewall for eight VLANs (10 Work, 20 Home,
 30 IoT, 40 Guest, 50 Infrastructure, 60 Lab, 70 Compute, 99 Management); the Xiaomi devices
@@ -740,6 +754,20 @@ The checkpoint record is [`xiaomi-openwrt-migration.md`](xiaomi-openwrt-migratio
 | Rollback | S2 rollback armed and cancelled after success; actual restoration **not tested**. No configuration restore tested; Failsafe on `xiaomi_01` intentionally skipped (AD-37 deferred) |
 | Status | **Implemented and operational**; Milestone 8 closed. `xiaomi_01` not recovery-ready (`recovery.md`). Dropbear binding finding corrected in the provisioning model afterwards (`/docs/openwrt-ap-provisioning.md` §21) |
 
+#### I18 — `infra_node` container runtime and AdGuard Home; `hex` DNS relay (roadmap step 10, partly; Milestone 9)
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-07 |
+| Devices | `infra_node` (Docker, AdGuard Home); `hex` (resolver upstream) |
+| Change | `infra_node`: Docker Engine 29.10.1 from the official Docker APT repository, `/etc/docker/daemon.json` (`local` log driver, 10 MB × 3); AdGuard Home in Docker Compose (`/opt/home-infra/adguardhome`), DNS published on `10.69.50.11:53`, Web UI on `127.0.0.1:3000` only, upstream Cloudflare DoH by IP, allowed client `10.69.50.1` only (`infra-node.md` §13, §14; desired files `servers/infra_node/desired/`). `hex`: `/ip dns set servers=10.69.50.11` and `/ip dns cache flush`; no DHCP, VLAN or firewall change |
+| Observed on `hex` afterwards | `servers: 10.69.50.11`, `dynamic-servers: 192.168.254.1` (ZTE, retained), `allow-remote-requests: yes` (owner-reported) |
+| Finding | Hostname-based DoH upstream failed because bootstrap DNS (UDP 53 to `1.1.1.1`/`1.0.0.1`) is not permitted by the Infrastructure egress policy; resolved with IP-addressed DoH endpoints, no firewall change (`infra-node.md` §14) |
+| Verification | Owner, from `hex`: `google.com` resolved and `doubleclick.net` → `0.0.0.0`, directly against AdGuard Home and through the `hex` resolver; dashboard shows `10.69.50.1` as the only client; Web UI over an SSH tunnel. Not tested: DNS fallback through the ZTE server, startup after a host reboot, corporate VPN compatibility, AdGuard Home backup and restore |
+| Rollback | `/ip dns set servers=""` and `/ip dns cache flush` on `hex` (`recovery.md` Procedure H); not executed |
+| Snapshot | No new `hex` export was taken: the running `hex` configuration differs from `hex-wan-ready-7.24.7` (§3.12) in `/ip dns servers` |
+| Status | **Implemented and operational** (relay architecture, AD-39); Milestone 9 in progress |
+
 ### 3.7 Verification activities (no configuration changes)
 
 #### TCP service reachability from the admin MacBook (R1), 2026-12-03
@@ -968,7 +996,11 @@ Comparison with `hex-vlan-ready-7.24.7.rsc` (§3.10, sanitized files, verified):
 | Unchanged | firewall rules, VLANs, NAT and everything else |
 
 The WAN subnet in the snapshot is an observation of the DHCP-assigned value at export time, not
-a desired-state setting. A pre-change export (`hex-pre-wan-isolation-7.24.7`, local only) is
+a desired-state setting.
+
+**Drift since 2026-12-07 (I18):** the running `hex` configuration differs from this snapshot
+in `/ip dns servers` (`10.69.50.11`, AdGuard Home relay; the snapshot has no static
+servers). No new export was taken. A pre-change export (`hex-pre-wan-isolation-7.24.7`, local only) is
 identical to `hex-vlan-ready` in sanitized form except the timestamp; no separate snapshot is
 kept.
 
@@ -984,18 +1016,18 @@ kept.
 | AD-6 | Raw exports local only; sanitized snapshots in `observed/` | approved |
 | AD-7 | `hex` as central router and firewall in the target design (`target-architecture.md` §3, §6) | implemented 2026-12-05 (I12) |
 | AD-8 | Multi-site addressing `10.SITE.VLAN.HOST`; `wroclaw_01` = site ID 69, `10.69.0.0/16` (`/docs/addressing.md`) | implemented on `hex` and `hap` 2026-12-05 (I12) |
-| AD-9 | Separate Compute VLAN 70 for the AI node | implemented as configuration 2026-12-05 (VLAN 70 on `hex` `ether5`); `compute_node` not provisioned; physically connected to `ether5` and powered off (owner, 2026-12-06); VLAN 70 configuration validated, runtime acceptance pending (`wan-migration.md` §10) |
+| AD-9 | Separate Compute VLAN 70 for the AI node | implemented as configuration 2026-12-05 (VLAN 70 on `hex` `ether5`); `compute_node` not provisioned; physically connected to `ether5` and powered off (owner, 2026-12-06); VLAN 70 configuration validated, runtime acceptance pending (`wan-migration.md` §10). 2026-12-07 (owner, observed on `hex`): powered on, 1 Gbps full duplex, DHCP lease `10.69.70.199` in VLAN 70; not configured, SSH not confirmed |
 | AD-10 | OpenWrt on both Xiaomi AX3600 as managed Layer 2 APs with identical SSID-to-VLAN mapping (`target-architecture.md` §7) | **implemented**: `xiaomi_02` 2026-12-06 (I13, I14) and `xiaomi_01` 2026-12-07 (I17; AD-25, AD-27 to AD-31) |
 | AD-11 | VLAN plan, internet access policy and directional firewall matrix (§3–§5) | approved; Lab internet policy amended by AD-20 (2026-12-04); **partly implemented** 2026-12-05 (I12): VLAN plan, internet policy and default-deny inter-VLAN forwarding implemented; of the P exceptions only Management → `infra_node` TCP 22 and ICMP |
 | AD-12 | Autonomous Lab on `hap` with DHCP for VLAN 60 only, as an intentional exception to AD-3 (§8) | implemented 2026-12-05 (I12) |
 | AD-13 | Management VLAN 99, WireGuard on `hex` as primary access, emergency Management SSID on `hap`, mandatory physical recovery mechanism (§9) | superseded in part by AD-18 and AD-19 (2026-12-04); VLAN 99 and the mandatory physical recovery mechanism remain approved |
-| AD-14 | AdGuard Home on `infra_node` for Home and Guest with automatic DNS fail-open; other zones independent of AdGuard (§11) | approved |
+| AD-14 | AdGuard Home on `infra_node` for Home and Guest with automatic DNS fail-open; other zones independent of AdGuard (§11) | approved; **superseded in part by AD-39** (2026-12-07): AdGuard Home is deployed behind the `hex` relay, so currently all zones using the `hex` resolver are filtered; the agreed future zone allocation differs (IoT and Lab filtered). The automatic fail-open mechanism is not implemented; how it applies to the direct design is open (U9) |
 | AD-15 | Local DNS names `<hostname>.wroclaw-01.home.arpa` (§12) | approved |
 | AD-16 | `hex` port allocation and inter-Xiaomi trunk (VLANs 10, 20, 30, 40, 99) (§6) | implemented on `hex` 2026-12-05 (I12). `ether2` was configured but disconnected on 2026-12-05 (historical). Current state (since 2026-12-06): `xiaomi_02` remains connected directly to `ether2` (1000 Mbps) as an **interim only** topology; `xiaomi_01` remains on stock firmware but is disconnected from the production Ethernet topology; the ZTE MC889 is connected directly to `ether1` (I15). The AD-16 target topology is unchanged (`xiaomi-openwrt-migration.md` §10, `wan-migration.md` §2). **Implemented 2026-12-07 (I17):** `xiaomi_01` WAN on `ether2`, `xiaomi_02` WAN on `xiaomi_01` `lan1` (inter-AP trunk 10, 20, 30, 40, 99), `hap` on `ether3` |
-| AD-17 | Final server roles: `infra_node` (M715q) Infrastructure Node, 24/7, and local Recovery Workstation; `compute_node` (M710q) Compute Node, on-demand (§6, §9; 2026-12-04) | approved |
+| AD-17 | Final server roles: `infra_node` (M715q) Infrastructure Node, 24/7, and local Recovery Workstation; `compute_node` (M710q) Compute Node, on-demand (§6, §9; 2026-12-04) | approved; `infra_node` services partly implemented 2026-12-07 (I18: Docker, AdGuard Home); `compute_node` not provisioned |
 | AD-18 | Hidden Management Wi-Fi on VLAN 99 as the primary administrative access path: both Xiaomi APs (5 GHz) and `hap` (2.4 GHz); independent random 32-character password (never in Git); WPA2-AES baseline, WPA3 evaluated; WPS disabled; SSH key authentication mandatory (§7, §9; 2026-12-04) | approved; **superseded in part** by AD-23 (2026-12-05): the Management SSID is broadcast, not hidden. Password, WPA2-AES baseline, WPA3 evaluation, WPS disabled and mandatory SSH keys remain; implemented on `hap` (I12), `xiaomi_02` (I14; WPA2 CCMP, WPS off, SSH keys) and `xiaomi_01` (I17); WPA3 evaluation open |
 | AD-19 | WireGuard deferred: removed from the initial scope (server, clients, tunnel addressing, firewall rules, key lifecycle, roadmap step); kept as a potential future solution for secure remote administration (§9; 2026-12-04) | deferred |
-| AD-20 | Lab internet default-allow in connected mode (WAN egress only); no per-device or time-limited exceptions; standard DNS on `hex`; offline sandbox by physical disconnection (§4, §8; 2026-12-04) | implemented 2026-12-05 (I12, connected mode and physical-disconnection test) |
+| AD-20 | Lab internet default-allow in connected mode (WAN egress only); no per-device or time-limited exceptions; standard DNS on `hex`; offline sandbox by physical disconnection (§4, §8; 2026-12-04) | implemented 2026-12-05 (I12, connected mode and physical-disconnection test). Lab DNS: currently relayed through `hex` to AdGuard Home; the agreed future design gives the Lab direct AdGuard DNS (AD-39, not implemented) — the "standard DNS on `hex`" part is superseded in part |
 | AD-21 | KISS design principle: additions address demonstrated requirements; never weakens established isolation or security requirements (§1; 2026-12-04) | approved |
 | AD-22 | Physical recovery via `infra_node` (local monitor and keyboard) on `hex` `ether4`, no dedicated recovery port, no VLAN-wide admin access; SSH, authorized MAC-based management, Safe Mode, Netinstall and backup restore (§9; 2026-12-04) | approved; **partly implemented** 2026-12-05 (I12): `ether4` access VLAN 50, `hex` recovery exception for `INFRA-NODE` (TCP 22 and 8291); recovery from VLAN misconfiguration, MAC-based recovery from `infra_node` and Netinstall not validated (U1) |
 | AD-23 | Management SSID broadcast (visible) on all Management access points (`hap` now; both Xiaomi APs in the target). A hidden SSID is not a security boundary; security relies on WPA2-AES with an independent random 32-character password, VLAN isolation, firewall enforcement and SSH keys. Reason: hiding the SSID on `hap` caused loss of wireless connectivity and SSH, reverted by Safe Mode automatic rollback; owner accepted the visible SSID (§7, §9; 2026-12-05) | approved; implemented on `hap` (I12) and `xiaomi_02` (I14, SSID `Zeon-Management`, AD-27) |
@@ -1014,6 +1046,11 @@ kept.
 | AD-36 | `xiaomi_01` radio baseline: the `xiaomi_02` values — 2.4 GHz IoT channel 1 HT20, 5 GHz channel 36 HE80, 2.4 GHz Guest channel 11 HE20, country PL — co-channel with `xiaomi_02`, deliberately unoptimized; no DFS, HE160, WPA3 or 802.11r; RF measurement and channel planning are future work (M8d D4, 2026-12-06) | approved 2026-12-06 (I1 final review); **implemented** 2026-12-07 (I17): channels 1 / 36 / 11, HT20 / HE80 / HE20, PL; radios activated in S5; channel optimization deferred |
 | AD-37 | `xiaomi_01` Failsafe recovery path: extends the AD-32 pattern to `xiaomi_01` without changing AD-32; a practical, read-only Failsafe access test (no `firstboot`, `mount_root`, restore or writes) is mandatory while `xiaomi_01` is isolated and before the AD-16 cutover; Failsafe uses a separate temporary host identity (M8d D7, O2, R17; 2026-12-06) | approved 2026-12-06 (I1 final review); **intentionally skipped** on `xiaomi_01` before the cutover (owner decision; Failsafe was tested on `xiaomi_02`, AD-32); practical Failsafe test **deferred**, non-blocking |
 | AD-38 | Manual deployment supersedes the automated I3–I6 plan of the provisioning tool: the owner applies the reviewed stage configuration by hand with per-stage backups, structural validation where the tool supports it, and a temporary detached rollback safeguard for disruptive network changes; no persistent transaction engine, watchdog or automated marker writing is built. The I1/I2 tooling (model, previews, S0 approval and binding, observation, comparisons, backups) is kept. A transaction engine or management-endpoint support is added only if a concrete future need justifies it (KISS, AD-21) (`xiaomi-openwrt-migration.md` §28; 2026-12-07) | approved and applied 2026-12-07 (I17) |
+| AD-39 | DNS architecture (owner, 2026-12-07). **Current (relay):** clients keep their gateway DNS address; the `hex` resolver forwards to AdGuard Home on `infra_node` (`10.69.50.11:53`), which allows queries only from `10.69.50.1` and uses Cloudflare DoH by IP; no DHCP, VLAN or firewall change. The ZTE dynamic DNS server (`192.168.254.1`) is intentionally retained on `hex` as a potential availability fallback (not tested; filtering can be bypassed when it is used); this does **not** establish a verified automatic fail-open mechanism, and the AD-14 availability requirements remain unverified and unresolved (U9). `infra_node` itself resolves through `hex`, which forwards to AdGuard Home on the same node; the IP-addressed DoH upstreams avoid only the upstream-hostname bootstrap dependency. This is not strict or guaranteed DNS enforcement; there is no per-client attribution; every zone using the `hex` resolver — including Work, Infrastructure, Management and `infra_node` itself — is currently filtered. Rollback: `/ip dns set servers=""`, `/ip dns cache flush`. **Future (direct DNS, agreed, temporary relay until then):** Work 10 — existing MikroTik DNS, no AdGuard (corporate VPN and corporate DNS); Home 20, IoT 30, Guest 40, Lab 60 — direct AdGuard DNS; Infrastructure 50, Compute 70, Management 99 — independent MikroTik DNS (operational recovery). Supersedes in part AD-14 / `target-architecture.md` §11 (zone allocation) and the Lab DNS part of AD-20 | **relay implemented** 2026-12-07 (I18); **direct DNS agreed, not implemented**; fail-open for the direct design open (U9) |
+
+Status summary (2026-12-07, Milestone 9): AD-39 is new; its relay architecture is
+implemented (I18) and its direct DNS design is agreed but not implemented. AD-14 is
+superseded in part by AD-39; AD-17 is partly implemented (`infra_node` services started).
 
 Status summary (2026-12-07): the `xiaomi_01` deployment and AD-16 cutover (I17) implemented
 AD-10, AD-16, AD-35 and AD-36 and extended AD-18, AD-25 and AD-27 to AD-31 to `xiaomi_01`;
@@ -1056,7 +1093,9 @@ are listed individually in `target-architecture.md` §15 (U1–U15).
    (AD-10); both Xiaomi devices configured as OpenWrt Layer 2 APs with six virtual APs (I14,
    I17; AD-25, AD-27); roaming still to be evaluated (U7).
 6. DNS redundancy without silently bypassing filtering — **resolved as policy** (AD-14,
-   fail-open); RouterOS implementation open (U9).
+   fail-open); RouterOS implementation open (U9). Update 2026-12-07: AdGuard Home runs behind
+   the `hex` relay (AD-39); the retained ZTE dynamic DNS server is an untested potential
+   fallback that can bypass filtering. Fail-open for the agreed direct design is open (U9).
 7. Firewall access matrix — **resolved as policy** (AD-11); default deny implemented (I12);
    exact rules for the remaining P exceptions open (U4).
 8. IPv6 policy before enabling forwarding — open (U13); interim IPv6 firewall implemented on

@@ -2,8 +2,9 @@
 
 Record of the provisioning and hardware acceptance of the Lenovo ThinkCentre M715q
 (`infra_node`) on 2026-12-04 (§1–§9), of its baseline hardening and bootstrap network
-connection on 2026-12-05 (§10, §11), and of its migration to Infrastructure VLAN 50 on
-2026-12-05 (§12). Target role and network placement: `target-architecture.md`
+connection on 2026-12-05 (§10, §11), of its migration to Infrastructure VLAN 50 on
+2026-12-05 (§12), and of the container runtime and AdGuard Home deployment on 2026-12-07
+(Milestone 9, in progress; §13, §14). Target role and network placement: `target-architecture.md`
 (§6, §9, §10); inventory summary: `../inventory.yaml`; open tasks: `../TODO.md` ("Servers").
 
 Categories used below:
@@ -140,9 +141,10 @@ Diagnostic packages from the Ubuntu repositories: `smartmontools`, `lm-sensors`,
 `memtester`, `fio`, `ethtool`, `iperf3`, `dmidecode`, `pciutils`, `usbutils`. Automatic
 startup of the `iperf3` daemon was declined.
 
-The base Ubuntu system services and OpenSSH Server are present. No infrastructure
-applications (containers, monitoring, logging, DNS or AdGuard Home) are deployed; those
-follow in roadmap step 10. Installed and enabled services were reviewed on 2026-12-05 (§10).
+The base Ubuntu system services and OpenSSH Server are present. Installed and enabled
+services were reviewed on 2026-12-05 (§10). Since 2026-12-07: Docker Engine (§13) and AdGuard
+Home (§14). Monitoring, centralized logging and the other infrastructure services are not
+deployed (roadmap step 10, `../TODO.md`).
 
 ## 7. Hardware acceptance tests (2026-12-04)
 
@@ -264,6 +266,8 @@ operating hours, periodic SMART monitoring and data backups remain important.
   cable. Gigabit validation is **deferred** until final physical placement with new short
   patch cables (owner decision). The cable is not confirmed defective, and Gigabit operation
   and throughput remain unvalidated.
+- Update 2026-12-07 (owner-reported, observed on `hex` `ether4`): link 1 Gbps, full duplex.
+  The Gigabit link is confirmed; network throughput (`iperf3`) is still not tested.
 
 ### 7.9 Kernel stability — PASSED within the observed period
 
@@ -293,8 +297,10 @@ A normal reboot completed successfully after all load tests.
 | Full offline RAM test | intentionally skipped |
 | Thermal paste replacement and cooling maintenance — only when justified by temperature measurements, increased noise or other evidence of degraded cooling | deferred |
 | SSD replacement | not planned; monitor SMART |
-| Gigabit Ethernet validation until final placement with short patch cables (2026-12-05) | deferred |
+| Gigabit Ethernet validation until final placement with short patch cables (2026-12-05) | link resolved 2026-12-07 (1 Gbps full duplex); throughput test deferred |
 | Automatic security updates without automatic reboot (2026-12-05) | approved, implemented |
+| Docker Engine from the official Docker APT repository; `evg` not in the `docker` group, administrative Docker commands through `sudo` (2026-12-07, §13) | approved, implemented |
+| AdGuard Home as the first infrastructure service, behind the `hex` DNS relay (2026-12-07, §14; `architecture.md` AD-39) | approved, implemented |
 
 ## 9. Follow-up
 
@@ -401,3 +407,187 @@ Netplan file and the migration procedure: `vlan-migration.md` §10). Owner-repor
   permissions toward it); from `infra_node` to `hex` (`10.69.50.1`) as recovery path. The old
   `hap` alias on `infra_node` is not migrated, and `hap` cannot be administered from VLAN 50.
 - Link speed on `ether4` still not validated (§7.8).
+
+## 13. Container runtime — Docker (2026-12-07)
+
+Owner-reported. Docker Engine was installed from the official Docker APT repository for
+Ubuntu `noble`; the existing Ubuntu 24.04 installation and baseline hardening (§10, §12) were
+kept.
+
+Packages: `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`,
+`docker-compose-plugin`.
+
+| Component | Version (observed) |
+|---|---|
+| Docker Engine | 29.10.1 |
+| Docker Compose | v5.8.1 |
+| containerd | 2.4.2 |
+| runc | 1.5.3 |
+| Architecture | linux/amd64 |
+
+Verified by the owner: Docker client–daemon communication; image download from Docker Hub;
+`hello-world` container run; `docker` and `containerd` enabled in systemd.
+
+- The user `evg` is **not** in the `docker` group (membership is root-equivalent);
+  administrative Docker commands are run with `sudo`.
+- `/etc/docker/daemon.json` — repository copy
+  `../servers/infra_node/desired/docker/daemon.json`: `local` log driver, 10 MB per file,
+  3 files. `dockerd --validate --config-file=/etc/docker/daemon.json` returned
+  `configuration OK`; Docker restarted successfully.
+- No `default-address-pools` are set; Docker uses its default bridge pools. The address range
+  for Docker networks is still open (U12, `/docs/addressing.md` decision 6).
+
+> **Warning — published ports, UFW and security boundaries.**
+>
+> - Ports published by Docker (`ports:`) are handled by Docker's own iptables rules and can
+>   bypass ordinary UFW filtering. UFW is therefore not the access control for container
+>   services. No UFW rule for DNS was reported for AdGuard Home.
+> - Binding a published port to a specific host IP (e.g. `10.69.50.11:53`) controls the
+>   **destination address** it listens on, not which **source networks** may connect.
+>   Every future published port must still be bound to a specific address (never `0.0.0.0`
+>   by default) and its reachability reviewed.
+> - Three separate boundaries apply, and none replaces another: (1) the RouterOS inter-VLAN
+>   firewall on `hex` (which sources can reach `infra_node` at all); (2) the Docker host-level
+>   firewall behavior (Docker's iptables rules, not UFW); (3) application-level access control
+>   (e.g. AdGuard Home allowed clients, administrator authentication).
+> - AdGuard Home `allowed_clients` is an additional application-level restriction, not a
+>   replacement for network firewall policy. It currently allows only `10.69.50.1` (`hex`).
+>
+> No Docker, UFW or RouterOS configuration was changed for this record.
+
+Startup of Docker and its containers after a host reboot has **not** been practically
+verified.
+
+## 14. AdGuard Home (2026-12-07)
+
+AdGuard Home is the first infrastructure service on `infra_node`. Deployment and
+configuration are owner-reported; the functional checks below were practically performed by
+the owner. Architecture and DNS policy: `architecture.md` AD-39 and I18.
+
+**Deployment**
+
+| Item | Value |
+|---|---|
+| Directory | `/opt/home-infra/adguardhome`, owner `evg:evg`, mode `700` |
+| Compose file | repository copy `../servers/infra_node/desired/adguardhome/compose.yaml` (deployed configuration, unchanged) |
+| Image | `adguard/adguardhome:latest` — exact version and digest **not collected**; collection and pinning are deferred |
+| Restart policy | `unless-stopped` |
+| DNS | published on `10.69.50.11:53` TCP and UDP |
+| Web UI | container port 3000, published on `127.0.0.1:3000` only; not published to the LAN |
+| Persistent data | `/opt/home-infra/adguardhome/work`, `/opt/home-infra/adguardhome/conf` (outside Git) |
+
+The generated `AdGuardHome.yaml` (contains the administrator password hash), the persistent
+data and the query logs never enter Git. Administrator authentication is configured; the
+credentials are kept outside the repository.
+
+**Reproducibility.** The repository Compose file accurately records the deployed
+configuration, including the unpinned `latest` tag, which is kept unchanged. It is **not** a
+fully reproducible, version-pinned deployment: a later `docker compose pull` or a rebuild on
+other hardware may obtain a different image. Collecting the deployed version/digest and
+pinning it are deferred (`../TODO.md`). Repository checks only confirm YAML syntax; actual
+Docker Compose validation (`sudo docker compose config`) runs on the server.
+
+Manage the service on the host (from the deployment directory): `sudo docker compose up -d`,
+`sudo docker compose ps`, `sudo docker compose logs adguardhome`.
+
+### 14.1 AdGuard Home dashboard access (SSH tunnel)
+
+The Web UI listens on `127.0.0.1:3000` on `infra_node` only; it is reached through an SSH
+tunnel (practically verified 2026-12-07):
+
+1. Connect the MacBook to `Zeon-Management`.
+2. Open the SSH tunnel:
+
+   ```bash
+   ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 infra
+   ```
+
+3. Open `http://localhost:3000` in the browser.
+4. Authenticate with the existing administrator credentials (kept outside the repository).
+5. Keep the SSH terminal open while using the dashboard.
+6. Close the tunnel with Ctrl+C when finished.
+
+AdGuard Home keeps processing DNS independently of the SSH tunnel.
+
+Available in the dashboard: DNS query statistics; blocked requests and blocking percentage;
+the Query Log; most queried and most blocked domains; DNS processing latency; blocklist
+management. Behind the `hex` relay all queries appear from `10.69.50.1`; per-client
+statistics are not available (AD-39). Convenient internal access under an internal name is a
+deferred improvement (`../TODO.md`); it is not implemented.
+
+### 14.2 DNS configuration, findings and verification
+
+**DNS settings** (configured in the Web UI; recorded without exporting application data):
+
+| Setting | Value |
+|---|---|
+| DNS listen interface | All container interfaces |
+| DNS port | 53 |
+| Upstream mode | Load balancing |
+| Primary upstream | `https://1.1.1.1/dns-query` |
+| Fallback upstream | `https://1.0.0.1/dns-query` |
+| Bootstrap DNS | `1.1.1.1`, `1.0.0.1` |
+| Private reverse DNS resolvers | Disabled |
+| Upstream timeout | 10 seconds |
+| Rate limit | 0 |
+| Rate-limiting allowlist | Empty |
+| IPv4 subnet prefix | 24 |
+| IPv6 subnet prefix | 56 |
+| Blocking mode | Default |
+| EDNS Client Subnet | Disabled |
+| DNSSEC | Enabled |
+| IPv6 resolution | Enabled |
+| DNS cache | Enabled |
+| DNS cache size | 4 MB |
+| Minimum TTL override | 0 |
+| Maximum TTL override | 0 |
+| Optimistic caching | Disabled |
+| Allowed clients | `10.69.50.1` (`hex`) |
+| Disallowed clients | Empty |
+
+- The AdGuard Home DHCP server is not used.
+- Blocklists: **AdGuard DNS filter** enabled (200,675 rules after a successful update on
+  2026-12-07); AdAway Default Blocklist disabled; no other lists.
+
+**Implementation finding — bootstrap DNS.** The initial upstream was
+`https://cloudflare-dns.com/dns-query` with Quad9 as fallback. The AdGuard DNS filter could
+not be downloaded: bootstrap DNS requests to `1.1.1.1:53` and `1.0.0.1:53` timed out
+(`upstream_type=bootstrap ... i/o timeout`). This is consistent with the Infrastructure VLAN
+egress policy on `hex` (TCP 80/443, UDP 123 and ICMP only). Resolved by using the Cloudflare
+DoH endpoints addressed by IP (`https://1.1.1.1/dns-query`, `https://1.0.0.1/dns-query`),
+which need no bootstrap resolution; the blocklist then downloaded successfully. No `hex`
+firewall change was made; the Infrastructure egress restrictions stay as they are. The
+hostname-based configuration was not the final working configuration.
+
+**DNS availability and dependencies.**
+
+- The IP-addressed DoH endpoints remove the bootstrap dependency for the **upstream
+  hostname** only. They do not make the host independent of AdGuard Home.
+- `infra_node` itself uses `hex` (`10.69.50.1`) as its DNS server (§12), and `hex` forwards
+  to AdGuard Home on this same node. If AdGuard Home or Docker is down, name resolution on
+  `infra_node` (e.g. package updates, image pulls) depends on the untested ZTE dynamic server
+  or on the manual rollback (`recovery.md` Procedure H).
+- Retaining the ZTE dynamic DNS server on `hex` does **not** establish a verified automatic
+  fail-open mechanism; its behavior when AdGuard Home is unavailable is not tested. The AD-14
+  availability requirements (automatic fail-open and recovery, health checks, hysteresis)
+  remain unverified and unresolved (U9).
+- Independent infrastructure DNS (Infrastructure, Compute and Management on MikroTik DNS,
+  not AdGuard) remains a requirement of the agreed future direct-DNS architecture (AD-39).
+- No DNS redundancy was implemented and the resolver configuration is unchanged by this
+  record.
+
+**Functional verification** (owner, from `hex`, first directly against AdGuard Home, then
+through the normal `hex` resolver after the relay change, AD-39):
+
+- `google.com` → `142.250.109.138`;
+- `doubleclick.net` → `0.0.0.0` (blocked).
+
+Dashboard afterwards: 22 queries, 4 blocked (18%), client `10.69.50.1` 100% of the queries;
+protection enabled.
+
+**Not verified or not tested:** that all client DNS traffic is enforced through AdGuard Home
+(it is not, AD-39); per-device filtering (not implemented; no client attribution behind the
+relay); the DNS fallback through the ZTE dynamic server; corporate VPN compatibility;
+backup and restore of the AdGuard Home configuration (no backup exists); start of Docker and
+AdGuard Home after a host reboot. Rollback of the relay: `recovery.md` Procedure H. Follow-ups:
+`../TODO.md` ("Infrastructure services follow-ups").

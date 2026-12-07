@@ -1,0 +1,24 @@
+# AdGuard Home on infra_node (wroclaw_01) — deployed configuration, 2026-12-07.
+# Deployed in /opt/home-infra/adguardhome (owner evg:evg, mode 700); applied manually by the
+# owner (sites/wroclaw_01/docs/infra-node.md §14). The service definition below is the reported
+# deployed configuration, unchanged.
+# - Image tag `latest` is the deployed tag and is kept unchanged; exact version and digest
+#   were not collected. This file therefore records the deployed configuration but is NOT a
+#   version-pinned, fully reproducible deployment: `latest` may resolve to a different image
+#   later. Collecting the version/digest and pinning it are deferred (sites/wroclaw_01/TODO.md).
+# - ./work and ./conf hold persistent data and the generated AdGuardHome.yaml (contains the
+#   administrator password hash). They stay outside Git (.gitignore).
+# - DNS is published on 10.69.50.11 only; the Web UI on 127.0.0.1:3000 only (SSH tunnel).
+#   Docker-published ports can bypass ordinary UFW filtering (infra-node.md §13).
+services:
+  adguardhome:
+    image: adguard/adguardhome:latest
+    container_name: adguardhome
+    restart: unless-stopped
+    ports:
+      - "10.69.50.11:53:53/tcp"
+      - "10.69.50.11:53:53/udp"
+      - "127.0.0.1:3000:3000/tcp"
+    volumes:
+      - ./work:/opt/adguardhome/work
+      - ./conf:/opt/adguardhome/conf

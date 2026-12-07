@@ -24,6 +24,11 @@ Every use requires owner approval and must follow the change workflow in `/READM
   `xiaomi_01` provisioning (2026-12-06, I16) was fully reverted and verified on 2026-12-07
   (owner): recovery cable removed, `hap` `ether1` ↔ `hex` `ether3`, Management SSH to
   `10.69.99.2`, `dhcp60-lab` re-enabled, `Zeon-Lab` lease `10.69.60.199`.
+- Since 2026-12-07 (I18, AD-39) the `hex` resolver forwards to AdGuard Home on `infra_node`
+  (`10.69.50.11`). DNS for every VLAN that uses `hex`, including Management and `infra_node`
+  itself, therefore depends on AdGuard Home unless the retained ZTE dynamic DNS server takes
+  over (fallback **not tested**). If DNS fails, use Procedure H; IP-based SSH access to `hex`,
+  `hap`, the Xiaomi APs and `infra_node` does not depend on DNS.
 
 ## Target management and recovery (approved, partly implemented)
 
@@ -143,6 +148,11 @@ contents are never inspected). All earlier binary backups of this site were crea
 password (reported by the owner, 2026-12-03; not independently verified).
 
 Which architecture each backup restores:
+
+- **DNS relay (2026-12-07, I18):** all `hex` backups predate the AdGuard Home relay; restoring
+  one reverts `hex` to direct upstream DNS (no static servers). Re-apply the relay only after
+  AdGuard Home is verified (Procedure H). No backup of the AdGuard Home configuration exists;
+  its restoration is not tested.
 
 - **`hex-wan-ready-7.24.7` (current for `hex`, 2026-12-06, after I15):** is intended to restore
   the current `hex` configuration (VLAN architecture with the direct ZTE WAN, the ZTE
@@ -771,6 +781,41 @@ follow the safety procedure for older backups and the verification expectations 
 `hex-wan-ready` in "Recovery points" (proposed, not tested).
 Backup locations: `network/hex/` (local only; checksums in "Recovery points").
 
+## Procedure H — DNS relay rollback (AdGuard Home, AD-39)
+
+Use when DNS resolution through `hex` fails and AdGuard Home on `infra_node` is suspected, or
+before maintenance that stops AdGuard Home. **Not executed or tested so far.**
+
+Preconditions: Management access to `hex` (SSH as `netadmin`, by IP `10.69.99.1`); owner
+approval. Expected effect: `hex` resolves through its dynamic upstream (ZTE `192.168.254.1`)
+without filtering; clients need no change (they keep the gateway DNS address).
+
+```routeros
+/ip dns print
+/ip dns set servers=""
+/ip dns cache flush
+/ip dns print
+:put [:resolve google.com]
+```
+
+Validation: `servers` empty, `dynamic-servers` present; `:resolve` succeeds on `hex`; a
+client on Management or Home resolves a name and loads an HTTPS page.
+
+Container-level checks on `infra_node` (from `/opt/home-infra/adguardhome`, `infra-node.md`
+§14): `sudo docker compose ps`, `sudo docker compose logs adguardhome`,
+`sudo docker compose up -d`.
+
+Re-enable the relay after AdGuard Home is verified (test from `hex` first with
+`:resolve google.com server=10.69.50.11`):
+
+```routeros
+/ip dns set servers=10.69.50.11
+/ip dns cache flush
+```
+
+Validation: `doubleclick.net` resolves to `0.0.0.0` through the `hex` resolver; the AdGuard
+Home dashboard shows queries from `10.69.50.1`.
+
 ## Post-recovery checks
 
 - Identity, RouterOS version, update channel.
@@ -786,7 +831,8 @@ Backup locations: `network/hex/` (local only; checksums in "Recovery points").
   bandwidth server and automatic SMB/media sharing disabled; on `hap`, IPv4 forwarding
   disabled and no NAT.
 - DHCP from `hex` on Management and from `hap` on the Lab; DNS resolution, internet and
-  HTTPS from a Management and a Lab client.
+  HTTPS from a Management and a Lab client; `/ip dns` `servers` as intended (`10.69.50.11`
+  with the AdGuard Home relay, empty after Procedure H or a backup restore).
 - Lab clients cannot reach administrative services, `192.168.31.1`, the ZTE management
   address `192.168.254.1` or the WAN gateway.
 - SSH from `infra_node` to `hex`.

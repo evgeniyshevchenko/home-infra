@@ -11,9 +11,19 @@ Layer 2 AP, `10.69.99.4`); `hex` `ether3` → `hap` (Lab AP, `10.69.99.2`); `eth
 deployed manually through stages S0–S5 (AD-38, superseding the automated I3–I6 plan); see
 [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) §28. Non-blocking
 follow-ups (bufferbloat, channel optimization, cross-AP Guest isolation, firewall matrix,
-Failsafe and restore tests) are listed in `TODO.md`. **Next milestone:** the `infra_node`
-(Lenovo M715q) infrastructure node; not started. Infrastructure services and Compute
-workloads are not deployed.
+Failsafe and restore tests) are listed in `TODO.md`.
+
+**Milestone 9 (in progress, 2026-12-07):** `infra_node` (Lenovo M715q, `10.69.50.11`) runs
+Docker Engine and AdGuard Home; the `hex` resolver relays DNS to it (AD-39; not strict DNS
+enforcement, fallback untested). Monitoring, logging and the other infrastructure services
+are not deployed; the agreed direct per-VLAN DNS design is not implemented. `compute_node`
+is connected to `ether5` and powered on (DHCP `10.69.70.199`) but not configured; Compute
+workloads are not deployed. See [docs/infra-node.md](docs/infra-node.md) §13–§14. **Next
+operational task:** secure Bitaxe connectivity in IoT VLAN 30 (not started).
+
+**AdGuard Home dashboard:** from `Zeon-Management`, `ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 infra`,
+then `http://localhost:3000`; full procedure in
+[docs/infra-node.md §14.1](docs/infra-node.md#141-adguard-home-dashboard-access-ssh-tunnel).
 
 Historical stage notes (2026-12-05 and 2026-12-06):
 
@@ -55,16 +65,18 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 | [docs/wan-migration.md](docs/wan-migration.md) | Direct ZTE → `hex` WAN migration and upstream isolation automation (2026-12-06, roadmap step 8 before step 7) |
 | [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
 | [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures (incl. `xiaomi_02` Failsafe, Procedure F; `hex` WAN troubleshooting and rollback, Procedure G) |
-| [docs/infra-node.md](docs/infra-node.md) | Infrastructure Node provisioning and hardware acceptance record |
+| [docs/infra-node.md](docs/infra-node.md) | Infrastructure Node provisioning, hardware acceptance, Docker runtime and AdGuard Home deployment and administration (§13–§14) |
 | [TODO.md](TODO.md) | Implementation progress for this site |
 | `network/<device>/observed/` | Sanitized RouterOS configuration snapshots |
+| `servers/infra_node/desired/` | Reviewed `infra_node` configuration: `docker/daemon.json`, `adguardhome/compose.yaml` (applied manually) |
 
 ## Configuration snapshots
 
 Authoritative current baselines (observed state, not deployment scripts):
 
 - `network/hex/observed/hex-wan-ready-7.24.7.rsc` (after I15, 2026-12-06: direct ZTE WAN,
-  AD-33)
+  AD-33). Since 2026-12-07 the running `hex` configuration differs in `/ip dns servers`
+  (`10.69.50.11`, AdGuard Home relay, I18); no new export was taken.
 - `network/hap/observed/hap-zeon-ready-7.24.7.rsc` (after I14, 2026-12-06: `Zeon-` SSIDs)
 
 All other snapshots are historical; `hex-vlan-ready-7.24.7.rsc` is the previous `hex` baseline
@@ -80,6 +92,11 @@ Desired configuration (reviewed source, applied manually, not deployed automatic
 `network/hex/desired/wan-upstream-sync.rsc` is the body of the `hex` system script
 `wan-upstream-sync` (AD-33), not an import script; installation steps are in
 `docs/wan-migration.md` §8 and `docs/recovery.md` Procedure G.
+
+`infra_node` desired files (`servers/infra_node/desired/`, 2026-12-07): `docker/daemon.json`
+(host `/etc/docker/daemon.json`) and `adguardhome/compose.yaml` (host
+`/opt/home-infra/adguardhome`). Persistent AdGuard Home data, the generated `AdGuardHome.yaml`
+and credentials stay on the server and are excluded by `.gitignore`.
 
 No sanitized OpenWrt configuration snapshots exist (`xiaomi_01`, `xiaomi_02`); the stock
 firmware dumps, OpenWrt images and configuration archives of both Xiaomi devices (sensitive,

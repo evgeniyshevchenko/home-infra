@@ -22,3 +22,15 @@ __pycache__/
 *.pyc
 
 .idea/
+
+# Server application data (never in Git): the AdGuard Home persistent data directories
+# (work/, conf/ next to its Compose file), the generated AdGuard Home configuration (contains
+# the administrator password hash) and environment files. Scoped to AdGuard Home so that other
+# services can track declarative configuration in directories named conf/ or work/. Only
+# reviewed desired configuration is tracked in sites/<site>/servers/<device>/desired/.
+# See docs/conventions.md.
+sites/*/servers/**/adguardhome/work/
+sites/*/servers/**/adguardhome/conf/
+AdGuardHome.yaml
+.env
+*.env

@@ -10,9 +10,10 @@ experiments.
 > **Status (2026-12-07):** the `wroclaw_01` network is deployed and operational: direct 5G WAN
 > on the MikroTik router, VLAN segmentation with default-deny firewall policies, management
 > isolation, and two OpenWrt Xiaomi access points plus the Lab AP in the approved topology
-> (Milestone 8 closed). Infrastructure services (DNS filtering, monitoring) are not deployed;
-> the next milestone is the infrastructure node. Several acceptance, recovery and restore
-> tests remain open as follow-ups. Nothing in this repository should be read as a description
+> (Milestone 8 closed). On the infrastructure node, Docker and AdGuard Home DNS filtering
+> (relayed through the router, not strict enforcement) are deployed (Milestone 9 in
+> progress); monitoring, logging and other services are not. Several acceptance, recovery and
+> restore tests remain open as follow-ups. Nothing in this repository should be read as a description
 > of a hardened environment unless it explicitly says so.
 
 ## Principles
@@ -35,7 +36,7 @@ site never affects another.
 
 | Site | Location | Status |
 |---|---|---|
-| [`wroclaw_01`](sites/wroclaw_01/README.md) | Wroclaw, Poland | Network operational (2026-12-07); infrastructure node next |
+| [`wroclaw_01`](sites/wroclaw_01/README.md) | Wroclaw, Poland | Network operational; AdGuard Home (relay) on the infrastructure node (2026-12-07) |
 
 ## Repository layout
 
@@ -52,15 +53,19 @@ site never affects another.
     ├── TODO.md          # site implementation progress
     ├── inventory.yaml   # hardware inventory
     ├── docs/            # architecture, history, recovery
-    └── network/<device>/
-        ├── observed/    # sanitized configuration snapshots (tracked)
-        └── desired/     # reviewed configuration source and scripts (tracked; applied manually)
+    ├── network/<device>/
+    │   ├── observed/    # sanitized configuration snapshots (tracked)
+    │   └── desired/     # reviewed configuration source and scripts (tracked; applied manually)
+    └── servers/<device>/
+        └── desired/     # reviewed server configuration, e.g. Docker, Compose (tracked; applied manually)
 ```
 
 `network/<device>/desired/` exists only where reviewed content exists (`hex`, 2026-12-06;
 `xiaomi_01` `ap.toml`, 2026-12-06). The OpenWrt AP site profile is
-`sites/<site>/network/openwrt-ap.toml`. Directories such as `common/`, `servers/` and `services/` will be added when the
-corresponding work starts.
+`sites/<site>/network/openwrt-ap.toml`. `servers/<device>/desired/` exists for `infra_node`
+(2026-12-07); server application data and generated application configuration are never
+tracked. Directories such as `common/` and `services/` will be added when the corresponding
+work starts.
 
 ## Documentation
 
@@ -104,6 +109,11 @@ python3 scripts/sanitize_rsc.py --check sites/*/network/*/observed/*.rsc
 # OpenWrt AP desired state: exit 0 (exit 7 only while an owner decision is unresolved)
 # (-B: no bytecode caches, so the run writes no files at all)
 python3 -B -m scripts.openwrt_ap --site wroclaw_01 --device xiaomi_01 check
+
+# Server desired configuration: JSON must parse. YAML files are reviewed manually (no YAML
+# parser in the standard library); a YAML syntax check is not Docker Compose validation —
+# `sudo docker compose config` runs only on the server, by the owner
+python3 -m json.tool sites/wroclaw_01/servers/infra_node/desired/docker/daemon.json > /dev/null
 
 # The device-facing I2 commands (docs/openwrt-ap-provisioning.md §13) are not part of local
 # validation: they are run only by the owner, with explicit authorization.

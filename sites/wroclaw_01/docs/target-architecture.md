@@ -264,6 +264,13 @@ The Lab supports two operating modes without client reconfiguration.
   external DNS resolution and internet connectivity are unavailable.
 - Use cases: Bitaxe devices, ESP32 projects, firmware tests, local Stratum servers.
 
+**Bitaxe lifecycle (owner, 2026-12-07).** Lab and IoT are complementary stages, not
+alternatives: the Lab (VLAN 60) is for firmware experiments, initial evaluation and testing
+of potentially untrusted devices; after firmware verification a Bitaxe moves to IoT
+(VLAN 30) as its permanent operational network, with narrowly scoped network permissions
+(the IoT internet policy in §4: explicitly required connectivity only). The IoT permissions
+are not defined or configured yet.
+
 The isolation guarantee assumes that connected test devices do not provide alternate network
 connectivity, bridging, tethering or internet sharing.
 
@@ -403,6 +410,29 @@ deterministic static addressing.
 
 ## 11. DNS
 
+> **Status (2026-12-07, `architecture.md` AD-39, I18).** AdGuard Home is deployed on
+> `infra_node` behind a **DNS relay**: clients keep their gateway DNS address, the `hex`
+> resolver forwards to AdGuard Home (`10.69.50.11`), and AdGuard Home accepts queries only from
+> `hex`. Every zone using the `hex` resolver is currently filtered, including Work; there is no
+> per-client attribution; the retained ZTE dynamic DNS server is an untested potential
+> fallback that can bypass filtering. The relay is intentionally temporary. The owner agreed a
+> **future direct DNS design** (not implemented), which replaces the filtering allocation of
+> the zone table below:
+>
+> | VLAN | Future DNS policy |
+> |---|---|
+> | Work — 10 | Existing MikroTik DNS, no AdGuard (corporate VPN and corporate DNS) |
+> | Home — 20 | Direct AdGuard DNS |
+> | IoT — 30 | Direct AdGuard DNS |
+> | Guest — 40 | Direct AdGuard DNS |
+> | Infrastructure — 50 | Independent MikroTik DNS |
+> | Lab — 60 | Direct AdGuard DNS |
+> | Compute — 70 | Independent MikroTik DNS |
+> | Management — 99 | Independent MikroTik DNS |
+>
+> How the fail-open requirements below apply to the direct design is open (U9). The table and
+> requirements below are the original approved design (2026-12-03), superseded in part.
+
 AdGuard Home runs on the Infrastructure Node. It is a non-critical convenience service, not a
 mandatory dependency for internet access.
 
@@ -461,7 +491,7 @@ RFC 8375 `home.arpa` namespace; convention in `/docs/addressing.md`. Site label 
 | `ollama.wroclaw-01.home.arpa` | `10.69.70.11` (proposed) |
 
 - Service names represent planned services, not deployed services. No local DNS names are
-  deployed yet.
+  deployed yet (AdGuard Home itself runs since 2026-12-07; its name stays proposed).
 - Critical infrastructure names stay resolvable independently of AdGuard where appropriate.
 - DNS name resolution does not grant network access.
 
@@ -478,6 +508,10 @@ The Work zone preserves Palo Alto GlobalProtect operation:
 
 Earlier observations of modem instability with non-SSL VPN operation are historical
 observations, not a confirmed root cause.
+
+Status 2026-12-07: Work DNS currently passes through the AdGuard Home relay (AD-39);
+corporate VPN compatibility with the relay is not tested. In the agreed future design, Work
+stays outside AdGuard filtering.
 
 ## 14. Implementation and migration roadmap
 
@@ -513,7 +547,9 @@ explicit owner approval, a backup, acceptance criteria, rollback and a recovery 
    inter-AP Guest isolation are not validated; tracked as non-blocking follow-ups
    (`../TODO.md`).
 10. Deploy the Infrastructure Node services and AdGuard Home with automatic DNS fail-open. —
-    **next milestone** (`infra_node`, Lenovo M715q); not started.
+    **partly done** 2026-12-07 (Milestone 9, I18): Docker container runtime on `infra_node`
+    and AdGuard Home behind the `hex` DNS relay (AD-39). Open: automatic fail-open (U9), the
+    agreed direct DNS design, monitoring, logging and the other services (`../TODO.md`).
 
 The sequence defines the roadmap; exact command ordering must account for dependencies and
 lockout prevention (the physical recovery mechanism of §9 comes before VLAN filtering or
@@ -548,10 +584,10 @@ roadmap step that depends on it.
 | U6 | Lab DNS: DNS server advertised by `hap` DHCP (`hex` resolver in connected mode), client behavior in offline mode (no external DNS path), optional local name resolution; Lab DHCP reservations | 3 |
 | U7 | OpenWrt: release and hardware-variant support, virtual interface combinations (six virtual access points), bridge/tagging/port configuration incl. the inter-AP trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul; Management Wi-Fi on both Xiaomi devices (AD-18, AD-23): visible Management SSID (5 GHz), WPA2-AES baseline and WPA3 evaluation, WPS disabled, client admission and restriction of management services to authorized paths, same password as U3 (outside Git). Status 2026-12-06: `xiaomi_02` configured (OpenWrt 25.12.6, trunk, six virtual APs, visible `Zeon-Management` with the shared password, WPA2 CCMP, WPS off, SSH-only management restricted to Management; AD-25, AD-27 to AD-29); open: `xiaomi_01`, inter-AP trunk, 802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage. Status 2026-12-07: `xiaomi_01` configured (I17) and the inter-AP trunk `xiaomi_01` `lan1` → `xiaomi_02` WAN in operation; open: 802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage, channel optimization between the two APs | 5 |
 | U8 | Guest client isolation across radios and both access points (OpenWrt and/or `hex`); Guest on `radio1` and `radio2` (AD-25). Status 2026-12-06: per-AP isolation (`isolate`, `bridge_isolate`) implemented on `xiaomi_02` with a limited cross-radio test (AD-30); cross-AP isolation open. Status 2026-12-07: per-AP isolation also on `xiaomi_01` (both Guest bridge ports `isolated=1`); inter-AP isolation deferred (non-blocking) | 6 |
-| U9 | DNS fail-open mechanism on RouterOS: selective forwarding or redirection, TCP/UDP, connection tracking, caching, IPv6 and encrypted-DNS bypass, event logging, final interval and thresholds | 10 |
+| U9 | DNS fail-open mechanism on RouterOS: selective forwarding or redirection, TCP/UDP, connection tracking, caching, IPv6 and encrypted-DNS bypass, event logging, final interval and thresholds. Status 2026-12-07: relay architecture deployed (AD-39), no fail-open mechanism; open: fail-open for the agreed direct DNS design and whether it is still required | 10 |
 | U10 | `hex` WAN addressing behind the ZTE MC889 in bridge mode; preservation of the modem configuration. Status 2026-12-06: `hex` `ether1` connected directly to the ZTE (I15); DHCP-assigned private `/29` observed (an observation, not a parameter); the ZTE appears to operate in IP Passthrough mode, not confirmed — ZTE operating mode, management subnet mask, operator-side NAT and public IPv4 availability not verified; the ZTE PoE injector and its connection to the outdoor unit were not modified | 8 |
 | U11 | DHCP reservation lists per zone (final primary IPs of `infra_node` and `compute_node` decided by AD-24, 2026-12-05) | 2, 10 |
-| U12 | Address range reserved for Docker networks on servers (`/docs/addressing.md` decision 6) | 10 |
+| U12 | Address range reserved for Docker networks on servers (`/docs/addressing.md` decision 6). Status 2026-12-07: Docker installed on `infra_node` without `default-address-pools` (Docker default pools; per `/docs/addressing.md` the default bridge pools do not overlap `10.69.0.0/16`); explicit pools and the reserved range still open | 10 |
 | U13 | IPv6 architecture and security policy (IPv6 routing stays disabled until then) | — |
 | U14 | Acceptance criteria and rollback procedure for each roadmap stage | each step |
 | U15 | Re-addressing of household devices and static reservations when Home moves from `192.168.31.0/24` to `10.69.20.0/24`. Status 2026-12-06: `xiaomi_01` disconnected from the production Ethernet topology (I15); the status of household clients is not reported | 8 |
