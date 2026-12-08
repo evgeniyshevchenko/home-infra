@@ -125,6 +125,10 @@ Site-specific requirements (generic requirements: `/docs/security.md`, firewall 
 - Lab internet access (default-allow in connected mode, AD-20) is egress to the WAN only:
   it never permits access to other VLANs, upstream local networks or modem management.
 - Firewall policies are never weakened automatically when infrastructure services fail.
+- Upstream management (status 2026-12-08, AD-40): the only implemented exception to upstream
+  isolation is Management → ZTE Web UI (`192.168.254.1`, TCP 80/443); it is a "Management →
+  approved" administrative path. Modem management stays unreachable from every other zone,
+  including the Lab.
 - Traffic between devices in the same VLAN does not normally pass through the inter-VLAN
   firewall on `hex`; it is bridged at Layer 2 by the access point or port it shares.
 
@@ -545,7 +549,10 @@ explicit owner approval, a backup, acceptance criteria, rollback and a recovery 
    and IoT without internet verified; speed tests recorded, high latency under load observed
    (possible bufferbloat). GlobalProtect, roaming, coverage, the complete firewall matrix and
    inter-AP Guest isolation are not validated; tracked as non-blocking follow-ups
-   (`../TODO.md`).
+   (`../TODO.md`). Progress 2026-12-08: initial Internet performance investigation (wired
+   and Wi-Fi throughput, `hex` CPU and link, latency, ZTE radio baseline;
+   `wan-migration.md` §14); root cause of the reduced throughput and of the loaded latency
+   not established.
 10. Deploy the Infrastructure Node services and AdGuard Home with automatic DNS fail-open. —
     **partly done** 2026-12-07 (Milestone 9, I18): Docker container runtime on `infra_node`
     and AdGuard Home behind the `hex` DNS relay (AD-39). Open: automatic fail-open (U9), the
@@ -585,7 +592,7 @@ roadmap step that depends on it.
 | U7 | OpenWrt: release and hardware-variant support, virtual interface combinations (six virtual access points), bridge/tagging/port configuration incl. the inter-AP trunk, 802.11k/v/r, channel plan, 5 GHz coverage, gigabit backhaul; Management Wi-Fi on both Xiaomi devices (AD-18, AD-23): visible Management SSID (5 GHz), WPA2-AES baseline and WPA3 evaluation, WPS disabled, client admission and restriction of management services to authorized paths, same password as U3 (outside Git). Status 2026-12-06: `xiaomi_02` configured (OpenWrt 25.12.6, trunk, six virtual APs, visible `Zeon-Management` with the shared password, WPA2 CCMP, WPS off, SSH-only management restricted to Management; AD-25, AD-27 to AD-29); open: `xiaomi_01`, inter-AP trunk, 802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage. Status 2026-12-07: `xiaomi_01` configured (I17) and the inter-AP trunk `xiaomi_01` `lan1` → `xiaomi_02` WAN in operation; open: 802.11k/v/r and roaming, WPA3 evaluation, 5 GHz coverage, channel optimization between the two APs | 5 |
 | U8 | Guest client isolation across radios and both access points (OpenWrt and/or `hex`); Guest on `radio1` and `radio2` (AD-25). Status 2026-12-06: per-AP isolation (`isolate`, `bridge_isolate`) implemented on `xiaomi_02` with a limited cross-radio test (AD-30); cross-AP isolation open. Status 2026-12-07: per-AP isolation also on `xiaomi_01` (both Guest bridge ports `isolated=1`); inter-AP isolation deferred (non-blocking) | 6 |
 | U9 | DNS fail-open mechanism on RouterOS: selective forwarding or redirection, TCP/UDP, connection tracking, caching, IPv6 and encrypted-DNS bypass, event logging, final interval and thresholds. Status 2026-12-07: relay architecture deployed (AD-39), no fail-open mechanism; open: fail-open for the agreed direct DNS design and whether it is still required | 10 |
-| U10 | `hex` WAN addressing behind the ZTE MC889 in bridge mode; preservation of the modem configuration. Status 2026-12-06: `hex` `ether1` connected directly to the ZTE (I15); DHCP-assigned private `/29` observed (an observation, not a parameter); the ZTE appears to operate in IP Passthrough mode, not confirmed — ZTE operating mode, management subnet mask, operator-side NAT and public IPv4 availability not verified; the ZTE PoE injector and its connection to the outdoor unit were not modified | 8 |
+| U10 | `hex` WAN addressing behind the ZTE MC889 in bridge mode; preservation of the modem configuration. Status 2026-12-06: `hex` `ether1` connected directly to the ZTE (I15); DHCP-assigned private `/29` observed (an observation, not a parameter); the ZTE appears to operate in IP Passthrough mode, not confirmed — ZTE operating mode, management subnet mask, operator-side NAT and public IPv4 availability not verified; the ZTE PoE injector and its connection to the outdoor unit were not modified. Status 2026-12-08: ZTE firmware `BD_LIVEWIREUKMC889V1.0.0B07`, operator Play, 5G n78 observed (radio baseline `wan-migration.md` §14.4); Web UI reachable from Management only (AD-40); operating mode still not verified | 8 |
 | U11 | DHCP reservation lists per zone (final primary IPs of `infra_node` and `compute_node` decided by AD-24, 2026-12-05) | 2, 10 |
 | U12 | Address range reserved for Docker networks on servers (`/docs/addressing.md` decision 6). Status 2026-12-07: Docker installed on `infra_node` without `default-address-pools` (Docker default pools; per `/docs/addressing.md` the default bridge pools do not overlap `10.69.0.0/16`); explicit pools and the reserved range still open | 10 |
 | U13 | IPv6 architecture and security policy (IPv6 routing stays disabled until then) | — |

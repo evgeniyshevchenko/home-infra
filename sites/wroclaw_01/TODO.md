@@ -153,7 +153,8 @@ Approval covers the design only; every item under "Unresolved implementation det
   `hex` `ether1` connected directly to the ZTE (I15); DHCP-assigned private `/29` observed.
   Open: verify the ZTE operating mode (IP Passthrough likely, not confirmed), the ZTE management
   subnet mask (`192.168.254.0/24` protected conservatively), operator-side NAT and public IPv4
-  availability.
+  availability. Progress 2026-12-08: ZTE Web UI reachable from Management (I19, AD-40);
+  firmware, operator and radio baseline recorded (`docs/wan-migration.md` §14.4).
 - [ ] U11 — DHCP reservation lists (final primary IPs of `infra_node` and `compute_node`
   decided 2026-12-05, AD-24).
 - [ ] U12 — Docker address range on servers (`/docs/addressing.md` decision 6). Docker is
@@ -370,8 +371,9 @@ change with owner approval, backup, acceptance criteria and rollback.
 - [ ] Acceptance of an additional Infrastructure DHCP client (VLAN 50 pool).
 - [ ] Deploy local DNS names (`*.wroclaw-01.home.arpa`, AD-15).
 - [ ] Network throughput and load testing. Internet speed tests recorded 2026-12-07 (Home
-  243/7.14, Guest 207/6.07, Work 228/7.55 Mbps down/up); LAN throughput not measured.
-  Bufferbloat: see "Network follow-ups".
+  243/7.14, Guest 207/6.07, Work 228/7.55 Mbps down/up) and 2026-12-08 (wired `infra_node`
+  mean 275.73/21.00 Mbps; `docs/wan-migration.md` §14); LAN throughput not measured.
+  Bufferbloat and periodic monitoring: see "Network follow-ups".
 - [ ] Remove the bootstrap-era static DNS entry `router.lan` → `192.168.88.1` on `hex`
   (open cleanup; no live change made in Milestone 7).
 - [ ] Review the necessary ICMP types and rate limiting for ICMP accepted on the `hex` input
@@ -388,7 +390,8 @@ change with owner approval, backup, acceptance criteria and rollback.
 - Bitaxe lifecycle (`docs/target-architecture.md` §8): Lab VLAN 60 for firmware experiments,
   initial evaluation and testing of potentially untrusted devices; IoT VLAN 30 as the
   permanent operational network after firmware verification, with narrowly scoped
-  permissions. The Lab and IoT items below are complementary stages.
+  permissions. The Lab and IoT items below are complementary stages. Bitaxe firmware work is
+  an external dependency handled in the separate Arduino project (outside this repository).
 - [ ] **Next operational task:** secure Bitaxe connectivity in IoT VLAN 30 with narrowly
   scoped network permissions (operational stage, after firmware verification; owner,
   2026-12-07). Not started; the Bitaxe has not joined the network; no firewall rules exist.
@@ -396,17 +399,37 @@ change with owner approval, backup, acceptance criteria and rollback.
   internet).
 - [ ] Bitaxe test against a local Stratum server without internet access (offline Lab mode,
   evaluation stage).
-- [ ] Sanitized snapshots and backups after each successful implementation stage.
+- [ ] Sanitized snapshots and backups after each successful implementation stage. Pending
+  for `hex`: a new export, sanitized snapshot and binary backup covering both runtime changes
+  since `hex-wan-ready-7.24.7` — the AdGuard Home DNS relay (I18, 2026-12-07) and the
+  `Management: ZTE Web UI` exception (I19, 2026-12-08). Historical snapshots stay unchanged.
 
 ## Network follow-ups (deferred, non-blocking; recorded at M8 closure, 2026-12-07)
 
 These do not reopen the completed network deployment.
 
-- [ ] (deferred) Bufferbloat investigation and queue management on `hex` (high latency under
-  load observed; bottleneck not established).
-- [ ] (deferred) 5G WAN performance investigation (ZTE MC889; operating mode still U10).
+- [ ] (deferred) Bufferbloat investigation and possible traffic shaping / queue management
+  on `hex`. Observed: wired loaded latency about 190–440 ms (2026-12-08) and Wi-Fi latency
+  above two seconds under upload load (2026-12-07). Location and mechanism not established;
+  Ethernet error counters and queue configuration not fully evaluated
+  (`docs/wan-migration.md` §14).
+- [ ] 5G WAN performance investigation (ZTE MC889; operating mode still U10). Initial
+  investigation done 2026-12-08 (`docs/wan-migration.md` §14): no WAN negotiation bottleneck,
+  no sampled `hex` CPU saturation; mobile radio conditions and operator capacity are leading
+  suspects, not proven. Automatic network selection retained. Open (deferred):
+  - [ ] ZTE radio metrics collection through a local read-only interface, if supported.
+  - [ ] Optional test with an Orange or T-Mobile SIM (nearby n78-capable base station).
+  - [ ] Direct throughput test on the ZTE or a `hex` bypass test, if justified.
+- [ ] (deferred) Recheck `hex` CPU utilization if WAN throughput recovers to about 600 Mbps
+  (no saturation sampled at about 293 Mbps; FastTrack stays disabled; no routing, queue or
+  firewall change based on current results).
+- [ ] (deferred) Periodic wired Internet throughput monitoring from `infra_node` (Speedtest
+  CLI, `docs/infra-node.md` §15) with controlled data usage and narrow, approved firewall
+  permissions (currently only temporary TCP 8080 exceptions, removed after use).
 - [ ] (deferred) Radio channel optimization between `xiaomi_01` and `xiaomi_02` (co-channel
-  baseline, AD-36; U7).
+  baseline, AD-36; U7), together with the Step 6 sub-item "Investigate Wi-Fi latency spikes;
+  RF optimization" (local spikes MacBook → `hex` up to 85.7 ms on 2026-12-08, cause not
+  established).
 - [ ] (deferred) Inter-AP Guest client isolation — U8.
 - [ ] (deferred) Complete firewall policy matrix validation — Step 6 sub-item "Verify VLAN
   connectivity and firewall isolation" (now covering both APs).
@@ -441,7 +464,9 @@ These do not reopen the completed runtime and AdGuard Home deployment.
   internal DNS name alone is not an access-control mechanism. Today: SSH tunnel only
   (`docs/infra-node.md` §14).
 - [ ] (deferred) Uptime Kuma.
-- [ ] (deferred) Prometheus and Grafana.
+- [ ] (deferred) Prometheus and Grafana, including ZTE metrics (SINR, signal strength, band,
+  PCI, cell changes) and connectivity, depending on the read-only ZTE metrics collection
+  ("Network follow-ups").
 - [ ] (deferred) Centralized logging with Loki and Alloy.
 - [ ] (deferred) Further `infra_node` automation, only when justified (AD-21, KISS).
 

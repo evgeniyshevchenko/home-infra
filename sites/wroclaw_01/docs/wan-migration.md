@@ -9,6 +9,9 @@ Labels: **verified** (checked by Claude in local files or the sanitized export),
 the owner). All live changes and practical tests below were performed by the owner; this
 document records them and changes nothing.
 
+Added 2026-12-08: the permanent Management → ZTE Web UI exception (§13, I19, AD-40) and the
+initial Internet performance diagnostics (§14).
+
 ## 1. Summary and execution order
 
 - Roadmap step 8 (`target-architecture.md` §14, "Migrate the ZTE MC889 WAN connectivity
@@ -167,6 +170,9 @@ Applied:
 | Management → `hex` DNS | PASS |
 | Management → Internet HTTPS | PASS |
 | `hex` → `192.168.254.1` ICMP | PASS, average 0.818 ms |
+
+Update 2026-12-08: Management → `192.168.254.1` TCP 80/443 is now permitted by a narrow
+exception (§13, AD-40). The table above is the historical result of 2026-12-06.
 
 ## 8. WAN subnet automation (blocks 85.5–85.11)
 
@@ -489,3 +495,218 @@ baseline was regenerated.
 - Review of ICMP accepted on the `hex` input chain from WAN.
 - Household client status and re-addressing (U15; not reported).
 - Restore tests for the new backups.
+- Update 2026-12-08: ZTE management access (§13) and the performance investigation (§14)
+  are recorded; their follow-ups are tracked in `../TODO.md` ("Network follow-ups").
+
+## 13. Permanent ZTE management access (2026-12-08)
+
+Owner-deployed on `hex` on 2026-12-08 (I19, AD-40). It is a narrow exception to the upstream
+isolation of AD-33: Management VLAN only (ingress `vlan99-management`, source
+`10.69.99.0/24`), a single destination host (`192.168.254.1`), TCP 80 and 443 only, toward
+the `WAN` interface list. ICMP and every other address in `192.168.254.0/24` stay blocked by
+`FORWARD: isolate upstream networks`, and every other VLAN stays isolated from the ZTE.
+
+ZTE administration URL: `http://192.168.254.1` (from a Management client). The ZTE
+administrator credentials are kept outside the repository.
+
+**Deployed rule** (properties as reported):
+
+```routeros
+chain=VLAN-FORWARD action=accept protocol=tcp src-address=10.69.99.0/24
+dst-address=192.168.254.1 in-interface=vlan99-management out-interface-list=WAN
+dst-port=80,443 comment="Management: ZTE Web UI"
+```
+
+**Required position** in `VLAN-FORWARD` (deployed order):
+
+1. `FORWARD: drop invalid`
+2. `FORWARD: validate source network`
+3. `Management: ZTE Web UI`
+4. `FORWARD: isolate upstream networks`
+5. `FORWARD: allow established and related`
+
+Invariant: the exception stays **after** source validation (so only genuine Management
+sources reach it) and **before** upstream isolation (otherwise the isolation rule drops the
+traffic). It sits before the established/related rule because new connections must be
+accepted before the upstream drop; replies still pass the established/related rule.
+
+**Owner-executed command** (2026-12-08, on `hex` over Management SSH; verbatim):
+
+```routeros
+/ip firewall filter add chain=VLAN-FORWARD action=accept protocol=tcp src-address=10.69.99.0/24 dst-address=192.168.254.1 in-interface=vlan99-management out-interface-list=WAN dst-port=80,443 comment="Management: ZTE Web UI" place-before=[find where chain="VLAN-FORWARD" and comment="FORWARD: isolate upstream networks"]
+```
+
+**Repository reproduction procedure** (documentation only, **not tested**; for re-adding the
+rule after a restore or rebuild, with owner approval). It wraps the executed command in a
+duplicate check. Check for an existing rule first:
+
+```routeros
+/ip firewall filter print count-only where chain=VLAN-FORWARD comment="Management: ZTE Web UI"
+```
+
+Add only if the count is `0` (same parameters as the executed command; inside `do={}` the
+`find` needs the full menu path):
+
+```routeros
+:if ([:len [/ip firewall filter find where chain="VLAN-FORWARD" and comment="Management: ZTE Web UI"]] = 0) do={
+  /ip firewall filter add chain=VLAN-FORWARD action=accept protocol=tcp \
+    src-address=10.69.99.0/24 dst-address=192.168.254.1 \
+    in-interface=vlan99-management out-interface-list=WAN dst-port=80,443 \
+    comment="Management: ZTE Web UI" \
+    place-before=[/ip firewall filter find where chain="VLAN-FORWARD" and comment="FORWARD: isolate upstream networks"]
+}
+```
+
+Ordering verification (repository procedure, not run from the repository; expected: the five
+comments above in this order at the top of the chain, exactly one `Management: ZTE Web UI`):
+
+```routeros
+:foreach r in=[/ip firewall filter find where chain=VLAN-FORWARD] do={ :put [/ip firewall filter get $r comment] }
+/ip firewall filter print stats where chain=VLAN-FORWARD comment="Management: ZTE Web UI"
+```
+
+Rollback (repository procedure, not tested; removes only this exception; upstream isolation
+then blocks the ZTE again):
+
+```routeros
+/ip firewall filter remove [find where chain=VLAN-FORWARD comment="Management: ZTE Web UI"]
+/ip firewall filter print count-only where chain=VLAN-FORWARD comment="Management: ZTE Web UI"
+```
+
+Expected count after rollback: `0`.
+
+**Verification (owner, 2026-12-08) — directly tested:**
+
+- Management VLAN: HTTP Web UI reachable and administrator login successful; `curl` returned
+  HTTP 302 redirect to `/index.html`.
+- Home VLAN: TCP 80 to `192.168.254.1` timed out (as expected).
+- Rule counters showed matching traffic.
+- `FORWARD: isolate upstream networks` remains present and active.
+
+**Not independently tested:** HTTPS (TCP 443) to the ZTE; ICMP to the ZTE (expected
+blocked); isolation of the other VLANs (Work, IoT, Guest, Infrastructure, Lab, Compute) from
+the ZTE; the complete inter-VLAN security matrix. These follow from the configured policy;
+they were not retested after the change.
+
+No new `hex` export or backup was taken; the running configuration differs from
+`hex-wan-ready-7.24.7` (`architecture.md` §3.12).
+
+## 14. Internet performance diagnostics (2026-12-08)
+
+Initial investigation by the owner; all values owner-reported. Labels: **observed**
+(measured), **hypothesis** (not established), **not tested**.
+
+### 14.1 Throughput
+
+Historical download speed (before the current period): approximately 600 Mbps
+(owner-reported, `inventory.yaml`).
+
+2026-12-07, Wi-Fi (`xiaomi-openwrt-migration.md` §28.7):
+
+| Network | Download Mbps | Upload Mbps |
+|---|---:|---:|
+| Zeon-Home | 243 | 7.14 |
+| Zeon-Guest | 207 | 6.07 |
+| Zeon-Work | 228 | 7.55 |
+
+Under upload load on Wi-Fi, latency exceeded two seconds on 2026-12-07 (owner-reported).
+
+2026-12-08, MacBook on Wi-Fi: download 326.24 Mbps, upload 21.10 Mbps; idle latency 27 ms,
+loaded download latency 214 ms, loaded upload latency 357 ms.
+
+2026-12-08, wired `infra_node` (`hex` `ether4`), Ookla Speedtest CLI against Play Warszawa,
+server ID 37249 (`infra-node.md` §15):
+
+| Test | Download Mbps | Upload Mbps | Idle RTT ms | Loaded DL RTT ms | Loaded UL RTT ms |
+|---|---:|---:|---:|---:|---:|
+| 1 | 259.72 | 21.41 | 24.99 | 191.17 | 438.16 |
+| 2 | 274.14 | 22.15 | 24.87 | 221.44 | 418.95 |
+| 3 | 293.33 | 19.44 | 24.96 | 228.96 | 406.88 |
+
+Mean wired download 275.73 Mbps, mean wired upload 21.00 Mbps. Reproduction (only with a
+temporary, authorized TCP 8080 exception, `infra-node.md` §15):
+
+```bash
+speedtest --server-id=37249
+```
+
+The wired loaded latency of 2026-12-08 (about 190–440 ms) is distinct from the earlier Wi-Fi
+observation (above two seconds under upload load, 2026-12-07); the measurements were taken on
+different days, media and clients.
+
+### 14.2 `hex`
+
+- `ether1` (WAN): link OK, auto-negotiation completed, 1 Gbps full duplex.
+- FastTrack remains disabled.
+- CPU sampled about once per second during the third wired test:
+
+  ```routeros
+  :for i from=1 to=60 do={ :put ("Time: " . [/system clock get time]); /system resource cpu print without-paging; :delay 1s }
+  ```
+
+  Observed: CPU0 peak 67%, CPU1 peak 54%, peak simultaneous average 57.5%; most load was IRQ
+  processing; idle about 0–3%; no sampled core reached saturation.
+
+No CPU saturation was observed at about 293 Mbps download. This does not establish routing
+capacity at 600 Mbps or more, and one-second sampling does not conclusively exclude every
+`hex` forwarding bottleneck (e.g. short bursts, queueing). Ethernet error counters and queue
+configuration were not fully evaluated. No FastTrack, routing, queue or firewall change is
+made on the basis of these results.
+
+### 14.3 Latency (sequential, not simultaneous)
+
+| Path | Packets | Loss | Min / avg / max RTT ms |
+|---|---:|---:|---|
+| ZTE → `1.1.1.1` | 4 | 0% | 19.072 / 27.460 / 35.246 |
+| MacBook (Wi-Fi) → `1.1.1.1` | 20 | 0% | 24.562 / 55.679 / 164.877 |
+| MacBook (Wi-Fi) → `hex` `10.69.99.1` | 20 | 0% | 5.924 / 17.601 / 85.674 |
+
+Local latency spikes (MacBook → `hex`) occur independently of the mobile WAN; their cause is
+not established. Substantial loaded latency was observed on both wired and wireless clients,
+consistent with bufferbloat; its **location and mechanism are not established** (ZTE/mobile
+network, `hex` queueing or Wi-Fi are not distinguished).
+
+### 14.4 ZTE radio baseline (2026-12-08, about 18:07 local time)
+
+| Item | Value |
+|---|---|
+| Device | ZTE MC889 |
+| Operator | Play |
+| Firmware | `BD_LIVEWIREUKMC889V1.0.0B07` |
+| Network | 5G |
+| Band | n78 |
+| NR-ARFCN | 639072 |
+| Frequency | 3586.08 MHz |
+| Signal strength | −93 dBm |
+| SINR | 4.5 dB |
+| PCI | 73 |
+| Cell ID | 82375735 |
+| CA status | No CA |
+| LTE metrics | absent |
+
+- SA operation is suspected, not confirmed. The exact meaning of the displayed signal
+  strength and CA status is not independently established.
+- Band and cell locks were inspected, not changed.
+- The nearby Play base station WRO1313 has no listed n78 service (owner's investigation); the
+  more distant WRO3064 has n78. The physical serving cell is **not** confirmed.
+- An earlier owner experiment with forced selection of a distant cell gave about 15% higher
+  download but 7–10 times lower upload. **Automatic network selection is retained.**
+- Hypotheses (not established): weather-related propagation changes, obstruction,
+  interference, cell selection, base station utilization.
+
+### 14.5 Conclusion
+
+The initial Internet performance investigation is complete:
+
+- No WAN Ethernet negotiation bottleneck was identified.
+- No sampled CPU saturation on `hex` at the tested throughput.
+- Based on the available sequential measurements, Wi-Fi is unlikely to be the primary
+  throughput limitation.
+- Local network latency variability remains unresolved.
+- Mobile radio conditions and operator capacity are the leading suspects, **not** proven root
+  causes.
+- Not performed: direct throughput testing on the ZTE or bypassing `hex`; full evaluation of
+  Ethernet error counters and queue configuration.
+- Not all network equipment limitations have been conclusively excluded.
+
+Follow-ups: `../TODO.md` ("Network follow-ups").

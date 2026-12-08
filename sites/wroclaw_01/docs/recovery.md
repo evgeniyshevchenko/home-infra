@@ -149,6 +149,9 @@ password (reported by the owner, 2026-12-03; not independently verified).
 
 Which architecture each backup restores:
 
+- **ZTE management exception (2026-12-08, I19):** all `hex` backups also predate the
+  `Management: ZTE Web UI` rule; after a restore, re-add it with the duplicate check and
+  `place-before` procedure in `wan-migration.md` §13, if still wanted.
 - **DNS relay (2026-12-07, I18):** all `hex` backups predate the AdGuard Home relay; restoring
   one reverts `hex` to direct upstream DNS (no static servers). Re-apply the relay only after
   AdGuard Home is verified (Procedure H). No backup of the AdGuard Home configuration exists;
@@ -833,6 +836,10 @@ Home dashboard shows queries from `10.69.50.1`.
 - DHCP from `hex` on Management and from `hap` on the Lab; DNS resolution, internet and
   HTTPS from a Management and a Lab client; `/ip dns` `servers` as intended (`10.69.50.11`
   with the AdGuard Home relay, empty after Procedure H or a backup restore).
+- Expected (configured policy; verify as part of the checks, not a recorded test result):
+  Management clients reach the ZTE Web UI at `http://192.168.254.1` (TCP 80/443 only, AD-40)
+  and the rule `Management: ZTE Web UI` sits directly before
+  `FORWARD: isolate upstream networks`; all other VLANs cannot reach `192.168.254.1`.
 - Lab clients cannot reach administrative services, `192.168.31.1`, the ZTE management
   address `192.168.254.1` or the WAN gateway.
 - SSH from `infra_node` to `hex`.

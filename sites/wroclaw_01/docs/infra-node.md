@@ -143,7 +143,7 @@ startup of the `iperf3` daemon was declined.
 
 The base Ubuntu system services and OpenSSH Server are present. Installed and enabled
 services were reviewed on 2026-12-05 (§10). Since 2026-12-07: Docker Engine (§13) and AdGuard
-Home (§14). Monitoring, centralized logging and the other infrastructure services are not
+Home (§14). Since 2026-12-08: Ookla Speedtest CLI (§15, diagnostic tool, not a service). Monitoring, centralized logging and the other infrastructure services are not
 deployed (roadmap step 10, `../TODO.md`).
 
 ## 7. Hardware acceptance tests (2026-12-04)
@@ -591,3 +591,57 @@ relay); the DNS fallback through the ZTE dynamic server; corporate VPN compatibi
 backup and restore of the AdGuard Home configuration (no backup exists); start of Docker and
 AdGuard Home after a host reboot. Rollback of the relay: `recovery.md` Procedure H. Follow-ups:
 `../TODO.md` ("Infrastructure services follow-ups").
+
+## 15. Ookla Speedtest CLI (2026-12-08)
+
+Owner-installed diagnostic tool for wired Internet throughput measurements
+(`wan-migration.md` §14). It is not a service and runs only on demand.
+
+| Item | Value |
+|---|---|
+| Version | Ookla Speedtest CLI 1.2.0.84, Linux x86_64 (official) |
+| Source | `https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz` |
+| Installed as | `/usr/local/bin/speedtest` (manual install; not updated by APT) |
+| Check | `speedtest --version` ran successfully |
+
+**Network restriction.** The Infrastructure WAN policy on `hex` permits TCP 80/443, UDP 123
+and ICMP only; Speedtest servers use TCP 8080, so the CLI does not work under the permanent
+policy. On 2026-12-08 temporary TCP and UDP 8080 exceptions were used first; a later test
+showed that **TCP 8080 alone was sufficient** for download and upload measurements against
+server 37249. With TCP-only access the CLI could not measure packet loss; whether UDP 8080 is
+required for that is not conclusively established. All temporary Speedtest rules were
+removed after testing and their absence was explicitly verified (owner). **No permanent
+Speedtest permission exists, and none is part of the desired state.**
+
+**Temporary access — owner-executed commands** (2026-12-08, on `hex` over Management SSH;
+verbatim). The TCP 8080 exception for `infra_node` only, placed before the default deny by
+comment:
+
+```routeros
+/ip firewall filter add chain=VLAN-FORWARD action=accept protocol=tcp src-address=10.69.50.11 in-interface=vlan50-infrastructure out-interface-list=WAN dst-port=8080 comment="TEMP: Infra Speedtest TCP" place-before=[find where chain="VLAN-FORWARD" and comment="FORWARD: default deny"]
+```
+
+The upstream isolation rule stays earlier in the chain, so the exception cannot reach the
+ZTE or other upstream networks. Measurement on `infra_node`:
+
+```bash
+speedtest --server-id=37249
+```
+
+Final cleanup and absence verification (the `print` returned empty output):
+
+```routeros
+/ip firewall filter remove [find where comment="TEMP: Infra Speedtest TCP"]
+/ip firewall filter print detail where comment~"^TEMP: Infra Speedtest"
+```
+
+The commands for the earlier temporary UDP 8080 rule were not supplied; its removal is
+covered by the owner's verification that no temporary Speedtest rules remain. For a future
+session, repeat the same add, test, remove and absence-check sequence with owner approval;
+it remains a temporary procedure, not a permanent permission.
+
+**Future monitoring considerations** (deferred, `../TODO.md`): periodic measurements consume
+mobile data (each full test transfers a substantial amount of data), so any schedule must
+control data usage; a permanent permission would need to be narrow (source `10.69.50.11`,
+TCP 8080, ideally fixed servers) and approved as a firewall change; results could feed the
+planned Prometheus/Grafana monitoring. Nothing of this is implemented.

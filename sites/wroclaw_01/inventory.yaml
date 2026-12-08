@@ -33,11 +33,18 @@ devices:
       PoE injector LAN/Data port to hex ether1 since 2026-12-06 (I15; previously via xiaomi_01);
       injector and outdoor-unit connection not modified
     operating_mode: unverified  # IP Passthrough likely, not confirmed (U10); DHCP-assigned private /29 observed on hex
+    operator: Play
+    firmware: BD_LIVEWIREUKMC889V1.0.0B07  # observed in the Web UI, 2026-12-08
+    management: >-
+      Web UI http://192.168.254.1, reachable from the Management VLAN only (hex rule
+      "Management: ZTE Web UI", TCP 80/443, AD-40, 2026-12-08); credentials outside the
+      repository; dated radio and throughput diagnostics in docs/wan-migration.md §14
     specs:
-      internet_bandwidth: ~600 Mbps
+      internet_bandwidth: ~600 Mbps  # historical; not reached in the 2026-12-08 measurements (docs/wan-migration.md §14)
     verification:
       model: reported
       specs: reported
+      firmware: verified  # seen by the owner in the Web UI
     target:
       status: approved
       role: WAN connectivity in bridge mode to hex ether1
@@ -261,6 +268,7 @@ devices:
       docker_compose: v5.8.1
       containerd: 2.4.2
       runc: 1.5.3
+      speedtest_cli: 1.2.0.84  # Ookla, /usr/local/bin/speedtest, 2026-12-08; docs/infra-node.md §15
     services:  # owner-reported, 2026-12-07; docs/infra-node.md §14
       adguardhome:
         image: adguard/adguardhome:latest  # exact version and digest not collected; pinning deferred

@@ -21,6 +21,11 @@ is connected to `ether5` and powered on (DHCP `10.69.70.199`) but not configured
 workloads are not deployed. See [docs/infra-node.md](docs/infra-node.md) §13–§14. **Next
 operational task:** secure Bitaxe connectivity in IoT VLAN 30 (not started).
 
+**2026-12-08:** the ZTE Web UI (`http://192.168.254.1`) is reachable from the Management
+VLAN only (I19, AD-40); an initial Internet performance investigation is recorded in
+[docs/wan-migration.md](docs/wan-migration.md) §14 (root cause not established; follow-ups in
+`TODO.md`).
+
 **AdGuard Home dashboard:** from `Zeon-Management`, `ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 infra`,
 then `http://localhost:3000`; full procedure in
 [docs/infra-node.md §14.1](docs/infra-node.md#141-adguard-home-dashboard-access-ssh-tunnel).
@@ -62,7 +67,7 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 | [docs/target-architecture.md](docs/target-architecture.md) | Approved target network architecture and migration roadmap (network implemented; services pending) |
 | [docs/vlan-migration.md](docs/vlan-migration.md) | VLAN segmentation and network migration record (Milestone 7, 2026-12-05) |
 | [docs/xiaomi-openwrt-migration.md](docs/xiaomi-openwrt-migration.md) | `xiaomi_02` OpenWrt migration and Layer 2 AP configuration; `xiaomi_01` firmware installation (§27) and deployment with the AD-16 cutover (§28) (Milestone 8, closed 2026-12-07) |
-| [docs/wan-migration.md](docs/wan-migration.md) | Direct ZTE → `hex` WAN migration and upstream isolation automation (2026-12-06, roadmap step 8 before step 7) |
+| [docs/wan-migration.md](docs/wan-migration.md) | Direct ZTE → `hex` WAN migration and upstream isolation automation (2026-12-06, roadmap step 8 before step 7); ZTE management access and Internet performance diagnostics (§13–§14, 2026-12-08) |
 | [docs/bootstrap-history.md](docs/bootstrap-history.md) | Snapshot timeline and lessons learned |
 | [docs/recovery.md](docs/recovery.md) | Maintenance access and recovery procedures (incl. `xiaomi_02` Failsafe, Procedure F; `hex` WAN troubleshooting and rollback, Procedure G) |
 | [docs/infra-node.md](docs/infra-node.md) | Infrastructure Node provisioning, hardware acceptance, Docker runtime and AdGuard Home deployment and administration (§13–§14) |
@@ -75,8 +80,9 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 Authoritative current baselines (observed state, not deployment scripts):
 
 - `network/hex/observed/hex-wan-ready-7.24.7.rsc` (after I15, 2026-12-06: direct ZTE WAN,
-  AD-33). Since 2026-12-07 the running `hex` configuration differs in `/ip dns servers`
-  (`10.69.50.11`, AdGuard Home relay, I18); no new export was taken.
+  AD-33). The running `hex` configuration differs in `/ip dns servers` (`10.69.50.11`,
+  AdGuard Home relay, I18, 2026-12-07) and in the `Management: ZTE Web UI` firewall rule
+  (I19, 2026-12-08); no new export was taken.
 - `network/hap/observed/hap-zeon-ready-7.24.7.rsc` (after I14, 2026-12-06: `Zeon-` SSIDs)
 
 All other snapshots are historical; `hex-vlan-ready-7.24.7.rsc` is the previous `hex` baseline
