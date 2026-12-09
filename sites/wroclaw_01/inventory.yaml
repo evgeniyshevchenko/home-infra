@@ -58,7 +58,7 @@ devices:
       allocation in use since 2026-12-07 (I17): ether2 xiaomi_01, ether3 hap, ether4
       Infrastructure access port, ether5 Compute access port; DNS resolver forwards to AdGuard
       Home on infra_node (servers=10.69.50.11, ZTE dynamic server retained; 2026-12-07, I18,
-      AD-39; owner-reported, not in any export)
+      AD-39; in hex-2026-12-09); Management-only ZTE Web UI exception (I19, AD-40)
     status: available
     model: MikroTik hEX refresh E50UG
     specs:
@@ -223,13 +223,17 @@ devices:
       timezone: reported         # owner, 2026-12-06, after reboot
       configuration: reported    # owner runtime checks and reboot persistence, 2026-12-06; no sanitized snapshot
       wan_link: reported         # 1000 Mbps full duplex (link negotiation; throughput not measured)
-      config_backups: verified   # local SHA-256 match, 2026-12-06; restore not tested
+      config_backups: verified   # local SHA-256 match, 2026-12-06; restore not tested; predate the 2026-12-08 LAN port change (refresh open)
+      lan_access_ports: reported # owner, 2026-12-08: bridge vlan show and working wired devices; reboot persistence not tested
       failsafe_access: verified  # owner test 2026-12-06 (M8c): LAN1 192.168.1.1 via hap Recovery Gateway; repair/restore not tested
       root_password_change: unverified
     configuration:               # 2026-12-06, owner-reported (docs/xiaomi-openwrt-migration.md §15-§20)
       management: 10.69.99.4/24 on br-trunk.99 (interface management); gateway and DNS 10.69.99.1
       trunk: br-trunk, VLAN filtering; wan tagged 10, 20, 30, 40, 99; no PVID, no VLAN 1
-      lan_ports: lan1-lan3 unused, administratively down, outside any bridge  # unused ports only (AD-28); the xiaomi_01 inter-AP LAN trunk (AD-16) is not affected
+      lan_ports: >-
+        lan1 and lan2 untagged Home VLAN 20 access ports (PVID, egress untagged) in br-trunk
+        for wired household devices since 2026-12-08 (I20, AD-41); lan3 unused, outside any
+        bridge (AD-28). Before 2026-12-08: lan1-lan3 unused, administratively down
       radios: radio0 ch 1 HT20 (IoT), radio1 ch 36 HE80 (Work, Home, Guest, Management), radio2 ch 11 HE20 (Guest); country PL
       wifi_security: WPA2-PSK CCMP on all six APs; WPS off  # credentials never stored
       guest_isolation: isolate and bridge_isolate on both Guest APs (AD-30)

@@ -26,6 +26,9 @@ VLAN only (I19, AD-40); an initial Internet performance investigation is recorde
 [docs/wan-migration.md](docs/wan-migration.md) §14 (root cause not established; follow-ups in
 `TODO.md`).
 
+**2026-12-09:** fresh `hex` and `hap` backups and sanitized snapshots (restore not tested);
+`xiaomi_02` `lan1` and `lan2` serve wired Home devices since 2026-12-08 (AD-41).
+
 **AdGuard Home dashboard:** from `Zeon-Management`, `ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 infra`,
 then `http://localhost:3000`; full procedure in
 [docs/infra-node.md §14.1](docs/infra-node.md#141-adguard-home-dashboard-access-ssh-tunnel).
@@ -79,15 +82,14 @@ autonomous Lab, visible Management Wi-Fi, DNS) is approved and **partly implemen
 
 Authoritative current baselines (observed state, not deployment scripts):
 
-- `network/hex/observed/hex-wan-ready-7.24.7.rsc` (after I15, 2026-12-06: direct ZTE WAN,
-  AD-33). The running `hex` configuration differs in `/ip dns servers` (`10.69.50.11`,
-  AdGuard Home relay, I18, 2026-12-07) and in the `Management: ZTE Web UI` firewall rule
-  (I19, 2026-12-08); no new export was taken.
-- `network/hap/observed/hap-zeon-ready-7.24.7.rsc` (after I14, 2026-12-06: `Zeon-` SSIDs)
+- `network/hex/observed/hex-2026-12-09.rsc` (2026-12-09: includes the AdGuard Home DNS relay,
+  I18, and the `Management: ZTE Web UI` rule, I19; `docs/architecture.md` §3.13)
+- `network/hap/observed/hap-2026-12-09.rsc` (2026-12-09: Lab DHCP `dhcp60-lab` enabled)
 
-All other snapshots are historical; `hex-vlan-ready-7.24.7.rsc` is the previous `hex` baseline
-(before I15), `hap-vlan-ready-7.24.7.rsc` the previous `hap`
-baseline (before the SSID rename), `*-recovery-ready-7.24.7.rsc` the previous (bootstrap)
+All other snapshots are historical; `hex-wan-ready-7.24.7.rsc` (after I15) and
+`hap-zeon-ready-7.24.7.rsc` (after I14) are the previous baselines,
+`hex-vlan-ready-7.24.7.rsc` the `hex` baseline before I15, `hap-vlan-ready-7.24.7.rsc` the `hap`
+baseline before the SSID rename, `*-recovery-ready-7.24.7.rsc` the previous (bootstrap)
 baseline after I1–I11, `*-hardened-7.24.7.rsc` the baseline after I1–I8 and
 `*-baseline-7.24.7.rsc` the pre-hardening baseline.
 Text exports do not contain users, passwords or SSH keys (see `docs/architecture.md` §3.8).

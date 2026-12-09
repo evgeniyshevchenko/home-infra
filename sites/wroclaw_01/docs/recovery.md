@@ -149,16 +149,25 @@ password (reported by the owner, 2026-12-03; not independently verified).
 
 Which architecture each backup restores:
 
-- **ZTE management exception (2026-12-08, I19):** all `hex` backups also predate the
-  `Management: ZTE Web UI` rule; after a restore, re-add it with the duplicate check and
-  `place-before` procedure in `wan-migration.md` §13, if still wanted.
-- **DNS relay (2026-12-07, I18):** all `hex` backups predate the AdGuard Home relay; restoring
-  one reverts `hex` to direct upstream DNS (no static servers). Re-apply the relay only after
-  AdGuard Home is verified (Procedure H). No backup of the AdGuard Home configuration exists;
-  its restoration is not tested.
+- **`hex-2026-12-09` (current for `hex`, 2026-12-09):** is intended to restore the current
+  `hex` configuration, including the AdGuard Home DNS relay (I18) and the
+  `Management: ZTE Web UI` exception (I19), both present in its sanitized export
+  (`architecture.md` §3.13); restore **NOT TESTED**. Its managed WAN subnet entry reflects the
+  lease at backup time (as for `hex-wan-ready` below): verify `UPSTREAM-NETWORKS`, the script
+  `run-count` and the log (Procedure G) after a restore.
+- **`hap-2026-12-09` (current for `hap`, 2026-12-09):** is intended to restore the current
+  `hap` configuration with `dhcp60-lab` enabled (restored Lab DHCP); restore **NOT TESTED**.
+  Its sanitized export differs from `hap-zeon-ready-7.24.7` only in the timestamp and in the
+  position of the identical `dhcp60-lab` block.
+- **ZTE management exception (2026-12-08, I19) and DNS relay (2026-12-07, I18):** every `hex`
+  backup **older** than `hex-2026-12-09` predates both. Restoring one reverts `hex` to direct
+  upstream DNS (no static servers) and removes the ZTE exception; re-apply the relay only after
+  AdGuard Home is verified (Procedure H) and re-add the exception with the duplicate check and
+  `place-before` procedure in `wan-migration.md` §13, if still wanted. No backup of the
+  AdGuard Home configuration exists; its restoration is not tested.
 
-- **`hex-wan-ready-7.24.7` (current for `hex`, 2026-12-06, after I15):** is intended to restore
-  the current `hex` configuration (VLAN architecture with the direct ZTE WAN, the ZTE
+- **`hex-wan-ready-7.24.7` (previous for `hex`, 2026-12-06, after I15):** is intended to restore
+  the `hex` configuration of 2026-12-06 (VLAN architecture with the direct ZTE WAN, the ZTE
   `UPSTREAM-NETWORKS` entry and `wan-upstream-sync`, AD-33); restore **NOT TESTED**. The managed
   WAN subnet entry it contains reflects the lease at backup time. After a restore, the script is
   **expected** to run on the next DHCP event and to replace a stale WAN subnet; this is expected
@@ -187,8 +196,8 @@ Which architecture each backup restores:
 >    by the managed `UPSTREAM-NETWORKS` entry before releasing normal client access.
 > 6. Repeat the relevant connectivity and isolation acceptance checks (`wan-migration.md` §7,
 >    §9, §10).
-- **`hap-zeon-ready-7.24.7` (current for `hap`, 2026-12-06, after I14):** is intended to
-  restore the current `hap` configuration (VLAN architecture with the `Zeon-` SSIDs, AD-27);
+- **`hap-zeon-ready-7.24.7` (previous for `hap`, 2026-12-06, after I14):** is intended to
+  restore the `hap` configuration of 2026-12-06 (VLAN architecture with the `Zeon-` SSIDs, AD-27);
   restore **NOT TESTED**. Its sanitized export differs from `hap-vlan-ready-7.24.7` only in the
   three SSID names (and the timestamp).
 - **`*-vlan-ready-7.24.7` (2026-12-05, after I12; previous for `hex` and `hap`):**
@@ -217,9 +226,11 @@ integrity only, not encryption or recoverability.
 | `hap-recovery-ready-7.24.7.backup` (previous) | `hap` | 2026-12-05 | 7.24.7 | `a2a351e8b679bd15e99b371cd61b79f920e00b00d3fb9ff36eff3a0c634dfb50` | AES-SHA256 | no | no |
 | `hex-vlan-ready-7.24.7.backup` (previous) | `hex` | 2026-12-05 | 7.24.7 | `56622e486e49c90797462e237108c14a7c409ac7c7dd4d934fd073a74f872d3b` | AES-SHA256 | no | no |
 | `hap-vlan-ready-7.24.7.backup` (previous) | `hap` | 2026-12-05 | 7.24.7 | `92565d19b4b36f2b4e621d60df91f4d84598f9838a83993357b5a0ced32a3058` | AES-SHA256 | no | no |
-| `hap-zeon-ready-7.24.7.backup` (current) | `hap` | 2026-12-06 | 7.24.7 | `a38c4eeb6ee4e965aec1685ca6e8f4d07884b5a01145e15f3fe3d115f14009b9` | AES-SHA256 (locally supplied password) | no | no |
+| `hap-zeon-ready-7.24.7.backup` (previous) | `hap` | 2026-12-06 | 7.24.7 | `a38c4eeb6ee4e965aec1685ca6e8f4d07884b5a01145e15f3fe3d115f14009b9` | AES-SHA256 (locally supplied password) | no | no |
 | `hex-pre-wan-isolation-7.24.7.backup` (previous) | `hex` | 2026-12-06 | 7.24.7 | `df373d4e3cfe501d63463e094bcad69477f616fcdfceeb21b1105f6f4b67741a` | AES-SHA256 (owner-supplied password) | no | no |
-| `hex-wan-ready-7.24.7.backup` (current) | `hex` | 2026-12-06 | 7.24.7 | `0b1e8a19be3eed1a37a48a7a730c84878f1eb2a963f9a5aade4638cf476c9b9f` | AES-SHA256 specified in the procedure; execution parameters not verified | no | no |
+| `hex-wan-ready-7.24.7.backup` (previous) | `hex` | 2026-12-06 | 7.24.7 | `0b1e8a19be3eed1a37a48a7a730c84878f1eb2a963f9a5aade4638cf476c9b9f` | AES-SHA256 specified in the procedure; execution parameters not verified | no | no |
+| `hex-2026-12-09.backup` (current; `~/Downloads/hex/config-backups/2026-12-09/`) | `hex` | 2026-12-09 | 7.24.7 | in the local `SHA256SUMS` (not recorded in the repository) | AES-SHA256 (owner-supplied password) | no | no |
+| `hap-2026-12-09.backup` (current; `~/Downloads/hap/config-backups/2026-12-09/`) | `hap` | 2026-12-09 | 7.24.7 | in the local `SHA256SUMS` (not recorded in the repository) | AES-SHA256 (owner-supplied password) | no | no |
 
 Verify before use, from the repository root:
 
@@ -238,6 +249,20 @@ shasum -a 256 network/hex/hex-{pre-wan-isolation,wan-ready}-7.24.7.backup
 ```
 
 Sizes of the `vlan-ready` files: `vlan-migration.md` §2.
+
+**2026-12-09 backups (`hex`, `hap`; owner-reported).** Location outside the repository:
+`~/Downloads/hex/config-backups/2026-12-09/` and `~/Downloads/hap/config-backups/2026-12-09/`
+(directories mode 700, files mode 600), each with a binary backup, a raw export and a
+`SHA256SUMS` manifest. Sizes as reported by RouterOS: `hex-2026-12-09.backup` 52.5 KiB,
+`hex-2026-12-09.rsc` 21.9 KiB, `hap-2026-12-09.backup` 40.1 KiB, `hap-2026-12-09.rsc`
+11.2 KiB. Files were downloaded over SFTP with the existing SSH key; `shasum -a 256 -c
+SHA256SUMS` returned OK for both files of each router; the temporary files were removed from
+both routers and their absence verified. The binary backups were requested with AES-SHA256
+encryption and an owner-supplied password (not recorded; encryption not independently
+verified). **Not performed:** restore tests, an independent source-to-destination checksum
+comparison, and off-device redundancy beyond the MacBook. The repository did not access these
+files; only the sanitized snapshots are tracked. Verify from the backup directory with
+`shasum -a 256 -c SHA256SUMS`.
 
 `hex-pre-wan-isolation-7.24.7` and `hex-wan-ready-7.24.7` (2026-12-06, I15): sizes, raw export
 SHA-256 values and creation times in `wan-migration.md` §6 and §11; all local only, mode 600,
@@ -281,13 +306,18 @@ U-Boot retained; MTD layout changed from the stock firmware.
   extra package (`ip-bridge`); explicit restore steps are open. No sanitized snapshot exists.
 - The only administrative path is key-based SSH to `10.69.99.4` from the Management VLAN
   (Dropbear bound to `br-trunk.99`, AD-29); HTTP/HTTPS is disabled. The temporary recovery LAN
-  (`192.168.1.1/24`) has been removed and LAN1–LAN3 are administratively down in normal
-  operation. For a lost Management VLAN or trunk configuration, **access** to a Failsafe
+  (`192.168.1.1/24`) has been removed. Since 2026-12-08 (I20, AD-41) LAN1 and LAN2 are
+  untagged Home VLAN 20 access ports (television, PlayStation) and LAN3 is unused. Procedure F
+  uses LAN1 for the Failsafe connection: disconnect the household device from LAN1 before
+  attaching the recovery cable (the adapted cabling is not tested). For a lost Management VLAN or trunk configuration, **access** to a Failsafe
   shell is now documented and tested (Procedure F); the **repair** of the configuration from
   Failsafe is documented only as untested follow-up and has not been tested.
 - Disruptive changes used a 180-second automatic rollback safeguard that was disarmed only
   after a new Management SSH session succeeded (owner, 2026-12-06); keep this method for
   future network changes on `xiaomi_02`.
+
+The `xiaomi_02` configuration backups below predate the LAN port change of 2026-12-08 (I20);
+a fresh backup is open (`../TODO.md`).
 
 `xiaomi_02` configuration backups (2026-12-06, created with `sysupgrade -b`; local only in
 `~/Downloads/xiaomi_02/config-backups/`, mode 600, never in Git; **sensitive**: PSKs,
@@ -406,7 +436,7 @@ Last resort when the device is unreachable or misconfigured:
    PC connected by Ethernet (the Netinstall boot port differs per model; check it).
 2. Install the same RouterOS version (7.24.7 long-term) and, for `hap`, the wireless package.
 3. Restore the binary backup (Procedure D) or rebuild using the observed baseline
-   (`hex-wan-ready-7.24.7.rsc`, `hap-zeon-ready-7.24.7.rsc`) as reference material; on `hex`
+   (`hex-2026-12-09.rsc`, `hap-2026-12-09.rsc`) as reference material; on `hex`
    recreate `wan-upstream-sync` from `network/hex/desired/wan-upstream-sync.rsc` (Procedure G)
    instead of copying the observed WAN subnet entry. Sanitized exports are **not** directly
    deployable configuration scripts: they omit secrets, users and SSH keys and contain
@@ -823,7 +853,7 @@ Home dashboard shows queries from `10.69.50.1`.
 
 - Identity, RouterOS version, update channel.
 - Bridge `vlan-filtering=yes`, port frame types and PVIDs, bridge VLAN table as in the current
-  snapshot (`hex-wan-ready-7.24.7.rsc`, `hap-zeon-ready-7.24.7.rsc`).
+  snapshot (`hex-2026-12-09.rsc`, `hap-2026-12-09.rsc`).
 - Firewall chains present in the expected order (`vlan-migration.md` §5, §6); upstream block
   via `UPSTREAM-NETWORKS` (static `192.168.31.0/24` and `192.168.254.0/24`, managed WAN
   subnet) and the `wan-upstream-sync` DHCP event handler (Procedure G); IPv6 settings (`forward=no`, RA and redirects disabled) and IPv6
@@ -874,3 +904,26 @@ Documentation-only follow-up to M8c (2026-12-06); background and test results in
 - Infrastructure VLAN 50 has the same port restriction: from `infra_node`, `github.com` TCP 22
   timed out and TCP 443 connected (TCP only; SSH authentication over 443 not tested from
   Infrastructure; `wan-migration.md` §10). Compute: not tested.
+
+## Troubleshooting — Bambu Lab A1 mini and Bambu Studio (2026-12-09)
+
+Owner investigation of a Bambu Studio connectivity issue. No firewall, DNS or Wi-Fi isolation
+setting was changed.
+
+- **Working setup:** printer (Bambu Lab A1 mini) on `Zeon-Guest` (VLAN 40), Cloud Mode,
+  dynamic DHCP lease (observed `10.69.40.194` during diagnostics; not a reservation — do not
+  depend on this address or on any observed cloud server address).
+- **Verified (owner):** valid Guest address; the reviewed Bambu Lab DNS queries were processed
+  by AdGuard Home and not blocked; `hex` connection tracking showed an established TCP
+  connection from the printer to an external server on port 8883 with traffic in both
+  directions and source NAT; Bambu Handy on an iPhone worked from `Zeon-Home`; Bambu Studio on
+  the MacBook worked after switching from `Zeon-Management` to `Zeon-Guest`.
+- **Likely cause (hypothesis, not confirmed):** the restricted Management WAN egress (TCP
+  80/443, UDP 123, ICMP) blocks what Bambu Studio needs, plausibly TCP 8883; the exact blocked
+  port and the original failure mechanism were not independently confirmed.
+- **Normal action:** use Bambu Studio from a household network (`Zeon-Guest` worked; the Home
+  Bambu Handy worked from `Zeon-Home`), not from `Zeon-Management`. Management stays dedicated to
+  infrastructure administration; do **not** add a firewall exception for Bambu Studio.
+- **Not tested:** LAN Only Mode and local (same-network) printer features — Guest client
+  isolation (AD-30) would prevent direct client-to-printer traffic on Guest; other printer
+  features beyond the checks above.

@@ -483,7 +483,10 @@ session was established and the rollback disarmed.
 | LAN3 | unused, administratively down, outside any bridge |
 
 Verified after reboot with `ip link show` and `bridge vlan show`. **Not performed:** a
-physical cable attachment test on the disabled LAN ports. Only **unused** LAN ports are disabled (AD-28); the
+physical cable attachment test on the disabled LAN ports.
+
+> **Update 2026-12-08 (§29, I20, AD-41):** `lan1` and `lan2` are now untagged Home VLAN 20
+> access ports in `br-trunk`; `lan3` stays unused. The table above is the state of 2026-12-06. Only **unused** LAN ports are disabled (AD-28); the
 tagged inter-AP LAN trunk required on `xiaomi_01` by the AD-16 target is not affected.
 
 ## 17. Wireless (owner)
@@ -1214,3 +1217,56 @@ in §28.6 and §28.9 are recorded limitations and follow-ups, not reasons to reo
 `xiaomi_01` is **not recovery-ready** (no restore or Failsafe test; `recovery.md`). The next
 infrastructure milestone is the `infra_node` (Lenovo M715q) infrastructure node; it has not
 started.
+
+## 29. `xiaomi_02` wired Home access ports (owner, 2026-12-08)
+
+**Problem.** A television and a PlayStation 5 Pro, connected by Ethernet to `xiaomi_02`, had
+no connectivity: its LAN ports were not members of the production bridge (§16).
+
+**Change (owner-executed on `xiaomi_02`, verbatim):**
+
+```sh
+uci add_list network.trunk.ports='lan1'
+uci add_list network.trunk.ports='lan2'
+
+uci add_list network.vlan20.ports='lan1:u*'
+uci add_list network.vlan20.ports='lan2:u*'
+
+uci commit network
+/etc/init.d/network reload
+```
+
+Resulting port configuration (AD-41):
+
+| Port | VLAN | Mode |
+|---|---|---|
+| `wan` | 10, 20, 30, 40, 99 | tagged trunk (uplink to `xiaomi_01` `lan1`) |
+| `lan1` | 20 | untagged, PVID (Home access) |
+| `lan2` | 20 | untagged, PVID (Home access) |
+| `lan3` | — | unused, outside any bridge |
+
+Note: `xiaomi_02` `lan1` is a Home access port, whereas `xiaomi_01` `lan1` is the inter-AP
+trunk; the port names are device-specific. `xiaomi_01` was not changed.
+
+**Verification (owner):**
+
+- `bridge vlan show`: `lan1` and `lan2` carry only VLAN 20, PVID, egress untagged; `wan`
+  kept all five tagged VLANs; the Wi-Fi VLAN memberships are unchanged.
+- Management SSH stayed available after the network reload.
+- Both LAN ports were administratively up and members of `br-trunk`, initially NO-CARRIER;
+  after the Ethernet cables were moved to the intended ports, the connected devices worked.
+- No change on `hex`, DHCP, DNS or firewall was needed (wired devices use the existing Home
+  VLAN services).
+
+**Not tested:** reboot persistence of this change; an untagged-ingress negative test on `wan`.
+How `lan1` and `lan2`, previously administratively down (§16), came up is not separately
+recorded beyond the commands above.
+
+**Backups and desired state.** The `xiaomi_02` configuration backups (§23) predate this
+change; a fresh backup is open (`../TODO.md`). `xiaomi_02` has no desired-state file in the
+repository (it was configured manually, I14); the provisioning tool manages only
+`xiaomi_01`, and its port model knows only the roles `trunk` and `disabled`
+(`/docs/openwrt-ap-provisioning.md`). No tooling change was made. If `xiaomi_02` is ever
+brought under the tool, the smallest correction is an additional per-device port role for an
+untagged access VLAN (e.g. `lan1 = "access:20"`), validated against the approved VLANs and
+rendered as bridge port plus `vlan20` `:u*` membership.

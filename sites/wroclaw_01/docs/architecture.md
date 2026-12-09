@@ -2,14 +2,16 @@
 
 Sources: owner-reported context, the sanitized pre-hardening baselines
 `network/{hex,hap}/observed/*-baseline-7.24.7.rsc` (exported 2026-12-03), owner-run read-only
-diagnostics (§3.4), changes I1–I19 (§3.6), the hardened baselines
+diagnostics (§3.4), changes I1–I20 (§3.6), the hardened baselines
 `network/{hex,hap}/observed/*-hardened-7.24.7.rsc` (exported 2026-12-03, §3.8), the
 recovery-ready baselines `network/{hex,hap}/observed/*-recovery-ready-7.24.7.rsc` (exported
 2026-12-05, §3.9) and the VLAN-ready baselines
 `network/{hex,hap}/observed/*-vlan-ready-7.24.7.rsc` (exported 2026-12-05, §3.10) and the
 `hap` Zeon-ready baseline `network/hap/observed/hap-zeon-ready-7.24.7.rsc` (exported
 2026-12-06, §3.11) and the `hex` WAN-ready baseline
-`network/hex/observed/hex-wan-ready-7.24.7.rsc` (exported 2026-12-06, §3.12).
+`network/hex/observed/hex-wan-ready-7.24.7.rsc` (exported 2026-12-06, §3.12) and the
+2026-12-09 baselines `network/hex/observed/hex-2026-12-09.rsc` and
+`network/hap/observed/hap-2026-12-09.rsc` (§3.13).
 Labels: **verified** (seen in exports), **reported** (owner), **proposal** (not approved).
 
 Section 1 describes the current state (VLAN segmentation, 2026-12-05; Xiaomi, `hap` and
@@ -105,14 +107,14 @@ reconnected to `hex`.
   ports untagged and priority-tagged frames. Eight VLAN interfaces with gateways `.1`.
 - DHCP for VLANs 10, 20, 30, 40, 50, 70 and 99; pools `.100–.199`; leases 1 h (Guest) or 1 d;
   gateway and DNS = the VLAN gateway. Resolver with `allow-remote-requests=yes`. Since
-  2026-12-07 (owner-reported, I18, AD-39; not in any export) the resolver forwards to AdGuard
+  2026-12-07 (I18, AD-39; verified in `hex-2026-12-09`, §3.13) the resolver forwards to AdGuard
   Home: `servers=10.69.50.11`; the ZTE `dynamic-servers` `192.168.254.1` is retained.
 - IPv4 firewall: dispatch to `VLAN-INPUT`, `VLAN-ANTISPOOF` and `VLAN-FORWARD`; default deny
   for input and forward; per-zone internet policy (Management, Infrastructure and Compute:
   TCP 80/443, UDP 123 and ICMP only; outbound TCP 22 to the Internet is intentionally not
   permitted, §3.7); only Management → `infra_node` TCP 22 and
   ICMP between VLANs; since 2026-12-08 Management → ZTE Web UI (`192.168.254.1` TCP 80/443)
-  as the only upstream-management exception (I19, AD-40; owner-reported, not in any export); VLAN → WAN traffic to `UPSTREAM-NETWORKS` dropped (static legacy Xiaomi
+  as the only upstream-management exception (I19, AD-40; verified in `hex-2026-12-09`, §3.13); VLAN → WAN traffic to `UPSTREAM-NETWORKS` dropped (static legacy Xiaomi
   `192.168.31.0/24` and ZTE management `192.168.254.0/24`, plus the DHCP-assigned WAN subnet
   maintained by `wan-upstream-sync`; AD-33); masquerade to `WAN`;
   FastTrack disabled.
@@ -144,7 +146,7 @@ reconnected to `hex`.
 - **Temporary state (historical, 2026-12-06, owner-reported, not visible in any export):**
   `ether1` was disconnected from `hex`, `dhcp60-lab` disabled and `ether2` (Lab access)
   connected to `xiaomi_01` LAN2 for the isolated provisioning network (I16). Reverted:
-  `hap` restoration completed and verified 2026-12-07 (owner): temporary recovery cable removed; `hex` `ether3` ↔ `hap` `ether1`; Management SSH to `hap` `10.69.99.2`; `dhcp60-lab` re-enabled on `vlan60-lab` with `pool60-lab`; a MacBook on `Zeon-Lab` obtained `10.69.60.199`. No new `hap` export was taken after the restoration.
+  `hap` restoration completed and verified 2026-12-07 (owner): temporary recovery cable removed; `hex` `ether3` ↔ `hap` `ether1`; Management SSH to `hap` `10.69.99.2`; `dhcp60-lab` re-enabled on `vlan60-lab` with `pool60-lab`; a MacBook on `Zeon-Lab` obtained `10.69.60.199`. The restored state (`dhcp60-lab` enabled) is confirmed in the export `hap-2026-12-09` (§3.13).
 
 ### Network responsibilities today (2026-12-07)
 
@@ -766,7 +768,7 @@ The checkpoint record is [`xiaomi-openwrt-migration.md`](xiaomi-openwrt-migratio
 | Finding | Hostname-based DoH upstream failed because bootstrap DNS (UDP 53 to `1.1.1.1`/`1.0.0.1`) is not permitted by the Infrastructure egress policy; resolved with IP-addressed DoH endpoints, no firewall change (`infra-node.md` §14) |
 | Verification | Owner, from `hex`: `google.com` resolved and `doubleclick.net` → `0.0.0.0`, directly against AdGuard Home and through the `hex` resolver; dashboard shows `10.69.50.1` as the only client; Web UI over an SSH tunnel. Not tested: DNS fallback through the ZTE server, startup after a host reboot, corporate VPN compatibility, AdGuard Home backup and restore |
 | Rollback | `/ip dns set servers=""` and `/ip dns cache flush` on `hex` (`recovery.md` Procedure H); not executed |
-| Snapshot | No new `hex` export was taken: the running `hex` configuration differs from `hex-wan-ready-7.24.7` (§3.12) in `/ip dns servers` |
+| Snapshot | No new `hex` export was taken at the time: the running `hex` configuration differed from `hex-wan-ready-7.24.7` (§3.12) in `/ip dns servers`. Resolved 2026-12-09: captured in `hex-2026-12-09` (§3.13) |
 | Status | **Implemented and operational** (relay architecture, AD-39); Milestone 9 in progress |
 
 #### I19 — Permanent Management access to the ZTE Web UI; temporary Speedtest rules (2026-12-08)
@@ -778,8 +780,20 @@ The checkpoint record is [`xiaomi-openwrt-migration.md`](xiaomi-openwrt-migratio
 | Change | New `VLAN-FORWARD` rule `Management: ZTE Web UI` (accept TCP 80/443, `10.69.99.0/24` on `vlan99-management` → `192.168.254.1`, `out-interface-list=WAN`), placed after `FORWARD: validate source network` and before `FORWARD: isolate upstream networks` (AD-40). Temporary TCP and UDP 8080 accept rules for Speedtest from `infra_node` were added for testing and **removed** afterwards (absence verified by the owner); they are not part of any desired state |
 | Verification | Owner: Management HTTP Web UI and administrator login; `curl` HTTP 302 to `/index.html`; Home TCP 80 timed out; rule counters matched; upstream isolation rule still active. Not tested: HTTPS, ICMP to the ZTE, other VLANs, complete inter-VLAN matrix |
 | Commands | Owner-executed `add` commands (ZTE rule; temporary Speedtest TCP rule) and the Speedtest cleanup and absence check recorded verbatim in `wan-migration.md` §13 and `infra-node.md` §15. Repository procedures for re-adding with a duplicate check, ordering check and rollback are documented there and **not tested** |
-| Snapshot | No new `hex` export or backup: the running configuration now differs from `hex-wan-ready-7.24.7` in `/ip dns servers` (I18) and in this rule (I19) |
+| Snapshot | No new `hex` export or backup at the time: the running configuration differed from `hex-wan-ready-7.24.7` in `/ip dns servers` (I18) and in this rule (I19). Resolved 2026-12-09: both captured in `hex-2026-12-09`; the temporary Speedtest rules are absent (§3.13) |
 | Diagnostics | Initial Internet performance investigation recorded in `wan-migration.md` §14 (no configuration change; FastTrack stays disabled) |
+| Status | **Implemented** |
+
+#### I20 — `xiaomi_02` `lan1` and `lan2` as wired Home access ports (2026-12-08)
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-08 |
+| Device | `xiaomi_02` only (no change on `hex`, DHCP, DNS or firewall; `xiaomi_01` unchanged) |
+| Reason | Television and PlayStation 5 Pro, wired to `xiaomi_02`, had no connectivity: its LAN ports were not members of the production bridge (§16 of `xiaomi-openwrt-migration.md`: LAN1–LAN3 unused) |
+| Change | Owner-executed: `uci add_list network.trunk.ports='lan1'`, `uci add_list network.trunk.ports='lan2'`, `uci add_list network.vlan20.ports='lan1:u*'`, `uci add_list network.vlan20.ports='lan2:u*'`, `uci commit network`, `/etc/init.d/network reload`. Result: `wan` tagged trunk 10, 20, 30, 40, 99; `lan1` and `lan2` untagged VLAN 20 with PVID (Home access); `lan3` unused (AD-41) |
+| Verification | Owner: `bridge vlan show` — `lan1` and `lan2` only VLAN 20, PVID, egress untagged; `wan` kept all five tagged VLANs; Wi-Fi VLAN membership intact; Management SSH available after the reload; both ports administratively up and members of `br-trunk` (NO-CARRIER until the cables were moved to the intended ports); the connected devices then worked |
+| Not tested | Reboot persistence; untagged-ingress negative test on `wan`; a new `xiaomi_02` configuration backup (the existing backups predate the change) |
 | Status | **Implemented** |
 
 ### 3.7 Verification activities (no configuration changes)
@@ -1015,9 +1029,50 @@ a desired-state setting.
 **Drift since 2026-12-07 (I18, I19):** the running `hex` configuration differs from this
 snapshot in `/ip dns servers` (`10.69.50.11`, AdGuard Home relay; the snapshot has no static
 servers) and, since 2026-12-08, in the `VLAN-FORWARD` rule `Management: ZTE Web UI` (AD-40).
-No new export or backup was taken; this snapshot stays unchanged as historical evidence. A pre-change export (`hex-pre-wan-isolation-7.24.7`, local only) is
+No new export or backup was taken at the time; this snapshot stays unchanged as historical
+evidence. Resolved 2026-12-09 by the new baseline `hex-2026-12-09` (§3.13). A pre-change export (`hex-pre-wan-isolation-7.24.7`, local only) is
 identical to `hex-vlan-ready` in sanitized form except the timestamp; no separate snapshot is
 kept.
+
+### 3.13 Baselines of 2026-12-09 (`hex`, `hap`)
+
+New exports and binary backups collected by the owner on 2026-12-09 (RouterOS 7.24.7
+long-term). Backup records: `recovery.md` "Recovery points".
+
+| Device | Sanitized snapshot | Local only (outside the repository) |
+|---|---|---|
+| `hex` | `network/hex/observed/hex-2026-12-09.rsc` | `~/Downloads/hex/config-backups/2026-12-09/`: `hex-2026-12-09.backup`, `hex-2026-12-09.rsc` (raw), `SHA256SUMS` |
+| `hap` | `network/hap/observed/hap-2026-12-09.rsc` | `~/Downloads/hap/config-backups/2026-12-09/`: `hap-2026-12-09.backup`, `hap-2026-12-09.rsc` (raw), `SHA256SUMS` |
+
+These are the **current observed baselines** for `hex` and `hap`; `hex-wan-ready-7.24.7` and
+`hap-zeon-ready-7.24.7` become previous baselines and stay unchanged. Both snapshots pass
+`sanitize_rsc.py --check` (verified in the repository); the owner generated them with
+`scripts/sanitize_rsc.py`.
+
+Comparison with the previous baselines (sanitized files, verified):
+
+| Device | Area | Change | Expected? |
+|---|---|---|---|
+| `hex` | Header | export timestamp | yes |
+| `hex` | `/ip dns` | `servers=10.69.50.11` added (AdGuard Home relay) | yes, I18 |
+| `hex` | `/ip firewall filter` | `Management: ZTE Web UI` accept rule, directly after `FORWARD: validate source network` and before `FORWARD: isolate upstream networks` | yes, I19 (position as required by AD-40) |
+| `hex` | `/ip firewall address-list` | managed `UPSTREAM-NETWORKS` entry `AUTO: WAN DHCP network (ether1)` changed from `10.186.49.200/29` to `10.214.0.160/28`; still exactly one managed entry | yes — previously observed 2026-12-08 (see below) |
+| `hex` | everything else | unchanged; no temporary Speedtest rules (no `TEMP`, `Speedtest` or `8080` entries) | yes |
+| `hap` | Header | export timestamp | yes |
+| `hap` | `/ip dhcp-server` | `dhcp60-lab` (pool `pool60-lab`, interface `vlan60-lab`, lease 1d) present and not disabled; identical content, listed later in the export than before | yes (restored Lab DHCP, I17); the changed position is an export-order effect of the disable/re-enable, not a configuration difference |
+| `hap` | everything else | unchanged | yes |
+
+**WAN subnet change — previously observed (owner, 2026-12-08).** The `hex` WAN DHCP subnet
+changed between 2026-12-06 and 2026-12-08 (`/29` → `/28`). During the WAN diagnostics of
+2026-12-08 RouterOS showed the managed entry `AUTO: WAN DHCP network (ether1)`,
+`list=UPSTREAM-NETWORKS`, `address=10.214.0.160/28`, `creation-time=2026-12-08 03:12:50`, and
+the ZTE dashboard reported the WAN IP `10.214.0.168`, inside that subnet. The static
+`192.168.254.0/24` and `192.168.31.0/24` entries are unchanged and exactly one managed entry
+exists. This is additional evidence consistent with `wan-upstream-sync` replacing the managed
+entry after a real lease change (AD-33). The transition itself, the script execution
+(`run-count`, log) and the removal of the old entry were **not directly observed**; it is
+supporting evidence, not a completed controlled validation (open, `../TODO.md`). The value is
+a DHCP observation, not a desired-state setting.
 
 ## 4. Architectural decisions
 
@@ -1063,6 +1118,10 @@ kept.
 | AD-38 | Manual deployment supersedes the automated I3–I6 plan of the provisioning tool: the owner applies the reviewed stage configuration by hand with per-stage backups, structural validation where the tool supports it, and a temporary detached rollback safeguard for disruptive network changes; no persistent transaction engine, watchdog or automated marker writing is built. The I1/I2 tooling (model, previews, S0 approval and binding, observation, comparisons, backups) is kept. A transaction engine or management-endpoint support is added only if a concrete future need justifies it (KISS, AD-21) (`xiaomi-openwrt-migration.md` §28; 2026-12-07) | approved and applied 2026-12-07 (I17) |
 | AD-39 | DNS architecture (owner, 2026-12-07). **Current (relay):** clients keep their gateway DNS address; the `hex` resolver forwards to AdGuard Home on `infra_node` (`10.69.50.11:53`), which allows queries only from `10.69.50.1` and uses Cloudflare DoH by IP; no DHCP, VLAN or firewall change. The ZTE dynamic DNS server (`192.168.254.1`) is intentionally retained on `hex` as a potential availability fallback (not tested; filtering can be bypassed when it is used); this does **not** establish a verified automatic fail-open mechanism, and the AD-14 availability requirements remain unverified and unresolved (U9). `infra_node` itself resolves through `hex`, which forwards to AdGuard Home on the same node; the IP-addressed DoH upstreams avoid only the upstream-hostname bootstrap dependency. This is not strict or guaranteed DNS enforcement; there is no per-client attribution; every zone using the `hex` resolver — including Work, Infrastructure, Management and `infra_node` itself — is currently filtered. Rollback: `/ip dns set servers=""`, `/ip dns cache flush`. **Future (direct DNS, agreed, temporary relay until then):** Work 10 — existing MikroTik DNS, no AdGuard (corporate VPN and corporate DNS); Home 20, IoT 30, Guest 40, Lab 60 — direct AdGuard DNS; Infrastructure 50, Compute 70, Management 99 — independent MikroTik DNS (operational recovery). Supersedes in part AD-14 / `target-architecture.md` §11 (zone allocation) and the Lab DNS part of AD-20 | **relay implemented** 2026-12-07 (I18); **direct DNS agreed, not implemented**; fail-open for the direct design open (U9) |
 | AD-40 | Permanent Management-only access to the ZTE Web UI (owner, 2026-12-08): one `VLAN-FORWARD` accept rule, `Management: ZTE Web UI` — TCP 80/443 from `10.69.99.0/24` on `vlan99-management` to `192.168.254.1` via `out-interface-list=WAN`; positioned after `FORWARD: validate source network` and before `FORWARD: isolate upstream networks`. A narrow exception to AD-33: ICMP, the rest of `192.168.254.0/24` and all other VLANs stay isolated from the ZTE (`wan-migration.md` §13) | implemented 2026-12-08 (I19); Management HTTP access and Home HTTP denial tested; HTTPS, ICMP and other VLANs not retested |
+| AD-41 | `xiaomi_02` wired Home access (owner, 2026-12-08): `lan1` and `lan2` are untagged access ports in Home VLAN 20 (PVID, egress untagged) for wired household devices; `wan` stays the tagged trunk 10, 20, 30, 40, 99; `lan3` stays unused. Device-specific: `xiaomi_01` keeps `wan` and `lan1` as trunks and `lan2`/`lan3` disabled (AD-35). Consistent with AD-28 (only unused ports disabled); anyone plugging into these ports joins the Home VLAN | implemented 2026-12-08 (I20); reboot persistence not tested |
+
+Status summary (2026-12-09): AD-41 (`xiaomi_02` wired Home access ports) is new and implemented
+(I20); new `hex` and `hap` baselines resolve the snapshot drift of I18 and I19 (§3.13).
 
 Status summary (2026-12-08): AD-40 (Management-only ZTE Web UI exception) is new and
 implemented (I19); AD-33 is unchanged apart from this exception.

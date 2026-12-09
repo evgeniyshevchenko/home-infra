@@ -172,7 +172,8 @@ Compute workloads deployed).
 - `xiaomi_02` connects to `xiaomi_01` through the existing gigabit Ethernet cable between
   floors. This inter-access-point link carries a tagged trunk with VLANs **10, 20, 30, 40
   and 99**. The exact OpenWrt bridge, tagging and port configuration is an implementation
-  detail.
+  detail. Since 2026-12-08 `xiaomi_02` also provides two wired Home access ports (`lan1`,
+  `lan2`, untagged VLAN 20; AD-41) for household devices; `xiaomi_01` has none.
 - `hap` is not in the forwarding path of production Home or Work traffic: its Ethernet ports
   are limited to 100 Mbps.
 - Both Xiaomi devices and their wired backhaul keep gigabit connectivity.

@@ -12,8 +12,8 @@
 
 | Category | Location | In Git |
 |---|---|---|
-| Binary recovery backups (`*.backup`) | `sites/<site>/network/<device>/` | never |
-| Raw RouterOS exports (`*.rsc`) | `sites/<site>/network/<device>/` | no (ignored) |
+| Binary recovery backups (`*.backup`) | `sites/<site>/network/<device>/`; since 2026-12-09 outside the repository in `~/Downloads/<device>/config-backups/<date>/` (0700, files 0600, with `SHA256SUMS`) | never |
+| Raw RouterOS exports (`*.rsc`) | as for binary backups | no (ignored) |
 | Sanitized observed snapshots | `sites/<site>/network/<device>/observed/` | yes |
 | Desired configuration source and scripts | `sites/<site>/network/<device>/desired/` | yes, after review |
 | Server desired configuration (Docker daemon, Compose files) | `sites/<site>/servers/<device>/desired/` | yes, after review |

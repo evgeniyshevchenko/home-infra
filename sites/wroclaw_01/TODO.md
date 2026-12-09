@@ -247,7 +247,10 @@ change with owner approval, backup, acceptance criteria and rollback.
     inter-VLAN firewall validation matrix.
   - [ ] Dedicated negative test of untagged frame ingress on the `xiaomi_02` trunk.
   - [ ] Physical cable attachment test on the disabled LAN ports, if required by the
-    acceptance criteria.
+    acceptance criteria. Update 2026-12-08: `xiaomi_02` `lan1` and `lan2` are now Home access
+    ports in use (I20, AD-41); only `lan3` remains disabled.
+  - [ ] `xiaomi_02` Home access ports (I20): reboot persistence check, then a fresh
+    configuration backup (`sysupgrade -b`, AD-31) — the existing backups predate the change.
   - [ ] Verify wireless security and Management Wi-Fi roaming (no roaming, fast roaming or
     802.11r implemented or validated).
   - [ ] Validate `radio0` (IoT, 2.4 GHz, HT20) coverage, stability and coexistence with
@@ -336,7 +339,11 @@ change with owner approval, backup, acceptance criteria and rollback.
   baseline. Follow-ups:
   - [ ] Validate `wan-upstream-sync` during a real WAN subnet change (not tested; only cleanup
     of a synthetic obsolete entry was tested). Decide whether the script error branches must be
-    tested deliberately.
+    tested deliberately. Evidence 2026-12-08 (owner): managed entry `10.214.0.160/28` created
+    2026-12-08 03:12:50 (previously `10.186.49.200/29`), ZTE WAN IP `10.214.0.168` inside that
+    subnet; consistent with the script handling a real subnet change. The transition and the
+    script execution were not directly observed; a controlled subnet-change validation
+    remains open (`docs/architecture.md` §3.13).
   - [ ] Decide when the legacy `192.168.31.0/24` entry can be removed from `UPSTREAM-NETWORKS`
     (retained for rollback compatibility; owner decision).
   - [ ] Compute VLAN practical acceptance when `compute_node` is powered on (configuration
@@ -399,10 +406,13 @@ change with owner approval, backup, acceptance criteria and rollback.
   internet).
 - [ ] Bitaxe test against a local Stratum server without internet access (offline Lab mode,
   evaluation stage).
-- [ ] Sanitized snapshots and backups after each successful implementation stage. Pending
-  for `hex`: a new export, sanitized snapshot and binary backup covering both runtime changes
-  since `hex-wan-ready-7.24.7` — the AdGuard Home DNS relay (I18, 2026-12-07) and the
-  `Management: ZTE Web UI` exception (I19, 2026-12-08). Historical snapshots stay unchanged.
+- [ ] Sanitized snapshots and backups after each successful implementation stage (ongoing).
+  Done 2026-12-09 for `hex` and `hap`: exports, sanitized snapshots `hex-2026-12-09` and
+  `hap-2026-12-09` and binary backups, covering the AdGuard Home DNS relay (I18), the
+  `Management: ZTE Web UI` exception (I19) and the restored Lab DHCP (`docs/architecture.md`
+  §3.13); historical snapshots unchanged. Open: `xiaomi_02` refresh (Step 6 sub-item); restore
+  testing, retention and encrypted redundant storage (root `/TODO.md` "Backups"; the 2026-12-09
+  backups exist only on the MacBook).
 
 ## Network follow-ups (deferred, non-blocking; recorded at M8 closure, 2026-12-07)
 
