@@ -588,9 +588,90 @@ protection enabled.
 **Not verified or not tested:** that all client DNS traffic is enforced through AdGuard Home
 (it is not, AD-39); per-device filtering (not implemented; no client attribution behind the
 relay); the DNS fallback through the ZTE dynamic server; corporate VPN compatibility;
-backup and restore of the AdGuard Home configuration (no backup exists); start of Docker and
+restore of the AdGuard Home backup (backup created 2026-12-10, §14.3); start of Docker and
 AdGuard Home after a host reboot. Rollback of the relay: `recovery.md` Procedure H. Follow-ups:
 `../TODO.md` ("Infrastructure services follow-ups").
+
+### 14.3 Configuration and data backup (2026-12-10)
+
+Owner-executed cold backup of the AdGuard Home service directory (`/opt/home-infra/adguardhome`).
+Before the backup the container had been running for about three days; `conf` was 8 KiB and
+`work` 35 MiB.
+
+Executed on `infra_node`. The first block ran in the home directory, the second in the
+service directory:
+
+```bash
+mkdir -p ~/config-backups/adguardhome/2026-12-10
+chmod 700 ~/config-backups/adguardhome/2026-12-10
+sudo -v
+```
+
+```bash
+(
+    set -e
+    umask 077
+    trap 'sudo docker compose start' EXIT
+
+    sudo docker compose stop
+
+    sudo tar -czf - compose.yaml conf work \
+      > ~/config-backups/adguardhome/2026-12-10/adguardhome-2026-12-10.tar.gz
+)
+```
+
+The container is stopped for a consistent copy, and the `EXIT` trap starts it again even if
+`tar` fails. The container stopped and started successfully; `sudo docker compose ps`
+confirmed it was running afterwards (owner). DNS through `hex` is interrupted while the
+container is stopped (the ZTE fallback is not tested, §14.2). According to the archive
+command, the archive contains the Compose file, the configuration (`conf`) and the working
+data (`work`). Its member list was not separately recorded.
+
+**Locations and files** (outside the repository):
+
+| Copy | Location |
+|---|---|
+| `infra_node` | `~/config-backups/adguardhome/2026-12-10/` |
+| Admin MacBook | `~/Downloads/infra/config-backups/adguardhome/2026-12-10/` |
+
+Each location holds `adguardhome-2026-12-10.tar.gz` (about 6.7 MiB) and `SHA256SUMS`. The
+checksum value is not recorded in the repository.
+
+**Owner-verified:**
+
+- The archive and the SHA-256 manifest were transferred from `infra_node` to the MacBook with
+  SCP.
+- Local permissions on the MacBook are 600.
+- SHA-256 verification against the manifest transferred from `infra_node` passed.
+- The gzip integrity and tar readability checks on the MacBook passed.
+- Both copies are retained.
+
+**DNS check after the backup** (owner, MacBook on Management; `dig` is not installed on
+`infra_node`, and no package was installed):
+
+```bash
+dig @10.69.99.1 google.com +short
+dig @10.69.99.1 doubleclick.net +short
+```
+
+`google.com` returned valid IPv4 addresses; `doubleclick.net` returned `0.0.0.0`. This
+confirms resolution and the expected blocking response after the restart. It does not
+establish uncached resolution or an automatic DNS fallback during the downtime.
+
+**Confidentiality.** The archive is **sensitive**. It contains `AdGuardHome.yaml`, with the
+administrator password hash, and the `work` data, which may include DNS query history and
+statistics. It is **not encrypted**. It never enters Git and must not be copied to
+unencrypted shared or cloud storage.
+
+**Limitations.**
+
+- Restore **not tested**; the backup is not considered restorable until then.
+- The archive contents were not compared with the running configuration.
+- Both copies are unencrypted. The MacBook copy is the only off-host copy; there is no
+  encrypted redundant storage and no retention policy (root `/TODO.md` "Backups").
+- The image is unpinned (`latest`): a restore with a later image is not guaranteed to
+  reproduce the backed-up version.
+- No backup automation exists or was introduced.
 
 ## 15. Ookla Speedtest CLI (2026-12-08)
 

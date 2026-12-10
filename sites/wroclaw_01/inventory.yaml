@@ -223,7 +223,7 @@ devices:
       timezone: reported         # owner, 2026-12-06, after reboot
       configuration: reported    # owner runtime checks and reboot persistence, 2026-12-06; no sanitized snapshot
       wan_link: reported         # 1000 Mbps full duplex (link negotiation; throughput not measured)
-      config_backups: verified   # local SHA-256 match, 2026-12-06; restore not tested; predate the 2026-12-08 LAN port change (refresh open)
+      config_backups: verified   # 2026-12-06 sets: local SHA-256 match, predate the 2026-12-08 LAN port change; 2026-12-10 backup after I20: owner-reported SHA-256, gzip and tar checks; restore not tested
       lan_access_ports: reported # owner, 2026-12-08: bridge vlan show and working wired devices; reboot persistence not tested
       failsafe_access: verified  # owner test 2026-12-06 (M8c): LAN1 192.168.1.1 via hap Recovery Gateway; repair/restore not tested
       root_password_change: unverified
@@ -279,7 +279,7 @@ devices:
         desired: servers/infra_node/desired/adguardhome/compose.yaml
         dns: 10.69.50.11:53 tcp/udp  # allowed client 10.69.50.1 (hex) only; relay architecture, AD-39
         web_ui: 127.0.0.1:3000  # SSH tunnel only; not published to the LAN
-        backup: none  # restore not tested
+        backup: cold archive 2026-12-10 on infra and on the admin MacBook  # owner-reported; docs/infra-node.md §14.3; unencrypted, sensitive; restore not tested
     specs:
       cpu: AMD PRO A10-9700E, 4 integer cores (Excavator), AMD-V, 800-3000 MHz
       cpu_tdp: 35 W

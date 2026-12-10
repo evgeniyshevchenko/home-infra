@@ -29,6 +29,10 @@ VLAN only (I19, AD-40); an initial Internet performance investigation is recorde
 **2026-12-09:** fresh `hex` and `hap` backups and sanitized snapshots (restore not tested);
 `xiaomi_02` `lan1` and `lan2` serve wired Home devices since 2026-12-08 (AD-41).
 
+**2026-12-10:** a fresh `xiaomi_02` configuration backup and a first AdGuard Home backup
+([docs/infra-node.md](docs/infra-node.md) §14.3). All five current infrastructure targets
+now have backup artifacts. No restore has been tested, so the site is not recovery-tested.
+
 **AdGuard Home dashboard:** from `Zeon-Management`, `ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 infra`,
 then `http://localhost:3000`; full procedure in
 [docs/infra-node.md §14.1](docs/infra-node.md#141-adguard-home-dashboard-access-ssh-tunnel).

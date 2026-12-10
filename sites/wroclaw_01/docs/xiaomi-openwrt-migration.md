@@ -1263,7 +1263,9 @@ How `lan1` and `lan2`, previously administratively down (§16), came up is not s
 recorded beyond the commands above.
 
 **Backups and desired state.** The `xiaomi_02` configuration backups (§23) predate this
-change; a fresh backup is open (`../TODO.md`). `xiaomi_02` has no desired-state file in the
+change. A fresh backup was created on 2026-12-10 (`xiaomi02-2026-12-10.tar.gz`, via
+`sysupgrade -b -` over SSH; owner-verified checksum and archive readability; restore not
+tested; `recovery.md`). `xiaomi_02` has no desired-state file in the
 repository (it was configured manually, I14); the provisioning tool manages only
 `xiaomi_01`, and its port model knows only the roles `trunk` and `disabled`
 (`/docs/openwrt-ap-provisioning.md`). No tooling change was made. If `xiaomi_02` is ever

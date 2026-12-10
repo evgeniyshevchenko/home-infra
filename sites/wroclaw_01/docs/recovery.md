@@ -140,6 +140,16 @@ administration path; see the procedure after I11 in `architecture.md` §3.6. Nev
 
 ## Recovery points
 
+**Coverage (2026-12-10).** Backup artifacts exist for all five current infrastructure targets:
+- `hex` and `hap`: 2026-12-09, below;
+- `xiaomi_01`: 2026-12-07;
+- `xiaomi_02`: 2026-12-10;
+- AdGuard Home: 2026-12-10, Procedure H and `infra-node.md` §14.3.
+
+No restore has been tested for any of them. The site is **not** recovery-tested or
+disaster-recovery-ready. Retention policy and encrypted redundant storage are open (root
+`/TODO.md` "Backups").
+
 Before any disruptive change: export plus binary backup on the device, copied off the device
 (see `/docs/backup-and-recovery.md`). **No restore of any binary backup has been tested.**
 AES-SHA256 encryption was explicitly requested by the owner for the `hardened`,
@@ -316,8 +326,25 @@ U-Boot retained; MTD layout changed from the stock firmware.
   after a new Management SSH session succeeded (owner, 2026-12-06); keep this method for
   future network changes on `xiaomi_02`.
 
-The `xiaomi_02` configuration backups below predate the LAN port change of 2026-12-08 (I20);
-a fresh backup is open (`../TODO.md`).
+**`xiaomi_02` configuration backup of 2026-12-10 (current; owner-reported).** This backup was
+created after the LAN port change of 2026-12-08 (I20, AD-41). It was streamed over SSH with
+`sysupgrade -b -`, with stdout redirected to the local archive; no temporary archive was
+created on the router.
+
+- Location (outside the repository): `~/Downloads/xiaomi_02/config-backups/2026-12-10/`
+  (directory mode 700).
+- Files (mode 600): `xiaomi02-2026-12-10.tar.gz` (about 9.0 KiB) and `SHA256SUMS`. The
+  checksum value is not recorded in the repository.
+- Owner-verified:
+  - SHA-256 verification passed;
+  - `gzip -t` and `tar -tzf` succeeded;
+  - the listing includes `etc/config/network`, `etc/config/wireless`, `etc/config/firewall`
+    and `etc/config/dropbear`.
+- The archived network configuration was not compared with the running configuration.
+- Restore and reboot persistence are **not tested** (`../TODO.md`). It is sensitive, like the
+  archives below.
+
+The 2026-12-06 configuration backups below are kept as previous records; they predate I20.
 
 `xiaomi_02` configuration backups (2026-12-06, created with `sysupgrade -b`; local only in
 `~/Downloads/xiaomi_02/config-backups/`, mode 600, never in Git; **sensitive**: PSKs,
@@ -326,7 +353,7 @@ password hashes, SSH host and HTTPS private keys). Checksums match the owner-sup
 
 | File | Bytes | SHA-256 | Restore tested |
 |---|---:|---|---|
-| `xiaomi02-m8-final.tar.gz` (current, 2026-12-06 00:44:46 CET; readability and source/destination checksum verified by owner) | 9144 | `418822872b74093c724be91b0e29524209e6247a8fbc7b2299a5ee85d5763b78` | no |
+| `xiaomi02-m8-final.tar.gz` (previous since 2026-12-10; 2026-12-06 00:44:46 CET; readability and source/destination checksum verified by owner) | 9144 | `418822872b74093c724be91b0e29524209e6247a8fbc7b2299a5ee85d5763b78` | no |
 | `xiaomi02-m8-packages.txt` (package list, not binaries) | 5535 | `eea3684ca00489c752abcf5c2a0f88cd222f1cf6e5dcc19f093e5d1827a7c1c9` | n/a |
 | `xiaomi02-pre-reboot-v2.tar.gz` (previous) | 9276 | `9a7b972536f86e315c18748521c5891b00b6847af1a2501239ac9128bbef4457` | no |
 | `xiaomi02-pre-reboot.tar.gz` (previous; lacks `99-l2-ap.conf`) | 9091 | `386820685d2fe8c961a7e0bfeff6a0f0a4eedb6723304a83a9165ee889668149` | no |
@@ -848,6 +875,11 @@ Re-enable the relay after AdGuard Home is verified (test from `hex` first with
 
 Validation: `doubleclick.net` resolves to `0.0.0.0` through the `hex` resolver; the AdGuard
 Home dashboard shows queries from `10.69.50.1`.
+
+**AdGuard Home backup.** A cold backup of the Compose file, configuration and working data
+exists from 2026-12-10, on `infra_node` and on the admin MacBook. It is unencrypted and
+sensitive. Restore is **not tested**, and no restore procedure is documented as validated.
+Procedure, locations and limitations: `infra-node.md` §14.3.
 
 ## Post-recovery checks
 

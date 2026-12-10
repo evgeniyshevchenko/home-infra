@@ -18,6 +18,7 @@
 | Desired configuration source and scripts | `sites/<site>/network/<device>/desired/` | yes, after review |
 | Server desired configuration (Docker daemon, Compose files) | `sites/<site>/servers/<device>/desired/` | yes, after review |
 | Server application data (persistent volumes, generated application configuration) | on the server only | never |
+| Server application backups (archives of Compose file, configuration and data) | on the server in `~/config-backups/<service>/<date>/`, copy on the admin MacBook in `~/Downloads/<device>/config-backups/<service>/<date>/` (0700, files 0600, with `SHA256SUMS`) | never |
 | Reusable templates and components | `common/` (future) | yes |
 | Operational documentation | `docs/`, `sites/<site>/docs/` | yes |
 | Secrets and credentials | owner's password manager, outside the repo | never |

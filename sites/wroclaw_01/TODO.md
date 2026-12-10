@@ -249,8 +249,10 @@ change with owner approval, backup, acceptance criteria and rollback.
   - [ ] Physical cable attachment test on the disabled LAN ports, if required by the
     acceptance criteria. Update 2026-12-08: `xiaomi_02` `lan1` and `lan2` are now Home access
     ports in use (I20, AD-41); only `lan3` remains disabled.
-  - [ ] `xiaomi_02` Home access ports (I20): reboot persistence check, then a fresh
-    configuration backup (`sysupgrade -b`, AD-31) — the existing backups predate the change.
+  - [ ] `xiaomi_02` Home access ports (I20): reboot persistence check. The backup refresh is done:
+    `xiaomi02-2026-12-10.tar.gz` (2026-12-10, `sysupgrade -b -` over SSH, AD-31; checksum and
+    archive readability verified by the owner; restore not tested; `docs/recovery.md`). It was
+    taken before any reboot check.
   - [ ] Verify wireless security and Management Wi-Fi roaming (no roaming, fast roaming or
     802.11r implemented or validated).
   - [ ] Validate `radio0` (IoT, 2.4 GHz, HT20) coverage, stability and coexistence with
@@ -265,8 +267,8 @@ change with owner approval, backup, acceptance criteria and rollback.
     normal topology (M8c, 2026-12-06; AD-32, `docs/recovery.md` Procedure F).
   - [ ] Recovery procedure and restore validation: overlay mounting and configuration repair
     in Failsafe, configuration restore incl. service states and packages (`ip-bridge`),
-    restore verification of the configuration archives (incl. the intermediate
-    `xiaomi02-hardening.tar.gz`), vendor recovery image, U-Boot/TFTP recovery test, stock
+    restore verification of the configuration archives (incl. the current
+    `xiaomi02-2026-12-10.tar.gz` and the intermediate `xiaomi02-hardening.tar.gz`), vendor recovery image, U-Boot/TFTP recovery test, stock
     backup restore assessment (`xiaomi_02` is not recovery-ready; no intentional corruption
     of devices for testing).
 - [x] Fresh `hap` export and binary backup after the SSID rename and Management password change
@@ -410,9 +412,11 @@ change with owner approval, backup, acceptance criteria and rollback.
   Done 2026-12-09 for `hex` and `hap`: exports, sanitized snapshots `hex-2026-12-09` and
   `hap-2026-12-09` and binary backups, covering the AdGuard Home DNS relay (I18), the
   `Management: ZTE Web UI` exception (I19) and the restored Lab DHCP (`docs/architecture.md`
-  §3.13); historical snapshots unchanged. Open: `xiaomi_02` refresh (Step 6 sub-item); restore
-  testing, retention and encrypted redundant storage (root `/TODO.md` "Backups"; the 2026-12-09
-  backups exist only on the MacBook).
+  §3.13); historical snapshots unchanged. Done 2026-12-10: `xiaomi_02` configuration backup
+  and the first AdGuard Home backup. All five current targets now have backup artifacts
+  (`docs/recovery.md` "Recovery points"). Open: restore testing, retention and encrypted
+  redundant storage (root `/TODO.md` "Backups"). The router and `xiaomi_02` backups exist only
+  on the MacBook.
 
 ## Network follow-ups (deferred, non-blocking; recorded at M8 closure, 2026-12-07)
 
@@ -457,8 +461,11 @@ These do not reopen the completed runtime and AdGuard Home deployment.
 
 - [ ] (deferred) Pin the AdGuard Home image to a version or digest (deployed tag `latest`;
   version and digest not collected).
-- [ ] (deferred) Back up the AdGuard Home configuration (outside Git) and test its
-  restoration; general restore testing: root `/TODO.md` "Backups".
+- [x] Back up the AdGuard Home configuration and data outside Git (2026-12-10, owner: cold
+  archive of `compose.yaml`, `conf` and `work`, copies on `infra_node` and on the MacBook;
+  checksum and archive readability verified; unencrypted; `docs/infra-node.md` §14.3).
+- [ ] (deferred) Test the restoration of the AdGuard Home backup (not tested). General restore
+  testing: root `/TODO.md` "Backups".
 - [ ] (deferred) Test the DNS fallback through the retained ZTE dynamic DNS server, and the
   start of Docker and AdGuard Home after an `infra_node` reboot (relates to "Reboot
   persistence acceptance" and "Define reboot and kernel-update handling").
